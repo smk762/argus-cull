@@ -36,6 +36,15 @@ class ComposeLabels(unittest.TestCase):
             self.assertTrue(any("argus-curator needs the label argus.port: 8101" in p for p in found))
             self.assertTrue(any("nudenet needs ARGUS_PEER=nudenet" in p for p in found))
 
+    def test_a_column_0_comment_between_services_does_not_end_the_block(self) -> None:
+        text = (
+            "services:\n  a:\n    image: x\n# --- gpu services ---\n\n  b:\n    image: y\n"
+            "#trailing\nvolumes:\n  c:\n    driver: local\n"
+        )
+        blocks = compose_labels.services(text)
+        self.assertEqual(sorted(blocks), ["a", "b"])
+        self.assertIn("image: y", blocks["b"])
+
     def test_other_containers_are_not_argus_services(self) -> None:
         self.assertIsNone(compose_labels.expected("python:3.12-slim"))
         self.assertEqual(compose_labels.expected("ghcr.io/smk762/argus-retina-ocr:0.3.0")["argus.peer"], "ocr")
