@@ -9,6 +9,9 @@
 [![Python](https://img.shields.io/pypi/pyversions/argus-curator)](https://pypi.org/project/argus-curator/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![CI](https://github.com/smk762/argus-curator/actions/workflows/ci.yml/badge.svg)](https://github.com/smk762/argus-curator/actions/workflows/ci.yml)
+[![dragonhound.dev](https://img.shields.io/badge/dragonhound.dev-argus--curator-1d5f74)](https://dragonhound.dev/packages/curator/)
+[![Docs](https://img.shields.io/badge/docs-docs.dragonhound.dev-2a4a7a)](https://docs.dragonhound.dev/packages/curator/)
+[![Live demo](https://img.shields.io/badge/live_demo-cull.dragonhound.dev-8f6210)](https://cull.dragonhound.dev/)
 
 Image curation and moderation: score, de-duplicate, and tag images by face, apparent age, scene and garment, then filter on those tags with a reason recorded for every exclusion. Use it on its own to audit or moderate an image collection, or as the LoRA data-prep front-end of the Argus suite, captioned downstream by [argus-lens](https://github.com/smk762/argus-lens).
 
@@ -185,7 +188,7 @@ narrows that to exposure on the young person's box; see
 - [Policy check](docs/policy-check.md): SingGuard verdicts, policies and context
 - [Prefilter](docs/prefilter.md): drop images before the slow checks
 - [Crops](docs/crops.md): watermarks and borders, given or detected
-- [Speech scans](docs/speech.md): voice clips and transcripts: duration, clipping, silence, SNR, speech ratio, speaking rate, DNSMOS, near-duplicates; speaker clustering, hours per speaker and accent, a speaker-disjoint split, and `speech_manifest.jsonl` with corpus, licence or consent on every clip
+- [Speech scans](docs/speech.md): voice clips and transcripts: duration, clipping, silence, SNR, speech ratio, speaking rate, DNSMOS, near-duplicates; speaker clustering, hours per speaker and accent, a speaker-disjoint split, and `speech_manifest.jsonl` with corpus, licence or consent on every clip. Consumers join the relative export paths and treat the `<stem>.txt` as authoritative; a checked-in [sample export](samples/speech-export/) is there to test against.
 
 **Export and handoff**
 
