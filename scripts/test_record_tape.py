@@ -93,6 +93,27 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
 
+    def test_an_interrupted_swap_keeps_the_only_good_tape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # A swap died after `tape` became `tape.old` and before `tape.tmp` became `tape`.
+            old = root / "tape.old"
+            old.mkdir()
+            (old / "tape.json").write_text('{"previous": true}\n')
+            out = root / "tape"
+            images = root / "images"
+            images.mkdir()
+            scan = root / "scan.json"
+            scan.write_text(json.dumps({
+                "scan_id": "s",
+                "folder": str(images),
+                "results": [{"rel_path": "gone.jpg", "abs_path": str(images / "gone.jpg"), "keep_reason": ""}],
+            }))
+            with self.assertRaises(FileNotFoundError):
+                record_tape.record(_args(out=str(out), images=str(images), scan=str(scan)))
+            self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
+            self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
+
     def test_a_rel_path_outside_the_images_folder_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

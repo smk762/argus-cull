@@ -66,10 +66,14 @@ export interface DocHeading {
 const isRemote = (url: string) => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(url);
 
 /** Every relative target resolved: on this site when it is an imported doc, else GitHub at the recorded commit. */
+/** A path in curator's repo, as GitHub reads it: a leading `/` is the repo root, anything else is beside the page. */
+const repoPath = (path: string, page: DocPage) =>
+  posix.normalize(path.startsWith("/") ? path.replace(/^\/+/, "") || "." : posix.join(posix.dirname(page.file), path));
+
 function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
-  if (isRemote(url) || url.startsWith("/") || url.startsWith("#")) return url;
+  if (isRemote(url) || url.startsWith("#")) return url;
   const [path, anchor] = url.split("#", 2);
-  const target = posix.normalize(posix.join(posix.dirname(page.file), path));
+  const target = repoPath(path, page);
   if (target.startsWith("../")) {
     // A sibling repo in the suite's checkout layout: `../argus-lens/README.md`.
     const [repo, ...rest] = target.slice(3).split("/");
@@ -83,7 +87,7 @@ function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
 /** Where a relative image loads from: the vendored copy. Null for one the page cannot serve (remote, or outside the copy). */
 function imageSrc(url: string, page: DocPage): string | null {
   if (isRemote(url)) return null;
-  const target = posix.normalize(posix.join(posix.dirname(page.file), url));
+  const target = repoPath(url, page);
   return target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
 }
 
