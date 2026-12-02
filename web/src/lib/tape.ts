@@ -7,7 +7,7 @@ import type { Caption, CohortConfig } from "./cohorts";
 import { parseCohortConfig } from "./cohorts";
 import { emptyLabel, type ImageLabel, type LabelFile } from "./labels";
 import type { BlurPolicy } from "./chunks";
-import type { VeilStrength } from "./veil";
+import { VEIL_CELLS, type VeilStrength } from "./veil";
 import type { Detectors, GuardPolicies, Health, ImageResult, Progress, ScanChunk, ScanList, ScanSummary, SelectRequest, SelectResult } from "./types";
 
 export const TAPE_FORMAT = "argus-cull-tape";
@@ -94,7 +94,8 @@ export function parseTape(raw: unknown): Tape {
   if (!Array.isArray(result.rows)) fail("select.result.rows must be a list");
   if (tape.veils != null) {
     const veils = object(tape.veils, "veils");
-    for (const strength of ["medium"]) {
+    // Every strength the page can ask tapeVeilUrl for, so adding one to VEIL_CELLS checks it here too.
+    for (const strength of Object.keys(VEIL_CELLS) as VeilStrength[]) {
       const cells = veils[strength];
       if (typeof cells !== "number" || !Number.isInteger(cells) || cells < 4 || cells > 64) fail(`veils.${strength} must be a cell count from 4 to 64`);
     }
