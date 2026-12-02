@@ -91,7 +91,11 @@ export const NUDENET_LABELS = [
 ] as const;
 export type NudeNetLabel = (typeof NUDENET_LABELS)[number];
 
-/** Classes the exposed score starts from. Matches argus-cortex DEFAULT_EXPOSED_LABELS. */
+/**
+ * Classes the exposed score starts from, and the sidebar's starting selection. A copy of argus-cortex's
+ * DEFAULT_EXPOSED_LABELS, which owns the set: the select request always names the set it filters on rather
+ * than leaving it to the server's default, so a drift here cannot change what a keep set reads.
+ */
 export const EXPOSED_LABELS = [
   "BUTTOCKS_EXPOSED",
   "FEMALE_BREAST_EXPOSED",
@@ -691,7 +695,7 @@ export interface SelectRequest {
   garments_uncropped: boolean;
   nsfw_threshold: number | null;
   nsfw_label_thresholds: Record<string, number> | null;
-  /** Omitted when the selection is the server's default exposed set. */
+  /** The exposed set, sent whenever nsfw_threshold is; omitted (the server's default set) only without one. */
   nsfw_exposed_labels?: NudeNetLabel[];
   /** Keep only these ratings. Omitted or null leaves the rating unused. Unchecked images are excluded once this is set. */
   content_ratings?: ContentRating[] | null;

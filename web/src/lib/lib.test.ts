@@ -325,7 +325,9 @@ describe("select body", () => {
     expect(idle.nsfw_threshold).toBeNull();
     expect(idle.nsfw_exposed_labels).toBeUndefined();
     expect(idle.guard_unsafe).toBe(false);
-    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toBeUndefined();
+    // Named even when it is the starting set: argus-cortex owns the default, and it may not be this copy.
+    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toEqual([...EXPOSED_LABELS]);
+    expect(selectBody({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, open).nsfw_exposed_labels).toEqual([...EXPOSED_LABELS]);
   });
 
   it("sends content ratings only for a scan that ran NudeNet", () => {
