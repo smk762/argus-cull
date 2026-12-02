@@ -6,6 +6,12 @@ name: Curator drift
 # with the new record. If the PR cannot be
 # opened (or the fixture check fails, or the docs fail the opsec gate), open an
 # issue instead. The same PR re-imports curator's docs at the new commit.
+#
+# There is one sync branch, sync/curator, and at most one open sync PR: when
+# curator moves again before it merges, the branch is rebuilt from dev and
+# force-pushed, and the PR's title and body follow. Don't push fixes to it by
+# hand; the next run discards them. Other open sync PRs (the old per-commit
+# sync/curator-<sha> branches) are closed as superseded.
 
 on:
   schedule:
@@ -36,12 +42,16 @@ jobs:
           head=$(gh api repos/smk762/argus-curator/commits/dev --jq .sha)
           echo "recorded=$recorded" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
-          echo "branch=sync/curator-${head:0:9}" >> "$GITHUB_OUTPUT"
+          echo "branch=sync/curator" >> "$GITHUB_OUTPUT"
+          synced=""
+          if git fetch -q --depth=1 origin sync/curator 2>/dev/null; then
+            synced=$(git show FETCH_HEAD:sync/argus-curator.json | jq -r .commit)
+          fi
           if [ "$recorded" = "$head" ]; then
             echo "Curator dev is still at ${head:0:9}."
             echo "moved=false" >> "$GITHUB_OUTPUT"
-          elif git ls-remote --exit-code --heads origin "sync/curator-${head:0:9}" >/dev/null; then
-            echo "A sync branch for ${head:0:9} already exists."
+          elif [ "$synced" = "$head" ]; then
+            echo "sync/curator already records ${head:0:9}."
             echo "moved=false" >> "$GITHUB_OUTPUT"
           else
             echo "moved=true" >> "$GITHUB_OUTPUT"
@@ -79,15 +89,29 @@ jobs:
           version=$(jq -r .version sync/argus-curator.json)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -c "$BRANCH"
-          git add -A
-          git commit -m "sync: argus-curator dev ${HEAD_SHA:0:9} (${version})"
-          git push origin "$BRANCH"
-          gh pr create --base dev --head "$BRANCH" \
-            --title "sync: argus-curator dev ${HEAD_SHA:0:9} (${version})" \
-            --body "argus-curator's \`dev\` moved from ${RECORDED:0:9} to ${HEAD_SHA:0:9}: https://github.com/smk762/argus-curator/compare/${RECORDED}...${HEAD_SHA}
+          title="sync: argus-curator dev ${HEAD_SHA:0:9} (${version})"
+          body="argus-curator's \`dev\` moved from ${RECORDED:0:9} to ${HEAD_SHA:0:9}: https://github.com/smk762/argus-curator/compare/${RECORDED}...${HEAD_SHA}
 
-          The fixture passes \`scripts/check_fixture.py\` at the new commit and \`sync/fixture-scan.json\` is re-recorded. Check the compare for changes the page should pick up (new \`/health\` or \`/detectors\` flags, scan or export fields) before merging."
+          The fixture passes \`scripts/check_fixture.py\` at the new commit and \`sync/fixture-scan.json\` is re-recorded. Check the compare for changes the page should pick up (new \`/health\` or \`/detectors\` flags, scan or export fields) before merging.
+
+          This PR follows curator \`dev\`: a later drift run force-pushes \`$BRANCH\` and rewrites this description."
+          git switch -C "$BRANCH"
+          git add -A
+          git commit -m "$title"
+          git push --force origin "$BRANCH"
+          pr=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body "$body"
+          else
+            url=$(gh pr create --base dev --head "$BRANCH" --title "$title" --body "$body")
+            pr=${url##*/}
+          fi
+          gh pr list --state open --base dev --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("sync/curator-")) | .number' |
+            while read -r old; do
+              gh pr close "$old" --delete-branch --comment "Superseded by #$pr, which syncs to curator dev ${HEAD_SHA:0:9}." ||
+                echo "Could not close #$old; close it by hand."
+            done
       - if: steps.compare.outputs.moved == 'true' && (steps.record.outcome != 'success' || steps.pr.outcome != 'success')
         env:
           RECORDED: ${{ steps.compare.outputs.recorded }}
