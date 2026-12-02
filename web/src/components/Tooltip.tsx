@@ -7,6 +7,20 @@ const HALF_WIDTH = 136;
 /** Long enough to move the pointer across the 6px gap onto the tooltip. */
 const HIDE_DELAY_MS = 150;
 
+type Placement = { x: number; y: number; below: boolean; host: Element };
+
+/** Where the tooltip goes for its target, in viewport coordinates. Null when there is no target. */
+function placement(target: HTMLElement | null): Placement | null {
+  const rect = target?.getBoundingClientRect();
+  if (!target || !rect) return null;
+  const below = rect.top < 120;
+  const x = Math.min(Math.max(rect.left + rect.width / 2, HALF_WIDTH), window.innerWidth - HALF_WIDTH);
+  // Inside a modal <dialog> the body sits under the top layer and is inert,
+  // so the tooltip goes into the dialog to stay visible and describable.
+  const host = target.closest("dialog[open]") ?? document.body;
+  return { x, y: below ? rect.bottom + 6 : rect.top - 6, below, host };
+}
+
 /**
  * A tooltip for whatever it wraps, on hover or keyboard focus. It renders into
  * the page body at a fixed position, so a scrolling sidebar does not clip it,
@@ -21,7 +35,7 @@ export function Tooltip({ text, children, className = "" }: { text: string; chil
   const ref = useRef<HTMLSpanElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const id = useId();
-  const [pos, setPos] = useState<{ x: number; y: number; below: boolean; host: Element } | null>(null);
+  const [pos, setPos] = useState<Placement | null>(null);
   const open = pos !== null;
 
   function cancelHide() {
@@ -54,18 +68,35 @@ export function Tooltip({ text, children, className = "" }: { text: string; chil
     return () => document.removeEventListener("keydown", onKey, true);
   }, [open]);
 
+  // Fixed coordinates go stale when anything scrolls (the sidebar, the page) or the window resizes,
+  // so follow the target while open, once per frame.
+  useEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    function follow() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const next = placement(ref.current);
+        // Only move a tooltip that is still open: a hide may have landed since this frame was asked for.
+        if (next) setPos((current) => (current ? next : null));
+      });
+    }
+    window.addEventListener("scroll", follow, { capture: true, passive: true });
+    window.addEventListener("resize", follow);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", follow, { capture: true });
+      window.removeEventListener("resize", follow);
+    };
+  }, [open]);
+
   useEffect(() => cancelHide, []);
 
   function show() {
     cancelHide();
-    const rect = ref.current?.getBoundingClientRect();
-    if (!rect) return;
-    const below = rect.top < 120;
-    const x = Math.min(Math.max(rect.left + rect.width / 2, HALF_WIDTH), window.innerWidth - HALF_WIDTH);
-    // Inside a modal <dialog> the body sits under the top layer and is inert,
-    // so the tooltip goes into the dialog to stay visible and describable.
-    const host = ref.current?.closest("dialog[open]") ?? document.body;
-    setPos({ x, y: below ? rect.bottom + 6 : rect.top - 6, below, host });
+    const next = placement(ref.current);
+    if (next) setPos(next);
   }
 
   return (
