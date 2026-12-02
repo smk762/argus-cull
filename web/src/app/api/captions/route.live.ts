@@ -25,7 +25,8 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return bad("body must be JSON");
   }
-  if (!Array.isArray(body.paths) || body.paths.some((item) => typeof item !== "string")) return bad("paths must be a list of strings");
+  // Valid JSON need not be an object: `null` would throw on `.paths` below.
+  if (typeof body !== "object" || body === null || !Array.isArray(body.paths) || body.paths.some((item) => typeof item !== "string")) return bad("paths must be a list of strings");
   if (body.paths.length > MAX_PATHS) return bad(`at most ${MAX_PATHS} paths per request`);
   try {
     if (!(await stat(SOURCE_DIR)).isDirectory()) throw new Error("not a directory");

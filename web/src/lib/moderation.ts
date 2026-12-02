@@ -2,7 +2,6 @@ import { policyVerdicts, resolvedGuard } from "./policies";
 import {
   ADULT_CINEMATIC_RULES,
   ADULT_RULE_A,
-  EXPOSED_LABELS,
   GUARD_RULES,
   SUGGESTIVE_LABELS,
   type ContentRating,
@@ -68,10 +67,13 @@ export function ratingCounts(results: readonly Pick<ImageResult, "content_rating
   return counts;
 }
 
-/** Send a custom exposed set only when a threshold is live and the set is not the default. */
+/**
+ * The exposed set, sent whenever a threshold is live, even when it is cull's starting selection. argus-cortex
+ * owns the default set, so leaving the field out to mean "the default" would apply cortex's set, which can
+ * drift from the one EXPOSED_LABELS shows ticked.
+ */
 export function exposedLabelsForRequest(filter: FilterState, active: boolean): NudeNetLabel[] | undefined {
   if (!active || filter.nsfwThreshold == null || filter.nsfwExposedLabels.length === 0) return undefined;
-  if (sameMembers(filter.nsfwExposedLabels, EXPOSED_LABELS)) return undefined;
   return [...filter.nsfwExposedLabels];
 }
 

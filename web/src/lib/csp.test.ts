@@ -1,6 +1,10 @@
 // The static demo's post-build CSP step (scripts/csp.mjs, from argus-lightbox). Browser behaviour is checked by hand;
 // this pins what goes into the policy and where it lands in the page.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { headers, inlineScriptHashes, policy, sameOriginTape, trustedTypesPolicy, withCsp } from "../../scripts/csp.mjs";
@@ -62,6 +66,23 @@ describe("csp post-build", () => {
     expect(headers("/gallery")).toContain("/gallery/_next/static/*\n");
     expect(headers()).toContain("frame-ancestors 'none'");
     expect(headers()).toContain("Strict-Transport-Security: max-age=31536000");
+  });
+
+  it("refuses a base path the export was not built for, and writes nothing", () => {
+    const out = mkdtempSync(join(tmpdir(), "csp-"));
+    try {
+      writeFileSync(join(out, "index.html"), page);
+      const run = (basePath: string) =>
+        spawnSync(process.execPath, ["scripts/csp.mjs", out], { env: { ...process.env, CULL_STATIC: "1", NEXT_PUBLIC_BASE_PATH: basePath }, encoding: "utf8" });
+      const refused = run("/gallery");
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain("NEXT_PUBLIC_BASE_PATH");
+      expect(readFileSync(join(out, "index.html"), "utf8")).toBe(page);
+      expect(run("").status).toBe(0);
+      expect(readFileSync(join(out, "_headers"), "utf8")).toContain("\n/_next/static/*\n");
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
   });
 
   it("names no origin but this site's and the analytics script's, and refuses a tape on another one", () => {

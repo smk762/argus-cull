@@ -106,9 +106,16 @@ export function policiesRun(summary: { guard_config?: { enabled?: boolean | null
 }
 
 /**
- * The verdict the shield follows. An override names one policy and uses it
- * alone. Otherwise the official verdict counts, and any variant that flags
- * where the official passes counts too. Null until a verdict exists.
+ * The verdict the policy blur follows, which is not the shield's. An override
+ * names one policy and uses it alone. Otherwise every policy counts: the
+ * official verdict, and any variant that flags where the official passes. So
+ * a frame the official policy passes and a variant flags is blurred while its
+ * shield is green with an orange core (`safe-split`) and the Unsafe pick
+ * leaves it out. That is on purpose: a blur only ever errs toward hiding,
+ * while the shield and the pick report the official verdict and mark the
+ * split. An override naming a policy with no verdict on the image falls back
+ * to every policy here, where the shield falls back to the official one.
+ * Null until a verdict exists.
  */
 export function effectiveUnsafe(image: Guarded, override?: string | null): boolean | null {
   const verdicts = policyVerdicts(image);

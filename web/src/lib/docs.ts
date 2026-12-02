@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 
-import type { Heading, Image, Link, Nodes, Root, RootContent } from "mdast";
+import type { Heading, Image, ImageReference, Link, Nodes, Root, RootContent } from "mdast";
 
 import { CURATOR, DOC_PAGES, curatorLinks, docsHref, type CuratorPin, type DocPage } from "./docsLinks";
 
@@ -126,6 +126,14 @@ export function curatorDoc(page: DocPage, record: CuratorPin = CURATOR) {
       if (node.type === "linkReference") linkIds.add(node.identifier);
     });
     const imageDefs = new Map<string, string>();
+    // A definition both kinds use (`[![diagram][d]][d]`, a clickable image) stays a link; its images
+    // become inline ones with the vendored source, taken before the link rewrite changes the url.
+    const sharedImages = new Map<string, { url: string; title: string | null | undefined }>();
+    walk(tree, (node) => {
+      if (node.type !== "definition" || !imageIds.has(node.identifier) || !linkIds.has(node.identifier)) return;
+      const src = imageSrc(node.url, page);
+      if (src) sharedImages.set(node.identifier, { url: src, title: node.title });
+    });
     walk(tree, (node, parent) => {
       if (node.type === "definition" && imageIds.has(node.identifier) && !linkIds.has(node.identifier)) {
         const src = imageSrc(node.url, page);
@@ -142,7 +150,12 @@ export function curatorDoc(page: DocPage, record: CuratorPin = CURATOR) {
       }
     });
     walk(tree, (node, parent) => {
-      if (node.type === "imageReference" && !imageDefs.has(node.identifier)) remove(node, parent);
+      if (node.type !== "imageReference" || imageDefs.has(node.identifier)) return;
+      const shared = sharedImages.get(node.identifier);
+      if (shared && parent && "children" in parent) {
+        const image: Image = { type: "image", url: shared.url, title: shared.title, alt: (node as ImageReference).alt, position: node.position };
+        (parent.children as Nodes[])[(parent.children as Nodes[]).indexOf(node)] = image;
+      } else remove(node, parent);
     });
     // A badge's link is empty once its image is gone.
     walk(tree, (node, parent) => {

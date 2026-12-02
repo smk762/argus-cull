@@ -32,6 +32,16 @@ describe("images in the imported docs", () => {
     expect(nodes(tree).map((node) => node.type)).toContain("imageReference");
   });
 
+  it("keeps a local image whose definition its link also uses", async () => {
+    const tree = await transform("[![Diagram][d]][d]\n\n[d]: img/flow.png\n");
+    const image = nodes(tree).find((node) => node.type === "image") as { url: string; alt: string } | undefined;
+    expect(image?.url).toMatch(/^\/docs\/curator\/(?:.*\/)?img\/flow\.png$/);
+    expect(image?.alt).toBe("Diagram");
+    const link = nodes(tree).find((node) => node.type === "linkReference") as { children: Nodes[] } | undefined;
+    expect(link?.children.map((node) => node.type)).toEqual(["image"]);
+    expect(nodes(tree).map((node) => node.type)).not.toContain("imageReference");
+  });
+
   it("drops a relative image that points outside the curator docs", async () => {
     const depth = DOC_PAGES[0].file.split("/").length;
     const outside = `${"../".repeat(depth)}argus-lens/docs/x.png`;
