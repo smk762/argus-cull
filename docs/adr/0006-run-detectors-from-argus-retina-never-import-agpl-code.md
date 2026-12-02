@@ -26,16 +26,16 @@ suite rule arrived, those imports failed CI (#95). SingGuard was built here too,
 
 1. **Run argus-retina's published images and delete the sidecars here.** Chosen in #101 (NudeNet, EraX, watermark) and
    #117 (SingGuard).
-2. **Keep the sidecars, with a reasoned `nosemgrep: agpl-import` exemption on each import.** Done in #95 to unblock CI,
-   then replaced by option 1. #101 added a CI job that fails on any such exemption.
+2. **Keep the sidecars, with a reasoned `nosemgrep` exemption from the `agpl-import` rule on each import.** Done in #95
+   to unblock CI, then replaced by option 1. #101 added a CI job that fails on any such exemption.
 
 ## Decision
 
 Compose runs `ghcr.io/smk762/argus-retina-{nudenet,erax,watermark,singguard}` at `RETINA_TAG` and reaches them over
 HTTP (#101, #117). No code in this repo imports `nudenet` or `ultralytics`: CI `suite-rules` runs argus-ci's
-`agpl-import` with an empty baseline, and CI job `licence` fails on any `nosemgrep: agpl-import` (#101; `CLAUDE.md`).
-Weights retina does not ship (the watermark model, which states no licence) are fetched by a one-shot compose service and
-checked by sha256 (#101).
+`agpl-import` with an empty baseline, and CI job `licence` fails on any `nosemgrep` exemption from that rule (#101;
+`CLAUDE.md`). Weights retina does not ship (the watermark model, which states no licence) are fetched by a one-shot
+compose service and checked by sha256 (#101).
 
 ## Consequences
 
