@@ -597,6 +597,14 @@ describe("scan chunks", () => {
     });
   });
 
+  it("blurs on the strongest exposed reading, not exposed_score alone", () => {
+    const adult = { primary_face_attributes: { age_years: 30, age_source: "mivolo" as const } };
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { FEMALE_GENITALIA_EXPOSED: 0.9 } } }, [])).toBe(true);
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: 0.6 }, exposed_score: 0.1 } }, [])).toBe(true);
+    // A covered or non-intimate class is not an exposed reading.
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { FEMALE_BREAST_COVERED: 0.9, FACE_FEMALE: 0.9 }, exposed_score: 0.1 } }, [])).toBe(false);
+  });
+
   it("keeps blur on an under-18 face once an exposed class scores 0.2", () => {
     const face = (years: number) => ({ age_years: years, age_source: "mivolo" as const });
     const exposed = (score: number) => ({ detections: [], labels: { BUTTOCKS_EXPOSED: score }, exposed_score: score });

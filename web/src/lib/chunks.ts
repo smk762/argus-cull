@@ -214,8 +214,8 @@ export function revealHeld(image: AgeChecked, pending: readonly string[]): boole
 export function shouldBlur(image: AgeChecked, pending: readonly string[], blur: BlurPolicy = DEFAULT_BLUR, policyOverride: string | null = null): boolean {
   if (revealHeld(image, pending)) return true;
   if (blur.unblurNsfw && !hasMinorAge(image)) return false;
-  const score = image.nsfw?.exposed_score;
-  if (score != null && score >= blur.exposedScore) return true;
+  // The same reading the under-18 rule takes: an exposed class can score above exposed_score, or arrive without it.
+  if (image.nsfw != null && exposedReading(image) >= blur.exposedScore) return true;
   // NudeNet failed and EraX alone scored the frame: EraX has no buttocks class, so a low score lifts nothing.
   if (image.nudenet_failed && image.nsfw != null) return true;
   if (blur.policyBlur && effectiveUnsafe(image, policyOverride) === true) return true;
