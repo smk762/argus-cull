@@ -88,7 +88,7 @@ function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
 function imageSrc(url: string, page: DocPage): string | null {
   if (isRemote(url)) return null;
   const target = repoPath(url, page);
-  return target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
+  return target === "." || target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
 }
 
 function remove(node: Nodes, parent: Nodes | null) {

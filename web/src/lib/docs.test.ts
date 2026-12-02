@@ -53,6 +53,12 @@ describe("root-relative targets in the imported docs", () => {
     expect(image.url).toBe("/docs/curator/assets/flow.png");
   });
 
+  it("drops an image whose target is the repo root itself, which is no file", async () => {
+    const tree = await transform("![Root](/)\n", page);
+    expect(nodes(tree).map((node) => node.type)).not.toContain("image");
+    expect(JSON.stringify(tree)).not.toContain("/docs/curator/.");
+  });
+
   it("resolves a root-relative link as a path in curator's repo", async () => {
     const tree = await transform("[Usage](/docs/nudity.md#top) and [Code](/src/x.py)\n", page);
     const urls = nodes(tree).filter((node) => node.type === "link").map((node) => (node as { url: string }).url);
