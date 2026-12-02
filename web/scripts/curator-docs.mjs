@@ -57,7 +57,11 @@ const rel = (path) => path.slice(repoRoot.length + 1);
 const PIN_FIELDS = ["package", "repo", "branch", "commit", "version"];
 const pinOf = (record) => Object.fromEntries(PIN_FIELDS.map((key) => [key, record[key]]));
 
-/** Relative images a doc references, inside the repo; remote ones (badges) are dropped at render, never fetched. */
+/**
+ * Relative images a doc references, as written (normalised). Remote ones (badges) are dropped at render, never
+ * fetched, and so are absolute paths. A `../` source stays: pull() joins it to the doc's folder and only then
+ * drops what lands outside the repo, so `docs/x.md` can show `../assets/plot.png`.
+ */
 export function relativeImages(markdown) {
   const found = new Set();
   for (const match of markdown.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) found.add(match[1]);
@@ -65,8 +69,11 @@ export function relativeImages(markdown) {
   return [...found]
     .filter((src) => !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src))
     .map((src) => posix.normalize(src.split(/[?#]/)[0]))
-    .filter((src) => !src.startsWith("../") && !src.startsWith("/"));
+    .filter((src) => !src.startsWith("/"));
 }
+
+/** Images that are text, which the opsec gate can read: an SVG can name a host or a path in its markup or metadata. */
+const isTextImage = (path) => /\.svg$/i.test(path);
 
 function gateOrThrow(label, text) {
   const hits = opsecHits(text, denylistFromEnv());
@@ -88,9 +95,10 @@ async function pull(record, source) {
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) {
         const at = posix.join(posix.dirname(path), src);
-        if (!at.startsWith("../")) images[at] = show(at);
+        if (at !== "." && at !== ".." && !at.startsWith("../")) images[at] = show(at);
       }
     }
+    for (const [path, data] of Object.entries(images)) if (isTextImage(path)) gateOrThrow(path, data.toString());
 
     await rm(docsDir, { recursive: true, force: true });
     await rm(imagesDir, { recursive: true, force: true });
@@ -135,7 +143,7 @@ export async function check(record) {
   for (const file of [...(await listFiles(docsDir)), ...(await listFiles(imagesDir))]) {
     if (file === pinPath) continue;
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
-    else if (file.endsWith(".md")) {
+    else if (file.endsWith(".md") || isTextImage(file)) {
       for (const hit of opsecHits(await readFile(file, "utf8"), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }
