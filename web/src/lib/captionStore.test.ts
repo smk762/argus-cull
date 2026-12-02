@@ -26,6 +26,18 @@ describe("captionStore sidecar limits", () => {
     expect(await readCaption(root, path.join(root, "a.jpg"))).toEqual({ text: "a caption", keywords: [] });
     expect(await readCaption(root, path.join(root, "b.jpg"))).toBeNull();
   });
+
+  it("shows a caption once when the .txt and the XMP description agree, and both when they differ", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "cull-sidecar-"));
+    const described = (text: string) =>
+      `<x:xmpmeta><rdf:RDF><rdf:Description><dc:description><rdf:Alt><rdf:li xml:lang="x-default">${text}</rdf:li></rdf:Alt></dc:description></rdf:Description></rdf:RDF></x:xmpmeta>`;
+    await writeFile(path.join(root, "a.txt"), "a red dress on a beach\n");
+    await writeFile(path.join(root, "a.xmp"), described("a red dress on a beach"));
+    await writeFile(path.join(root, "b.txt"), "a draft caption\n");
+    await writeFile(path.join(root, "b.xmp"), described("the final caption"));
+    expect((await readCaption(root, path.join(root, "a.jpg")))?.text).toBe("a red dress on a beach");
+    expect((await readCaption(root, path.join(root, "b.jpg")))?.text).toBe("a draft caption\nthe final caption");
+  });
 });
 
 describe("parseXmp numeric entities", () => {
