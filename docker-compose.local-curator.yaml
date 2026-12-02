@@ -1,6 +1,7 @@
 # Build the sibling argus-curator checkout instead of the dev commit
 # docker-compose.yaml pins. Use this while working on curator changes that are
-# not on curator's dev yet.
+# not on curator's dev yet. Everything else, the suite file mount
+# (/etc/argus) and its group included, comes from docker-compose.yaml.
 services:
   argus-curator:
     image: argus-curator:local

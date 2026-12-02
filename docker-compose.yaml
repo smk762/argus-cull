@@ -11,11 +11,11 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-770636e8f
+    image: argus-curator:dev-c0eae757a
     build:
-      context: https://github.com/smk762/argus-curator.git#770636e8fd54aa9c426003051510e1c4cd7586f5
+      context: https://github.com/smk762/argus-curator.git#c0eae757adeb7733123652b009bb7223bb500a98
       args:
-        VERSION: 0.21.1.dev26+g770636e8f
+        VERSION: 0.21.1.dev73+gc0eae757a
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     ports:
@@ -40,19 +40,29 @@ services:
       - ARGUS_CURATOR_MIVOLO_MODEL=/root/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
       - ARGUS_CURATOR_PLACES365_MODEL=/root/.cache/argus_curator/models/places365_resnet18.onnx
       - ARGUS_CURATOR_GARMENTS_MODEL=/root/.cache/argus_curator/models/yolos_fashionpedia.onnx
-      # Both checks are on unless .env sets the URL empty.
-      - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL-http://nudenet:8080}
-      # Optional second detector. Empty turns it off. When NudeNet returns
-      # nothing useful, curator maps EraX hits onto the same exposed labels.
-      - ARGUS_CURATOR_ERAX_URL=${ARGUS_CURATOR_ERAX_URL-http://erax:8080}
+      # The detector servers. Each is curator's own variable if .env sets it,
+      # else the suite-wide ARGUS_<PEER>_URL from .env or the shell (the names
+      # every Argus service reads, argus-cortex's peer_url), else the service
+      # bundled here. `off` turns one off whatever the suite says; empty falls
+      # through to the next name. The suite file (/etc/argus, mounted below) is
+      # read by curator, not by compose: a suite-wide URL only there reaches
+      # SingGuard and puppet, which have no bundled default, but not the three
+      # bundled detectors, since compose fills in their default first.
+      # Both nudity checks are on unless set to `off`.
+      - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-http://nudenet:8080}}
+      # Second detector. When NudeNet returns nothing useful, curator maps
+      # EraX hits onto the same exposed labels.
+      - ARGUS_CURATOR_ERAX_URL=${ARGUS_CURATOR_ERAX_URL:-${ARGUS_ERAX_URL:-http://erax:8080}}
       # Watermark detector for a scan's crops.detect. It runs only when a scan
-      # asks for it, so the URL being set costs nothing. Empty refuses detect.
-      - ARGUS_CURATOR_WATERMARK_URL=${ARGUS_CURATOR_WATERMARK_URL-http://watermark:8080}
+      # asks for it, so the URL being set costs nothing. `off` refuses detect.
+      - ARGUS_CURATOR_WATERMARK_URL=${ARGUS_CURATOR_WATERMARK_URL:-${ARGUS_WATERMARK_URL:-http://watermark:8080}}
       # SingGuard: argus-retina's SingGuard server, or agent-composer's
-      # /api/guard/check (a proxy to it, the guard darkroom uses). Off (empty)
-      # until .env sets it, e.g. http://composer.example:9150, or
+      # /api/guard/check (a proxy to it, the guard darkroom uses). Off until
+      # .env or the suite file names one, e.g. http://composer.example:9150, or
       # http://singguard:8080 with the local-singguard profile.
-      - ARGUS_CURATOR_SINGGUARD_URL=${ARGUS_CURATOR_SINGGUARD_URL-}
+      - ARGUS_CURATOR_SINGGUARD_URL=${ARGUS_CURATOR_SINGGUARD_URL:-${ARGUS_SINGGUARD_URL-}}
+      # Body pose on argus-puppet, off until .env or the suite file names one.
+      - ARGUS_CURATOR_PUPPET_URL=${ARGUS_CURATOR_PUPPET_URL:-${ARGUS_PUPPET_URL-}}
       # cascade: fast on every frame (about a second), slow on the frames
       # fast flags and on a MiVOLO age under 18 with an exposed score of at
       # least 0.2; slow's verdict stands. fast is a verdict and rule only;
@@ -78,21 +88,20 @@ services:
       # source folder. 0 in .env limits it to under-18 frames with an exposed
       # reading, the rule before 0.12.
       - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE-1}
-      # Take turns on the GPU with argus-lens: one argus job at a time, each
-      # waiting for free VRAM (argus_cortex.gpu). lens must mount the same host
-      # directory (ARGUS_GPU_LOCK_DIR) and use the same lock file in it.
-      # ARGUS_GPU_COORDINATOR=none in .env turns it off.
-      - ARGUS_GPU_COORDINATOR=${ARGUS_GPU_COORDINATOR:-lease}
+      # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
+      # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
+      # each lease, falling back to the host lock below while iris is down.
+      # Give the URL as an IP: the container does not resolve LAN host names.
+      # The token is the suite's caller token, never in a repo. With no broker,
+      # nothing is gated unless .env sets ARGUS_GPU_COORDINATOR=lease: then the
+      # curator takes turns with argus-lens through the lock file, and lens
+      # must mount the same host directory (ARGUS_GPU_LOCK_DIR). Leave it unset
+      # with a broker: an explicit value wins over the URL.
+      - ARGUS_GPU_COORDINATOR=${ARGUS_GPU_COORDINATOR-}
       - ARGUS_GPU_LEASE_PATH=/run/argus-gpu/argus-gpu.lock
       - ARGUS_GPU_LEASE_TIMEOUT_S=${ARGUS_GPU_LEASE_TIMEOUT_S:-300}
-      # ARGUS_GPU_COORDINATOR=broker asks argus-iris, the suite's GPU broker,
-      # instead; the lease above is its fallback while iris is down. Give the
-      # broker URL as an IP: the container does not resolve LAN host names.
-      # The token is the suite's caller token, from the host's .env only.
       - ARGUS_GPU_BROKER_URL=${ARGUS_GPU_BROKER_URL-}
       - ARGUS_GPU_BROKER_TOKEN=${ARGUS_GPU_BROKER_TOKEN-}
-      - ARGUS_GPU_TENANT_MANIFEST=${ARGUS_GPU_TENANT_MANIFEST:-/app/gpu-tenant.yaml}
-      - ARGUS_GPU_BROKER_FALLBACK=${ARGUS_GPU_BROKER_FALLBACK:-lease}
     volumes:
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images
       # The curated output root (CURATED_OUTPUT_ROOT_PATH in .env).
@@ -102,6 +111,17 @@ services:
       - ~/.insightface:/root/.insightface
       # The host-wide GPU lease's lock directory, shared with argus-lens.
       - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
+      # The suite file, what every Argus service on this host shares (the broker
+      # URL and token, the suite-wide detector URLs), read by curator after the
+      # environment above (argus-cortex ADR-0009). It is /etc/argus/suite.env,
+      # root:argus (gid 8120, group_add below), mode 640; `python -m
+      # argus_cortex.settings --container` prints the host steps. The directory
+      # is mounted, not the file, so a replaced file is seen and a host without
+      # /etc/argus still starts.
+      - /etc/argus:/etc/argus:ro
+    # The suite file's group, so the container can read it (mode 640).
+    group_add:
+      - "8120"
     restart: unless-stopped
     # Wait until NudeNet or EraX has its model loaded, so the first scan does not record
     # failed checks while the detectors load. One is enough: curator fills
