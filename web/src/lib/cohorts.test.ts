@@ -64,6 +64,12 @@ describe("cohorts.json", () => {
     expect(autoTags({ scene: null }, { text: "", keywords: [] }, CONFIG)).toEqual([]);
   });
 
+  it("never matches a phrase across the caption and a keyword, or across two keywords", () => {
+    expect(autoTags({ scene: null }, { text: "A portrait at school", keywords: ["uniform"] }, CONFIG)).toEqual([]);
+    expect(autoTags({ scene: null }, { text: "", keywords: ["school", "uniform"] }, CONFIG)).toEqual([]);
+    expect(autoTags({ scene: null }, { text: "", keywords: ["school uniform"] }, CONFIG)).toEqual(["school_uniform"]);
+  });
+
   it("lets a label's own list replace the automatic tags, including clearing them", () => {
     const auto = ["classroom"];
     expect(effectiveTags(auto, null)).toEqual(["classroom"]);

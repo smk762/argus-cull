@@ -79,19 +79,20 @@ export function matchesPhrase(text: string, phrase: string): boolean {
   return pattern.test(text);
 }
 
-function captionText(caption: Caption | null | undefined): string {
-  if (!caption) return "";
-  return [caption.text, ...caption.keywords].join("\n");
+/** The caption and each keyword apart, so a phrase never runs from one into the next ("…red" then "dress"). */
+function captionSegments(caption: Caption | null | undefined): string[] {
+  if (!caption) return [];
+  return [caption.text, ...caption.keywords].filter((segment) => segment !== "");
 }
 
 /** Tags the rules apply to an image from its scene categories and caption, in config order. */
 export function autoTags(image: Pick<ImageResult, "scene">, caption: Caption | null | undefined, config: CohortConfig): string[] {
-  const text = captionText(caption);
+  const segments = captionSegments(caption);
   const out: string[] = [];
   for (const rule of config.tags) {
     const minConf = rule.min_scene_conf ?? config.scene_min_conf;
     const byScene = rule.scenes.length > 0 && (image.scene?.categories ?? []).some((category) => rule.scenes.includes(category.label) && category.conf >= minConf);
-    const byCaption = text !== "" && rule.captions.some((phrase) => matchesPhrase(text, phrase));
+    const byCaption = rule.captions.some((phrase) => segments.some((segment) => matchesPhrase(segment, phrase)));
     if (byScene || byCaption) out.push(rule.tag);
   }
   return out;
