@@ -24,7 +24,8 @@ from pathlib import Path
 
 COMPOSE = Path(__file__).resolve().parents[1] / "docker-compose.yaml"
 
-SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):[ \t]*$", re.M)
+# A trailing comment is allowed: `web:  # nosemgrep: service-peer-label <reason>` marks a container as not a peer.
+SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):[ \t]*(?:#.*)?$", re.M)
 IMAGE = re.compile(r"^    image: (\S+)", re.M)
 ARGUS_IMAGE = re.compile(r"^(?:ghcr\.io/smk762/)?(argus-[a-z]+)(?:-([a-z0-9]+))?[:@]")
 LABELS = re.compile(r"^    labels:\n((?:      \S.*\n)+)", re.M)
@@ -56,7 +57,7 @@ def services(text: str) -> dict[str, str]:
     if not top:
         return {}
     body = text[top.end() :]
-    # The next top-level key ends it; a column-0 comment between services does not.
+    # The block ends at the next top-level key; a column-0 comment between services does not end it.
     end = re.search(r"^[^\s#]", body, re.M)
     body = body[: end.start()] if end else body
     marks = list(SERVICE.finditer(body))

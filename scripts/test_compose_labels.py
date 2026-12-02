@@ -18,6 +18,8 @@ class ComposeLabels(unittest.TestCase):
         blocks = compose_labels.services(compose_labels.COMPOSE.read_text())
         labelled = {name for name, block in blocks.items() if "argus.peer:" in block}
         self.assertEqual(labelled, {"argus-curator", "nudenet", "erax", "watermark", "singguard"})
+        # A service whose key line carries a comment (a nosemgrep marking) is still its own block.
+        self.assertTrue({"watermark-weights", "nsfw-ready", "web"} <= blocks.keys())
 
     def test_a_missing_or_wrong_label_is_a_problem(self) -> None:
         text = compose_labels.COMPOSE.read_text()
@@ -34,23 +36,14 @@ class ComposeLabels(unittest.TestCase):
             self.assertTrue(any("argus-curator needs the label argus.port: 8101" in p for p in found))
             self.assertTrue(any("nudenet needs ARGUS_PEER=nudenet" in p for p in found))
 
-    def test_a_column_0_comment_does_not_end_the_services_block(self) -> None:
+    def test_a_column_0_comment_between_services_does_not_end_the_block(self) -> None:
         text = (
-            "services:\n"
-            "  web:\n"
-            "    image: nginx:1\n"
-            "# --- detectors ---\n"
-            "\n"
-            "  erax:\n"
-            "    image: ghcr.io/smk762/argus-retina-erax:0.3.0\n"
-            "volumes:\n"
-            "  data:\n"
+            "services:\n  a:\n    image: x\n# --- gpu services ---\n\n  b:\n    image: y\n"
+            "#trailing\nvolumes:\n  c:\n    driver: local\n"
         )
-        self.assertEqual(set(compose_labels.services(text)), {"web", "erax"})
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "c.yaml"
-            path.write_text(text)
-            self.assertTrue(any("erax needs the label argus.peer: erax" in p for p in compose_labels.problems(path)))
+        blocks = compose_labels.services(text)
+        self.assertEqual(sorted(blocks), ["a", "b"])
+        self.assertIn("image: y", blocks["b"])
 
     def test_other_containers_are_not_argus_services(self) -> None:
         self.assertIsNone(compose_labels.expected("python:3.12-slim"))

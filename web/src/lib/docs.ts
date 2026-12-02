@@ -8,8 +8,7 @@
  * - the `#` title goes (the page shows it in its own header);
  * - every heading gets GitHub's id, counted over the whole file, so a deep link means what it means on GitHub;
  * - links to another imported doc stay on this site, links into curator's repo go to GitHub at the recorded
- *   commit, and `../<sibling>/...` goes to that sibling's `dev`; a root-relative `/x` is curator's repo root, as
- *   on GitHub, for links and images alike;
+ *   commit, and `../<sibling>/...` goes to that sibling's `dev`;
  * - remote images (badges), inline or by reference, are dropped with their definitions, since `img-src` would
  *   block them, and so are relative ones outside the vendored copy; the rest load from that copy.
  * Raw HTML is skipped by the renderer.
@@ -66,15 +65,11 @@ export interface DocHeading {
 
 const isRemote = (url: string) => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(url);
 
-/**
- * A link or image target as a path in curator's repo. As on GitHub, a leading `/` is the repo's root (never
- * this site's), so it can't climb out of the repo; anything else is relative to the page's own directory.
- */
-function repoPath(path: string, page: DocPage): string {
-  return path.startsWith("/") ? posix.normalize(path).slice(1) : posix.normalize(posix.join(posix.dirname(page.file), path));
-}
-
 /** Every relative target resolved: on this site when it is an imported doc, else GitHub at the recorded commit. */
+/** A path in curator's repo, as GitHub reads it: a leading `/` is the repo root, anything else is beside the page. */
+const repoPath = (path: string, page: DocPage) =>
+  posix.normalize(path.startsWith("/") ? path.replace(/^\/+/, "") || "." : posix.join(posix.dirname(page.file), path));
+
 function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
   if (isRemote(url) || url.startsWith("#")) return url;
   const [path, anchor] = url.split("#", 2);
@@ -93,7 +88,7 @@ function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
 function imageSrc(url: string, page: DocPage): string | null {
   if (isRemote(url)) return null;
   const target = repoPath(url, page);
-  return target === "" || target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
+  return target === "." || target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
 }
 
 function remove(node: Nodes, parent: Nodes | null) {

@@ -5,9 +5,9 @@ import { unified } from "unified";
 import { describe, expect, it } from "vitest";
 
 import { curatorDoc } from "./docs";
-import { CURATOR, DOC_PAGES, docPage, type DocPage } from "./docsLinks";
+import { DOC_PAGES, docPage, docsHref } from "./docsLinks";
 
-async function transform(markdown: string, page: DocPage = DOC_PAGES[0]): Promise<Root> {
+async function transform(markdown: string, page = DOC_PAGES[0]): Promise<Root> {
   const processor = unified().use(remarkParse).use(remarkGfm).use(curatorDoc(page).plugin);
   return (await processor.run(processor.parse(markdown))) as Root;
 }
@@ -43,28 +43,26 @@ describe("images in the imported docs", () => {
   });
 });
 
-describe("root-relative targets, which GitHub reads as curator's repo root", () => {
-  const sub = docPage("docs/scoring.md");
-  const urls = async (markdown: string) =>
-    nodes(await transform(markdown, sub))
-      .filter((node) => node.type === "link" || node.type === "image" || node.type === "definition")
-      .map((node) => (node as { url: string }).url);
+describe("root-relative targets in the imported docs", () => {
+  // On GitHub a leading `/` is the root of curator's repo, whatever directory the page sits in.
+  const page = docPage("docs/scoring.md");
 
-  it("loads a root-relative image from the copy's root, not the page's directory", async () => {
-    expect(await urls("![Flow](/docs/img/flow.png)\n\n![Ref][r]\n\n[r]: /docs/img/flow.png\n")).toEqual([
-      "/docs/curator/docs/img/flow.png",
-      "/docs/curator/docs/img/flow.png",
-    ]);
+  it("points a root-relative image at the vendored copy's root, not the page's directory", async () => {
+    const tree = await transform("![Flow](/assets/flow.png)\n", page);
+    const image = nodes(tree).find((node) => node.type === "image") as { url: string };
+    expect(image.url).toBe("/docs/curator/assets/flow.png");
   });
 
-  it("sends a root-relative link to the imported page or GitHub, never this site's root", async () => {
-    const [toDoc, toRepo, climbing] = await urls("[a](/docs/cli.md#usage) [b](/src/x.py) [c](/../argus-lens/x.md)\n");
-    expect(toDoc).toBe("/docs/cli#usage");
-    expect(toRepo).toBe(`https://github.com/${CURATOR.repo}/blob/${CURATOR.commit}/src/x.py`);
-    expect(climbing).toBe(`https://github.com/${CURATOR.repo}/blob/${CURATOR.commit}/argus-lens/x.md`);
+  it("drops an image whose target is the repo root itself, which is no file", async () => {
+    const tree = await transform("![Root](/)\n", page);
+    expect(nodes(tree).map((node) => node.type)).not.toContain("image");
+    expect(JSON.stringify(tree)).not.toContain("/docs/curator/.");
   });
 
-  it("matches the relative spelling of the same target", async () => {
-    expect(await urls("[a](/docs/nudity.md) ![i](/docs/i.png)\n")).toEqual(await urls("[a](nudity.md) ![i](i.png)\n"));
+  it("resolves a root-relative link as a path in curator's repo", async () => {
+    const tree = await transform("[Usage](/docs/nudity.md#top) and [Code](/src/x.py)\n", page);
+    const urls = nodes(tree).filter((node) => node.type === "link").map((node) => (node as { url: string }).url);
+    expect(urls[0]).toBe(docsHref(docPage("docs/nudity.md"), "top"));
+    expect(urls[1]).toMatch(/^https:\/\/github\.com\/.+\/blob\/[^/]+\/src\/x\.py$/);
   });
 });

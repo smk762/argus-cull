@@ -411,8 +411,7 @@ def record(args: argparse.Namespace) -> None:
     final = out
     old = final.with_name(final.name + ".old")
     if old.exists() and not final.exists():
-        # A run that died between the two renames below left the only good tape as .old:
-        # put it back before anything can discard it.
+        # A swap died between its two renames: `.old` is the only good tape. Put it back before anything else.
         os.replace(old, final)
     out = final.with_name(final.name + ".tmp")
     if out.exists():

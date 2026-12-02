@@ -2,16 +2,12 @@ import type { Metadata, Viewport } from "next";
 
 import { DemoStrip } from "@/components/DemoStrip";
 import { staticDemo } from "@/lib/demo";
+import { pageMetadata, siteTitle } from "@/lib/siteMetadata";
 
 import "./globals.css";
 
-const DESCRIPTION = "See which images argus-curator would keep for a training set, and download the paths a script should act on.";
-const DEMO_DESCRIPTION =
-  "Argus Cull, the content-safety screening demo for argus-curator: NudeNet, MiVOLO ages and SingGuard policies, replayed from a recorded scan.";
-
 export const metadata: Metadata = {
-  title: staticDemo() ? "Argus Cull demo · Dragonhound Labs" : "Argus Cull",
-  description: staticDemo() ? DEMO_DESCRIPTION : DESCRIPTION,
+  ...pageMetadata(siteTitle(), "/"),
   // Favicons: argus-cortex brand/packages/curator/favicon/, copied unchanged. favicon.ico, icon.svg and
   // apple-icon.png sit in src/app/ and Next emits their tags; icon-192/512 in public/ are for the manifest.
   manifest: "/site.webmanifest",

@@ -93,13 +93,14 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
 
-    def test_a_tape_left_as_old_by_an_interrupted_swap_is_restored_not_deleted(self) -> None:
+    def test_an_interrupted_swap_keeps_the_only_good_tape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # A swap died after `tape` became `tape.old` and before `tape.tmp` became `tape`.
+            old = root / "tape.old"
+            old.mkdir()
+            (old / "tape.json").write_text('{"previous": true}\n')
             out = root / "tape"
-            # A run died after renaming tape -> tape.old and before tape.tmp -> tape.
-            (root / "tape.old").mkdir()
-            (root / "tape.old" / "tape.json").write_text('{"previous": true}\n')
             images = root / "images"
             images.mkdir()
             scan = root / "scan.json"
