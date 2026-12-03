@@ -85,11 +85,11 @@ export interface DocHeading {
 
 const isRemote = (url: string) => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(url);
 
-/** Every relative target resolved: on this site when it is an imported doc, else GitHub at the recorded commit. */
 /** A path in curator's repo, as GitHub reads it: a leading `/` is the repo root, anything else is beside the page. */
 const repoPath = (path: string, page: DocPage) =>
   posix.normalize(path.startsWith("/") ? path.replace(/^\/+/, "") || "." : posix.join(posix.dirname(page.file), path));
 
+/** Every relative target resolved: on this site when it is an imported doc, else GitHub at the recorded commit. */
 function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
   if (isRemote(url) || url.startsWith("#")) return url;
   const [path, anchor] = url.split("#", 2);

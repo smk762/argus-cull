@@ -158,6 +158,9 @@ class ScrubberTest(unittest.TestCase):
         _, scrub = record_tape.scrubber(None, "/home/someone/pics")
         self.assertEqual(scrub("/home/someone/pics2/a.jpg"), "/home/someone/pics2/a.jpg")
         self.assertEqual(scrub("/home/someone/pics"), "/data/images/pics")
+        # A file URL names the host path itself.
+        _, scrub = record_tape.scrubber("/mnt/nas", "/mnt/nas/pics")
+        self.assertEqual(scrub("file:///mnt/nas/pics/a.jpg"), "file:///data/images/pics/a.jpg")
 
     def test_keys_are_scrubbed_too(self) -> None:
         _, scrub = record_tape.scrubber(None, "/home/someone/pics")

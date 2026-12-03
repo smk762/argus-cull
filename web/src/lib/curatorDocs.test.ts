@@ -10,9 +10,14 @@ const web = join(__dirname, "..", "..");
 const repoRoot = dirname(web);
 
 describe("curator docs import", () => {
-  it("keeps a ../ image for pull() to resolve against the page, and drops remote and absolute ones", () => {
+  it("keeps ../ and root-relative images for pull() to resolve as the page does, and drops remote ones", () => {
     const md = "![plot](../assets/plot.png) ![badge](https://img.example/b.svg) ![abs](/x.png) <img src='diagram.svg'>";
-    expect(relativeImages(md)).toEqual(["../assets/plot.png", "diagram.svg"]);
+    expect(relativeImages(md)).toEqual(["../assets/plot.png", "/x.png", "diagram.svg"]);
+  });
+
+  it("keeps a reference image's definition target, but not a definition that names a page", () => {
+    const md = "[![Diagram][d]][d] [CLI][cli] ![Flow][f]\n\n[d]: img/flow.png\n[cli]: docs/cli.md\n[f]: <img/f.svg> \"Flow\"\n[b]: https://img.example/b.svg\n";
+    expect(relativeImages(md)).toEqual(["img/flow.png", "img/f.svg"]);
   });
 
   it("runs the opsec gate over a committed SVG in --check", async () => {

@@ -177,9 +177,10 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
     # One pass, longest first, so text a swap wrote is never matched again: with root /data,
     # /data/x -> /data/images/x must not then have its /data swapped a second time.
     # Whole path components only: with root /data, /database and http://host/data are not it, and
-    # with folder /x/pics the sibling /x/pics2 is not either.
+    # with folder /x/pics the sibling /x/pics2 is not either. A file:// URL's path is the path itself,
+    # so file:///x/pics/a.jpg is swapped: its third slash is the path's own.
     alternatives = "|".join(re.escape(old) for old in sorted(swaps, key=len, reverse=True))
-    pattern = re.compile(rf"(?<![\w.~/-])(?:{alternatives})(?![\w.~-])") if swaps else None
+    pattern = re.compile(rf"(?:(?<=file://)|(?<![\w.~/-]))(?:{alternatives})(?![\w.~-])") if swaps else None
 
     def scrub(value: Any) -> Any:
         if isinstance(value, str):
