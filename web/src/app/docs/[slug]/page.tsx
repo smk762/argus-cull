@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { DocPageView } from "@/components/DocPageView";
 import { docTitle } from "@/lib/docs";
 import { DOC_PAGES } from "@/lib/docsLinks";
-import { pageMetadata } from "@/lib/siteMetadata";
+import { pageMetadata, siteTitle } from "@/lib/siteMetadata";
 
 // Only the imported pages exist; the static export prerenders each one.
 export const dynamicParams = false;
@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = pageFor(slug);
   return pageMetadata(
-    page ? `${docTitle(page)} · argus-curator docs · Argus Cull` : "argus-curator docs · Argus Cull",
+    siteTitle(page ? `${docTitle(page)} · argus-curator docs` : "argus-curator docs"),
     `/docs/${encodeURIComponent(slug)}/`,
   );
 }

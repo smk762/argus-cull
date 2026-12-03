@@ -26,7 +26,7 @@ COMPOSE = Path(__file__).resolve().parents[1] / "docker-compose.yaml"
 
 # A trailing comment is allowed: `web:  # nosemgrep: service-peer-label <reason>` marks a container as not a peer.
 SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):[ \t]*(?:#.*)?$", re.M)
-IMAGE = re.compile(r"^    image: (\S+)", re.M)
+IMAGE = re.compile(r"^    image: [\"']?([^\s\"']+)", re.M)
 ARGUS_IMAGE = re.compile(r"^(?:ghcr\.io/smk762/)?(argus-[a-z]+)(?:-([a-z0-9]+))?[:@]")
 LABELS = re.compile(r"^    labels:\n((?:      \S.*\n)+)", re.M)
 PEER_ENV = re.compile(r"^      - ARGUS_PEER=(\S+)$", re.M)
@@ -71,6 +71,9 @@ def problems(path: Path = COMPOSE) -> list[str]:
         image = IMAGE.search(block)
         want = expected(image.group(1)) if image else None
         if want is None:
+            # An Argus image the pattern cannot read (another registry, no tag, a hyphenated model) would skip the check.
+            if image and "argus-" in image.group(1):
+                found.append(f"{path.name}: {name} runs {image.group(1)}, which compose_labels cannot read as an Argus image")
             continue
         if not want["argus.port"]:
             found.append(f"{path.name}: {name} runs {want['argus.service']}, which compose_labels.PORTS does not know")

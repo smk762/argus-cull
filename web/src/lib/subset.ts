@@ -178,7 +178,9 @@ function bodyPose(summary: ScanSummary, kept: ImageResult[], stats: SubsetStat[]
     );
     const medoid = summary.pose.clusters.find((cluster) => cluster.id === topId)?.medoid_rel_path;
     if (medoid && summary.results.some((image) => image.rel_path === medoid)) {
-      frames.push({ label: "The most central frame of that pose", relPath: medoid });
+      // The cluster spans the whole scan, so its medoid may be a frame the keep set leaves out.
+      const keptMedoid = kept.some((image) => image.rel_path === medoid);
+      frames.push({ label: keptMedoid ? "The most central frame of that pose" : "The most central frame of that pose (not kept)", relPath: medoid });
     }
   }
 

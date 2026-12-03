@@ -45,6 +45,12 @@ class ComposeLabels(unittest.TestCase):
         self.assertEqual(sorted(blocks), ["a", "b"])
         self.assertIn("image: y", blocks["b"])
 
+    def test_an_argus_image_it_cannot_read_is_a_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            odd = Path(tmp) / "odd.yaml"
+            odd.write_text('services:\n  x:\n    image: "registry.example/argus-retina-age-gender:1"\n')
+            self.assertTrue(any("cannot read as an Argus image" in p for p in compose_labels.problems(odd)))
+
     def test_other_containers_are_not_argus_services(self) -> None:
         self.assertIsNone(compose_labels.expected("python:3.12-slim"))
         self.assertEqual(compose_labels.expected("ghcr.io/smk762/argus-retina-ocr:0.3.0")["argus.peer"], "ocr")

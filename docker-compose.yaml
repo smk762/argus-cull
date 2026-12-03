@@ -149,8 +149,8 @@ services:
       - ARGUS_PEER=nudenet
     restart: unless-stopped
 
-  # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL empty to
-  # stop the curator calling it.
+  # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL=off to
+  # stop the curator calling it (empty falls through to the default).
   erax:
     image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.2.0}
     labels:
