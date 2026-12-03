@@ -91,7 +91,11 @@ export const NUDENET_LABELS = [
 ] as const;
 export type NudeNetLabel = (typeof NUDENET_LABELS)[number];
 
-/** Classes the exposed score starts from. Matches argus-cortex DEFAULT_EXPOSED_LABELS. */
+/**
+ * Classes the exposed score starts from, and the sidebar's starting selection. A copy of argus-cortex's
+ * DEFAULT_EXPOSED_LABELS, which owns the set: the select request always names the set it filters on rather
+ * than leaving it to the server's default, so a drift here cannot change what a keep set reads.
+ */
 export const EXPOSED_LABELS = [
   "BUTTOCKS_EXPOSED",
   "FEMALE_BREAST_EXPOSED",
@@ -407,6 +411,50 @@ export interface ImageResult {
   /** How the person check went. Null when it was not asked for; an empty `people` means "none found" only when it is `ok`. */
   people_check?: PeopleCheck | null;
   people_error?: string | null;
+  /** Curator dev (#221), body pose on argus-puppet. How the check went; null or absent: not checked. */
+  pose_check?: PoseCheck | null;
+  /** The primary person's body-pose labels; null without a person or a reading. Each may be "unknown". */
+  pose_labels?: BodyPoseLabels | null;
+  /** The scan-level body-pose cluster, 0 the largest; null when unusable, not posed or the scan was not clustered. */
+  pose_cluster?: number | null;
+}
+
+/** How the body-pose check went: `unusable` is a person with too few confident joints to cluster. */
+export type PoseCheck = "ok" | "unusable" | "no_person" | "failed";
+
+/** argus-puppet's geometry-rule labels. `unknown` is a real reading: the joints a rule needs were not confident. */
+export interface BodyPoseLabels {
+  stance: "standing" | "jumping" | "crouching" | "seated" | "lying" | "unknown";
+  arms: "up" | "out" | "down" | "mixed" | "unknown";
+  /** The subject's facing as the camera sees it. */
+  facing: "front" | "back" | "left" | "right" | "unknown";
+}
+
+/** One scan-level body-pose cluster (average linkage over the whole scan). */
+export interface PoseCluster {
+  id: number;
+  size: number;
+  /** size / PoseSummary.usable. */
+  share: number;
+  /** The frame whose pose is most central to the cluster; null once that row was dropped. */
+  medoid_rel_path: string | null;
+}
+
+/** What the body-pose stage found over the whole scan. Null on the summary when the stage did not run. */
+export interface PoseSummary {
+  puppet_version: string | null;
+  posed: number;
+  no_person: number;
+  failed: number;
+  /** Why the scan was not clustered, else null. */
+  skipped: string | null;
+  usable: number | null;
+  comparable_share: number | null;
+  diversity: number | null;
+  largest_cluster_share: number | null;
+  clusters: PoseCluster[];
+  /** Rows were dropped since: sizes and shares are recounted, diversity is as measured. */
+  stale: boolean;
 }
 
 export type PeopleCheck = "ok" | "detection_failed" | "body_ages_failed";
@@ -465,10 +513,16 @@ export interface GarmentConfig {
   min_conf: number;
 }
 
+/**
+ * The scan's target profile as the curator sends it. argus-cortex owns the taxonomy
+ * (`argus_cortex.taxonomy`, `taxonomy-schema.json`); cull does not restate its literals,
+ * so a category cortex adds (as it did `concept`) passes through, and code that
+ * reads one compares it with the names it knows.
+ */
 export interface TargetProfile {
   target_style?: string;
   target_backend?: string | null;
-  target_category?: "identity" | "wardrobe" | "pose_composition" | "setting";
+  target_category?: string;
 }
 
 /** What a scan prefilters out before the slow checks. A dropped image stays as a reject named `prefilter:<kind>`. */
@@ -500,6 +554,9 @@ export interface ScanSummary {
   /** Curator 0.11: whether the EraX fill-in ran on this scan. */
   erax_config?: { enabled: boolean | null };
   guard_config?: GuardConfig;
+  /** Curator dev (#221): whether the body-pose stage ran. Absent on older scans. */
+  pose_config?: CheckConfig;
+  pose?: PoseSummary | null;
   total: number;
   passed: number;
   rejected: number;
@@ -638,7 +695,7 @@ export interface SelectRequest {
   garments_uncropped: boolean;
   nsfw_threshold: number | null;
   nsfw_label_thresholds: Record<string, number> | null;
-  /** Omitted when the selection is the server's default exposed set. */
+  /** The exposed set, sent whenever nsfw_threshold is; omitted (the server's default set) only without one. */
   nsfw_exposed_labels?: NudeNetLabel[];
   /** Keep only these ratings. Omitted or null leaves the rating unused. Unchecked images are excluded once this is set. */
   content_ratings?: ContentRating[] | null;

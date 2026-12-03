@@ -57,16 +57,32 @@ const rel = (path) => path.slice(repoRoot.length + 1);
 const PIN_FIELDS = ["package", "repo", "branch", "commit", "version"];
 const pinOf = (record) => Object.fromEntries(PIN_FIELDS.map((key) => [key, record[key]]));
 
-/** Relative images a doc references, inside the repo; remote ones (badges) are dropped at render, never fetched. */
+/** A definition's target that is an image file, which a reference image (`![x][d]`) may use. */
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|svg|webp|avif)$/i;
+
+/**
+ * Images a doc references, as written (normalised): inline ones, `<img>` tags and the image-file targets of
+ * reference definitions. Remote ones (badges) are dropped at render, never fetched. A `../` or root-relative
+ * (`/assets/x.png`) source stays: pull() resolves it the way the page's render does (docs.ts imageSrc) and
+ * only then drops what lands outside the repo, so `docs/x.md` can show `../assets/plot.png`.
+ */
 export function relativeImages(markdown) {
   const found = new Set();
   for (const match of markdown.matchAll(/!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) found.add(match[1]);
   for (const match of markdown.matchAll(/<img[^>]*\ssrc=["']([^"']+)["']/gi)) found.add(match[1]);
+  for (const match of markdown.matchAll(/^ {0,3}\[[^\]]+\]:[ \t]*<?([^\s>]+)>?/gm)) {
+    if (IMAGE_FILE.test(match[1].split(/[?#]/)[0])) found.add(match[1]);
+  }
   return [...found]
     .filter((src) => !/^[a-z][a-z0-9+.-]*:|^\/\/|^#/i.test(src))
-    .map((src) => posix.normalize(src.split(/[?#]/)[0]))
-    .filter((src) => !src.startsWith("../") && !src.startsWith("/"));
+    .map((src) => posix.normalize(src.split(/[?#]/)[0]));
 }
+
+/** Where a doc's image source sits in the repo, as GitHub and docs.ts read it: a leading `/` is the repo root. */
+const repoPath = (src, docPath) => posix.normalize(src.startsWith("/") ? src.replace(/^\/+/, "") || "." : posix.join(posix.dirname(docPath), src));
+
+/** Images that are text, which the opsec gate can read: an SVG can name a host or a path in its markup or metadata. */
+const isTextImage = (path) => /\.svg$/i.test(path);
 
 function gateOrThrow(label, text) {
   const hits = opsecHits(text, denylistFromEnv());
@@ -87,10 +103,11 @@ async function pull(record, source) {
     const images = {};
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) {
-        const at = posix.join(posix.dirname(path), src);
-        if (!at.startsWith("../")) images[at] = show(at);
+        const at = repoPath(src, path);
+        if (at !== "." && at !== ".." && !at.startsWith("../")) images[at] = show(at);
       }
     }
+    for (const [path, data] of Object.entries(images)) if (isTextImage(path)) gateOrThrow(path, data.toString());
 
     await rm(docsDir, { recursive: true, force: true });
     await rm(imagesDir, { recursive: true, force: true });
@@ -135,7 +152,7 @@ export async function check(record) {
   for (const file of [...(await listFiles(docsDir)), ...(await listFiles(imagesDir))]) {
     if (file === pinPath) continue;
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
-    else if (file.endsWith(".md")) {
+    else if (file.endsWith(".md") || isTextImage(file)) {
       for (const hit of opsecHits(await readFile(file, "utf8"), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }

@@ -11,16 +11,28 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-b94d89b0c
+    image: argus-curator:dev-c0eae757a
     build:
-      context: https://github.com/smk762/argus-curator.git#b94d89b0c7078602ced43b2bfe6592e299dfe93a
+      context: https://github.com/smk762/argus-curator.git#c0eae757adeb7733123652b009bb7223bb500a98
       args:
-        VERSION: 0.15.1.dev69+gb94d89b0c
+        VERSION: 0.21.1.dev73+gc0eae757a
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     ports:
       - "${CURATOR_PORT:-8101}:8101"
+    # How the suite finds this service (argus-cortex's discovery labels): argus-iris's
+    # node agents read them and list it in the suite directory as peer "curator". The
+    # same names and ports as curator's and retina's own compose files; check_compose_labels
+    # in scripts/sync_check.py holds every Argus service here to them.
+    labels:
+      argus.peer: curator
+      argus.service: argus-curator
+      argus.health: /health
+      argus.port: "8101"
     environment:
+      # The peer label above, reported back in GET /health by a curator that has
+      # argus-cortex 0.16's health contract; an older one ignores it.
+      - ARGUS_PEER=curator
       - CURATOR_SOURCE_PATH=/data/images
       - CURATOR_EXPORT_PATH=/data/out
       - CURATOR_CACHE_DIR=/root/.cache/argus_curator/scans
@@ -28,18 +40,29 @@ services:
       - ARGUS_CURATOR_MIVOLO_MODEL=/root/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
       - ARGUS_CURATOR_PLACES365_MODEL=/root/.cache/argus_curator/models/places365_resnet18.onnx
       - ARGUS_CURATOR_GARMENTS_MODEL=/root/.cache/argus_curator/models/yolos_fashionpedia.onnx
-      # Both checks are on unless .env sets the URL empty.
-      - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL-http://nudenet:8080}
-      # Optional second detector. Empty turns it off. When NudeNet returns
-      # nothing useful, curator maps EraX hits onto the same exposed labels.
-      - ARGUS_CURATOR_ERAX_URL=${ARGUS_CURATOR_ERAX_URL-http://erax:8080}
+      # The detector servers. Each is curator's own variable if .env sets it,
+      # else the suite-wide ARGUS_<PEER>_URL from .env or the shell (the names
+      # every Argus service reads, argus-cortex's peer_url), else the service
+      # bundled here. `off` turns one off whatever the suite says; empty falls
+      # through to the next name. The suite file (/etc/argus, mounted below) is
+      # read by curator, not by compose: a suite-wide URL only there reaches
+      # SingGuard and puppet, which have no bundled default, but not the three
+      # bundled detectors, since compose fills in their default first.
+      # Both nudity checks are on unless set to `off`.
+      - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-http://nudenet:8080}}
+      # Second detector. When NudeNet returns nothing useful, curator maps
+      # EraX hits onto the same exposed labels.
+      - ARGUS_CURATOR_ERAX_URL=${ARGUS_CURATOR_ERAX_URL:-${ARGUS_ERAX_URL:-http://erax:8080}}
       # Watermark detector for a scan's crops.detect. It runs only when a scan
-      # asks for it, so the URL being set costs nothing. Empty refuses detect.
-      - ARGUS_CURATOR_WATERMARK_URL=${ARGUS_CURATOR_WATERMARK_URL-http://watermark:8080}
-      # Darkroom's guard: agent-composer's /api/guard/check. Off (empty) until
-      # .env sets it to your composer host, e.g. http://composer.example:9150,
-      # or http://singguard:9150 with the local-singguard profile.
-      - ARGUS_CURATOR_SINGGUARD_URL=${ARGUS_CURATOR_SINGGUARD_URL-}
+      # asks for it, so the URL being set costs nothing. `off` refuses detect.
+      - ARGUS_CURATOR_WATERMARK_URL=${ARGUS_CURATOR_WATERMARK_URL:-${ARGUS_WATERMARK_URL:-http://watermark:8080}}
+      # SingGuard: argus-retina's SingGuard server, or agent-composer's
+      # /api/guard/check (a proxy to it, the guard darkroom uses). Off until
+      # .env or the suite file names one, e.g. http://composer.example:9150, or
+      # http://singguard:8080 with the local-singguard profile.
+      - ARGUS_CURATOR_SINGGUARD_URL=${ARGUS_CURATOR_SINGGUARD_URL:-${ARGUS_SINGGUARD_URL-}}
+      # Body pose on argus-puppet, off until .env or the suite file names one.
+      - ARGUS_CURATOR_PUPPET_URL=${ARGUS_CURATOR_PUPPET_URL:-${ARGUS_PUPPET_URL-}}
       # cascade: fast on every frame (about a second), slow on the frames
       # fast flags and on a MiVOLO age under 18 with an exposed score of at
       # least 0.2; slow's verdict stands. fast is a verdict and rule only;
@@ -65,21 +88,20 @@ services:
       # source folder. 0 in .env limits it to under-18 frames with an exposed
       # reading, the rule before 0.12.
       - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE-1}
-      # Take turns on the GPU with argus-lens: one argus job at a time, each
-      # waiting for free VRAM (argus_cortex.gpu). lens must mount the same host
-      # directory (ARGUS_GPU_LOCK_DIR) and use the same lock file in it.
-      # ARGUS_GPU_COORDINATOR=none in .env turns it off.
-      - ARGUS_GPU_COORDINATOR=${ARGUS_GPU_COORDINATOR:-lease}
+      # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
+      # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
+      # each lease, falling back to the host lock below while iris is down.
+      # Give the URL as an IP: the container does not resolve LAN host names.
+      # The token is the suite's caller token, never in a repo. With no broker,
+      # nothing is gated unless .env sets ARGUS_GPU_COORDINATOR=lease: then the
+      # curator takes turns with argus-lens through the lock file, and lens
+      # must mount the same host directory (ARGUS_GPU_LOCK_DIR). Leave it unset
+      # with a broker: an explicit value wins over the URL.
+      - ARGUS_GPU_COORDINATOR=${ARGUS_GPU_COORDINATOR-}
       - ARGUS_GPU_LEASE_PATH=/run/argus-gpu/argus-gpu.lock
       - ARGUS_GPU_LEASE_TIMEOUT_S=${ARGUS_GPU_LEASE_TIMEOUT_S:-300}
-      # ARGUS_GPU_COORDINATOR=broker asks argus-iris, the suite's GPU broker,
-      # instead; the lease above is its fallback while iris is down. Give the
-      # broker URL as an IP: the container does not resolve LAN host names.
-      # The token is the suite's caller token, from the host's .env only.
       - ARGUS_GPU_BROKER_URL=${ARGUS_GPU_BROKER_URL-}
       - ARGUS_GPU_BROKER_TOKEN=${ARGUS_GPU_BROKER_TOKEN-}
-      - ARGUS_GPU_TENANT_MANIFEST=${ARGUS_GPU_TENANT_MANIFEST:-/app/gpu-tenant.yaml}
-      - ARGUS_GPU_BROKER_FALLBACK=${ARGUS_GPU_BROKER_FALLBACK:-lease}
     volumes:
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images
       # The curated output root (CURATED_OUTPUT_ROOT_PATH in .env).
@@ -89,6 +111,17 @@ services:
       - ~/.insightface:/root/.insightface
       # The host-wide GPU lease's lock directory, shared with argus-lens.
       - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
+      # The suite file, what every Argus service on this host shares (the broker
+      # URL and token, the suite-wide detector URLs), read by curator after the
+      # environment above (argus-cortex ADR-0009). It is /etc/argus/suite.env,
+      # root:argus (gid 8120, group_add below), mode 640; `python -m
+      # argus_cortex.settings --container` prints the host steps. The directory
+      # is mounted, not the file, so a replaced file is seen and a host without
+      # /etc/argus still starts.
+      - /etc/argus:/etc/argus:ro
+    # The suite file's group, so the container can read it (mode 640).
+    group_add:
+      - "8120"
     restart: unless-stopped
     # Wait until NudeNet or EraX has its model loaded, so the first scan does not record
     # failed checks while the detectors load. One is enough: curator fills
@@ -103,14 +136,30 @@ services:
   # over HTTP: NudeNet 640m, EraX-NSFW and the watermark detector. Each runs on
   # the CPU, has its own HEALTHCHECK (healthy once its model has loaded) and
   # publishes no host port. RETINA_TAG in .env picks another release.
+  # Each carries retina's discovery labels (argus.peer and the rest). The suite
+  # directory builds a URL from a published port, and these publish none.
   nudenet:
-    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.1.0}
+    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.2.0}
+    labels:
+      argus.peer: nudenet
+      argus.service: argus-retina
+      argus.health: /health
+      argus.port: "8080"
+    environment:
+      - ARGUS_PEER=nudenet
     restart: unless-stopped
 
-  # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL empty to
-  # stop the curator calling it.
+  # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL=off to
+  # stop the curator calling it (empty falls through to the default).
   erax:
-    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.1.0}
+    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.2.0}
+    labels:
+      argus.peer: erax
+      argus.service: argus-retina
+      argus.health: /health
+      argus.port: "8080"
+    environment:
+      - ARGUS_PEER=erax
     restart: unless-stopped
 
   # Watermark detector for curator's crops.detect: frames with a watermark at
@@ -119,7 +168,14 @@ services:
   # detection while this is down. The image ships no weights (fancyfeast's
   # YOLO11x states no licence), so watermark-weights fetches them first.
   watermark:
-    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.1.0}
+    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.2.0}
+    labels:
+      argus.peer: watermark
+      argus.service: argus-retina
+      argus.health: /health
+      argus.port: "8080"
+    environment:
+      - ARGUS_PEER=watermark
     volumes:
       - watermark_weights:/models:ro
     restart: unless-stopped
@@ -137,7 +193,7 @@ services:
   #   WATERMARK_WEIGHTS_URL=https://huggingface.co/mnemic/watermarks_yolov8/resolve/8e764d6b715afab10f27908f111a906486affafb/watermarks_s_yolov8_v1.pt
   #   WATERMARK_WEIGHTS_SHA256=234f6ab07701dcc45127758b2e111e6c288f2fdcf6c96438ec508297b4264a49
   # and WATERMARK_IMGSZ=640 under watermark's environment in compose.override.yaml.
-  watermark-weights:
+  watermark-weights:  # nosemgrep: service-peer-label  one-shot: fetches the pinned watermark weights into a volume, then exits
     image: python:3.12-slim
     environment:
       - URL=${WATERMARK_WEIGHTS_URL:-https://huggingface.co/spaces/fancyfeast/joycaption-watermark-detection/resolve/9bb8f6a9054346e747adc7270b2cfa93849ae514/yolo11x-train28-best.pt}
@@ -165,7 +221,7 @@ services:
 
   # Healthy while either NSFW detector has its model loaded. Compose depends_on
   # cannot say "one of", so curator waits on this instead.
-  nsfw-ready:
+  nsfw-ready:  # nosemgrep: service-peer-label  readiness gate: sleeps, healthy once nudenet or erax has loaded; serves nothing
     image: python:3.12-slim
     command: ["sleep", "infinity"]
     init: true
@@ -190,52 +246,53 @@ services:
       # About five minutes, long enough for either model to load.
       retries: 60
 
-  # Optional local Sing-Guard-4b. Off unless `--profile local-singguard`.
-  # Prefer agent-composer (`ARGUS_CURATOR_SINGGUARD_URL`); this copy cannot
-  # do text-only checks and holds a GPU darkroom wants for ComfyUI.
+  # Optional local SingGuard-4b: argus-retina's published image, the same build
+  # agent-composer's guard route and darkroom use. Off unless
+  # `--profile local-singguard`; then set
+  # ARGUS_CURATOR_SINGGUARD_URL=http://singguard:8080. It holds about 3.5 GB of
+  # VRAM (4-bit), so do not run it beside another SingGuard on this GPU. No
+  # weights in the image: the first start fetches 8.9 GB into the volume at a
+  # pinned Hub commit and checks every file's sha256; later starts reuse it.
   singguard:
     profiles: ["local-singguard"]
-    build:
-      context: ./singguard
+    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.2.0}
+    labels:
+      argus.peer: singguard
+      argus.service: argus-retina
+      argus.health: /health
+      argus.port: "8080"
     environment:
-      - HF_HOME=/data/hf
-      - SINGGUARD_MODEL=${SINGGUARD_MODEL:-inclusionAI/Sing-Guard-4b}
-      # Hub commit sha (all 40 characters) to pin. The model loads with
-      # trust_remote_code, so this also pins the code that runs. Empty uses the
-      # sha singguard/inputs.py pins for the default model; another model
-      # refuses to start without one.
-      - SINGGUARD_REVISION=${SINGGUARD_REVISION:-}
-      - SINGGUARD_LOAD_IN_4BIT=${SINGGUARD_LOAD_IN_4BIT:-0}
+      - ARGUS_PEER=singguard
+      # 4bit (about 3.5 GB of VRAM) or bf16 (about 9 GB).
+      - SINGGUARD_QUANT=${SINGGUARD_QUANT:-4bit}
       # Generation budget for the reasoning modes (fast-slow, slow) and for
       # fast. A generation cut off before its <answer> tag is a failed check.
       - SINGGUARD_MAX_NEW_TOKENS=${SINGGUARD_MAX_NEW_TOKENS:-2048}
       - SINGGUARD_MAX_NEW_TOKENS_FAST=${SINGGUARD_MAX_NEW_TOKENS_FAST:-256}
       # fast, fast-slow, slow or cascade: judge every request in this mode
-      # whatever the client asked for. Curator 0.5 can only ask for fast or
-      # fast-slow, so this is how it gets slow or cascade (fast for every
-      # frame, slow for the ones fast flags). Empty honours the request.
+      # whatever the client asked for, for experiments. Empty honours the
+      # request.
       - SINGGUARD_FORCE_THINKING=${SINGGUARD_FORCE_THINKING:-}
-      - NVIDIA_VISIBLE_DEVICES=all
+      # Guards /admin/unload and /admin/wake; set it so only argus-iris can
+      # unload the model.
+      - ARGUS_ADMIN_TOKEN=${ARGUS_ADMIN_TOKEN:-}
+      # GPU leases are off here by default: the curator takes the host lease
+      # for its own models during a scan and calls SingGuard inside it, so a
+      # SingGuard lease on the same lock would wait on the scan. Set
+      # SINGGUARD_GPU_COORDINATOR=broker to have argus-iris place it.
+      - ARGUS_GPU_COORDINATOR=${SINGGUARD_GPU_COORDINATOR:-none}
+      - ARGUS_GPU_BROKER_URL=${ARGUS_GPU_BROKER_URL-}
+      - ARGUS_GPU_BROKER_TOKEN=${ARGUS_GPU_BROKER_TOKEN-}
     volumes:
-      - singguard_hf:/data/hf
+      - singguard_weights:/models/singguard
     ports:
-      - "127.0.0.1:${SINGGUARD_PORT:-9150}:9150"
+      - "127.0.0.1:${SINGGUARD_PORT:-8134}:8080"
     gpus: all
     restart: unless-stopped
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9150/health', timeout=5).read()",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 10
-      start_period: 1800s
+    # The image's HEALTHCHECK reports healthy once the model is loaded (or
+    # unloaded by argus-iris, since the next check loads it again).
 
-  web:
+  web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
       context: .
       dockerfile: Dockerfile
@@ -265,5 +322,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  singguard_hf:
+  singguard_weights:
   watermark_weights:

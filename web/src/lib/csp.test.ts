@@ -1,6 +1,10 @@
 // The static demo's post-build CSP step (scripts/csp.mjs, from argus-lightbox). Browser behaviour is checked by hand;
 // this pins what goes into the policy and where it lands in the page.
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { headers, inlineScriptHashes, policy, sameOriginTape, trustedTypesPolicy, withCsp } from "../../scripts/csp.mjs";
@@ -64,13 +68,31 @@ describe("csp post-build", () => {
     expect(headers()).toContain("Strict-Transport-Security: max-age=31536000");
   });
 
-  it("names no origin but this site's, and refuses a tape on another one", () => {
+  it("refuses a base path the export was not built for, and writes nothing", () => {
+    const out = mkdtempSync(join(tmpdir(), "csp-"));
+    try {
+      writeFileSync(join(out, "index.html"), page);
+      const run = (basePath: string) =>
+        spawnSync(process.execPath, ["scripts/csp.mjs", out], { env: { ...process.env, CULL_STATIC: "1", NEXT_PUBLIC_BASE_PATH: basePath }, encoding: "utf8" });
+      const refused = run("/gallery");
+      expect(refused.status).not.toBe(0);
+      expect(refused.stderr).toContain("NEXT_PUBLIC_BASE_PATH");
+      expect(readFileSync(join(out, "index.html"), "utf8")).toBe(page);
+      expect(run("").status).toBe(0);
+      expect(readFileSync(join(out, "_headers"), "utf8")).toContain("\n/_next/static/*\n");
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it("names no origin but this site's and the analytics script's, and refuses a tape on another one", () => {
     const p = policy([]);
     expect(p).toContain("connect-src 'self';");
     expect(p).toContain("img-src 'self';");
-    expect(p).toMatch(/script-src 'self';/);
+    expect(p).toMatch(/script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
     expect(p).toContain("object-src 'none'");
-    expect(p).not.toMatch(/https?:/);
+    // The one other origin: the Cloudflare Web Analytics script the zone adds at the edge.
+    expect(p.replaceAll("https://static.cloudflareinsights.com", "")).not.toMatch(/https?:/);
     expect(sameOriginTape(undefined)).toBe("/data-tape");
     expect(sameOriginTape("/tapes/demo")).toBe("/tapes/demo");
     expect(() => sameOriginTape("https://data.example.com/tape")).toThrow();

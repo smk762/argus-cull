@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 
-import type { Heading, Image, Link, Nodes, Root, RootContent } from "mdast";
+import type { Heading, Image, ImageReference, Link, Nodes, Root, RootContent } from "mdast";
 
 import { CURATOR, DOC_PAGES, curatorLinks, docsHref, type CuratorPin, type DocPage } from "./docsLinks";
 
@@ -29,11 +29,31 @@ export function readDoc(page: DocPage): string {
 const textOf = (node: Nodes): string =>
   "value" in node && typeof node.value === "string" ? node.value : "children" in node ? (node.children as Nodes[]).map(textOf).join("") : "";
 
+/** The first `# ` heading outside a fenced code block, where a `# comment` line is code, not a title. */
+function firstTitleLine(markdown: string): string | null {
+  let fence: { char: string; length: number } | null = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    // A fence is 3+ backticks or tildes after up to 3 spaces; it closes on the same character, at least as long.
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && line.trim() === marker[1]) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = { char: marker[1][0], length: marker[1].length };
+      continue;
+    }
+    const heading = /^# (.+)$/.exec(line);
+    if (heading) return heading[1];
+  }
+  return null;
+}
+
 /** The page's `#` title, for the nav and the page header. The README's is the package name. */
 export function docTitle(page: DocPage, markdown: string = readDoc(page)): string {
   if (page.file === "README.md") return "Overview";
-  const found = /^# (.+)$/m.exec(markdown);
-  return found ? found[1].replace(/`/g, "").trim() : page.slug;
+  const found = firstTitleLine(markdown);
+  return found ? found.replace(/`/g, "").trim() : page.slug;
 }
 
 /** GitHub's heading ids (github-slugger): lower case, punctuation dropped, spaces to hyphens, repeats numbered. */
@@ -44,9 +64,16 @@ export function slugger() {
       .toLowerCase()
       .replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, "")
       .replace(/ /g, "-");
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-    return count === 0 ? base : `${base}-${count}`;
+    // As github-slugger: a numbered slug is skipped when a heading already took it ("Foo", "Foo",
+    // "Foo 1" are foo, foo-1, foo-1-1), and every slug handed out is taken, numbered or not.
+    let slug = base;
+    while (seen.has(slug)) {
+      const count = (seen.get(base) ?? 0) + 1;
+      seen.set(base, count);
+      slug = `${base}-${count}`;
+    }
+    seen.set(slug, 0);
+    return slug;
   };
 }
 
@@ -58,11 +85,15 @@ export interface DocHeading {
 
 const isRemote = (url: string) => /^[a-z][a-z0-9+.-]*:|^\/\//i.test(url);
 
+/** A path in curator's repo, as GitHub reads it: a leading `/` is the repo root, anything else is beside the page. */
+const repoPath = (path: string, page: DocPage) =>
+  posix.normalize(path.startsWith("/") ? path.replace(/^\/+/, "") || "." : posix.join(posix.dirname(page.file), path));
+
 /** Every relative target resolved: on this site when it is an imported doc, else GitHub at the recorded commit. */
 function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
-  if (isRemote(url) || url.startsWith("/") || url.startsWith("#")) return url;
+  if (isRemote(url) || url.startsWith("#")) return url;
   const [path, anchor] = url.split("#", 2);
-  const target = posix.normalize(posix.join(posix.dirname(page.file), path));
+  const target = repoPath(path, page);
   if (target.startsWith("../")) {
     // A sibling repo in the suite's checkout layout: `../argus-lens/README.md`.
     const [repo, ...rest] = target.slice(3).split("/");
@@ -76,8 +107,8 @@ function resolveUrl(url: string, page: DocPage, record: CuratorPin): string {
 /** Where a relative image loads from: the vendored copy. Null for one the page cannot serve (remote, or outside the copy). */
 function imageSrc(url: string, page: DocPage): string | null {
   if (isRemote(url)) return null;
-  const target = posix.normalize(posix.join(posix.dirname(page.file), url));
-  return target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
+  const target = repoPath(url, page);
+  return target === "." || target === ".." || target.startsWith("../") ? null : `/docs/curator/${target}`;
 }
 
 function remove(node: Nodes, parent: Nodes | null) {
@@ -115,6 +146,14 @@ export function curatorDoc(page: DocPage, record: CuratorPin = CURATOR) {
       if (node.type === "linkReference") linkIds.add(node.identifier);
     });
     const imageDefs = new Map<string, string>();
+    // A definition both kinds use (`[![diagram][d]][d]`, a clickable image) stays a link; its images
+    // become inline ones with the vendored source, taken before the link rewrite changes the url.
+    const sharedImages = new Map<string, { url: string; title: string | null | undefined }>();
+    walk(tree, (node) => {
+      if (node.type !== "definition" || !imageIds.has(node.identifier) || !linkIds.has(node.identifier)) return;
+      const src = imageSrc(node.url, page);
+      if (src) sharedImages.set(node.identifier, { url: src, title: node.title });
+    });
     walk(tree, (node, parent) => {
       if (node.type === "definition" && imageIds.has(node.identifier) && !linkIds.has(node.identifier)) {
         const src = imageSrc(node.url, page);
@@ -131,7 +170,12 @@ export function curatorDoc(page: DocPage, record: CuratorPin = CURATOR) {
       }
     });
     walk(tree, (node, parent) => {
-      if (node.type === "imageReference" && !imageDefs.has(node.identifier)) remove(node, parent);
+      if (node.type !== "imageReference" || imageDefs.has(node.identifier)) return;
+      const shared = sharedImages.get(node.identifier);
+      if (shared && parent && "children" in parent) {
+        const image: Image = { type: "image", url: shared.url, title: shared.title, alt: (node as ImageReference).alt, position: node.position };
+        (parent.children as Nodes[])[(parent.children as Nodes[]).indexOf(node)] = image;
+      } else remove(node, parent);
     });
     // A badge's link is empty once its image is gone.
     walk(tree, (node, parent) => {

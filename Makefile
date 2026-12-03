@@ -55,9 +55,12 @@ tape-sample:
 		--note "The repo's drawn-shape fixture with hand-written detector results, standing in until the demo set is approved." \
 		--out $(TAPE_DIR)
 
+# The demo's origin: og:image and og:url are absolute (web/src/lib/siteMetadata.ts); unset, the share card is left out.
+SITE_URL ?= https://cull.dragonhound.dev
+
 # Static export (CULL_STATIC=1) of the tape to web/out/, with a hash CSP on every page.
 pages:
-	cd web && NEXT_PUBLIC_CULL_TAPE_URL=/$(patsubst web/public/%,%,$(TAPE_DIR)) npm run build:pages
+	cd web && NEXT_PUBLIC_SITE_URL=$(SITE_URL) NEXT_PUBLIC_CULL_TAPE_URL=/$(patsubst web/public/%,%,$(TAPE_DIR)) npm run build:pages
 
 # The vendored Dragonhound shared layer is unedited and matches the published v1 manifest.
 shared-check:

@@ -101,6 +101,8 @@ export async function readCaption(root: string, imagePath: string): Promise<Capt
   const [txt, xmp] = await Promise.all([readSmall(`${base}.txt`), readSmall(`${base}.xmp`)]);
   if (txt == null && xmp == null) return null;
   const parsed = xmp == null ? { keywords: [], description: "" } : parseXmp(xmp);
-  const text = [txt?.trim() ?? "", parsed.description].filter(Boolean).join("\n");
+  // Usually the same caption twice; keep both only when the final XMP caption differs from the .txt one.
+  const first = txt?.trim() ?? "";
+  const text = [first, parsed.description === first ? "" : parsed.description].filter(Boolean).join("\n");
   return { text, keywords: parsed.keywords };
 }

@@ -53,12 +53,16 @@ export function trustedTypesPolicy(basePath = "") {
   );
 }
 
+// Cloudflare Web Analytics is on for the zone: Cloudflare adds its beacon tag at the edge, and the
+// tag loads this one script. It reports to this site's own /cdn-cgi/rum, so connect-src is unchanged.
+const BEACON = "https://static.cloudflareinsights.com";
+
 /** @param {string[]} hashes */
 export function policy(hashes) {
   const self = "'self'";
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes.join(" ")}`.trim(),
+    `script-src 'self' ${BEACON} ${hashes.join(" ")}`.trim(),
     "style-src 'self'",
     `img-src ${self}`,
     `connect-src ${self}`,
@@ -113,15 +117,28 @@ function htmlFiles(dir) {
     .map((e) => join(e.parentPath, e.name));
 }
 
+/**
+ * @param {Record<string, string | undefined>} env
+ * @returns {string} The base path the export was built for. next.config.ts sets no basePath, so the
+ *   pages and chunks always sit at the root. A NEXT_PUBLIC_BASE_PATH would leave the Trusted Types
+ *   policy, the cache rule and the theme script pointing at the wrong place, so it is refused.
+ */
+export function basePathFromEnv(env = process.env) {
+  const basePath = (env.NEXT_PUBLIC_BASE_PATH ?? "").replace(/\/+$/, "");
+  if (basePath) throw new Error(`csp: NEXT_PUBLIC_BASE_PATH=${basePath} is not supported: next.config.ts sets no basePath, so the demo serves from the root`);
+  return basePath;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   const out = process.argv[2] ?? "out";
   if (process.env.NEXT_PUBLIC_CULL_STATIC !== "1" && process.env.CULL_STATIC !== "1") {
     console.log("csp: skipped (not the static demo build)");
   } else {
     sameOriginTape(process.env.NEXT_PUBLIC_CULL_TAPE_URL);
+    const basePath = basePathFromEnv();
     const files = htmlFiles(out);
-    for (const file of files) writeFileSync(file, withCsp(readFileSync(file, "utf8"), "", "/dh-theme.js"));
-    writeFileSync(join(out, "_headers"), headers());
+    for (const file of files) writeFileSync(file, withCsp(readFileSync(file, "utf8"), basePath, `${basePath}/dh-theme.js`));
+    writeFileSync(join(out, "_headers"), headers(basePath));
     console.log(`csp: ${files.length} page(s)`);
   }
 }

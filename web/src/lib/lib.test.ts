@@ -325,7 +325,9 @@ describe("select body", () => {
     expect(idle.nsfw_threshold).toBeNull();
     expect(idle.nsfw_exposed_labels).toBeUndefined();
     expect(idle.guard_unsafe).toBe(false);
-    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toBeUndefined();
+    // Named even when it is the starting set: argus-cortex owns the default, and it may not be this copy.
+    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toEqual([...EXPOSED_LABELS]);
+    expect(selectBody({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, open).nsfw_exposed_labels).toEqual([...EXPOSED_LABELS]);
   });
 
   it("sends content ratings only for a scan that ran NudeNet", () => {
@@ -595,6 +597,14 @@ describe("scan chunks", () => {
       exposedScore: 0.4,
       policyBlur: false,
     });
+  });
+
+  it("blurs on the strongest exposed reading, not exposed_score alone", () => {
+    const adult = { primary_face_attributes: { age_years: 30, age_source: "mivolo" as const } };
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { FEMALE_GENITALIA_EXPOSED: 0.9 } } }, [])).toBe(true);
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: 0.6 }, exposed_score: 0.1 } }, [])).toBe(true);
+    // A covered or non-intimate class is not an exposed reading.
+    expect(shouldBlur({ ...adult, nsfw: { detections: [], labels: { FEMALE_BREAST_COVERED: 0.9, FACE_FEMALE: 0.9 }, exposed_score: 0.1 } }, [])).toBe(false);
   });
 
   it("keeps blur on an under-18 face once an exposed class scores 0.2", () => {

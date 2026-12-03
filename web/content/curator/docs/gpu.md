@@ -30,8 +30,9 @@ CPU, or when `device="cuda"` but onnxruntime has no CUDA provider (sessions
 would only run on CPU anyway). InsightFace's pack download happens before the
 load lease, so a cold start does not hold the GPU while weights hit the disk.
 
-- `ARGUS_GPU_COORDINATOR=lease` turns it on. `none`, the library default,
-  gates nothing; `docker-compose.yaml` sets `lease`. Every argus process on the
+- With a broker URL set it is the broker's fallback (below). On a host with no
+  broker, `ARGUS_GPU_COORDINATOR=lease` turns it on alone; unset, with no broker
+  URL, nothing is gated. Every argus process on the
   host must name the same `ARGUS_GPU_LEASE_PATH` on a shared directory.
   Containers have their own `/tmp`, so compose mounts `ARGUS_GPU_LOCK_DIR`
   (`/tmp/argus-gpu` on the host) at `/run/argus-gpu` and uses
@@ -51,25 +52,53 @@ load lease, so a cold start does not hold the GPU while weights hit the disk.
   and reinstall `onnxruntime-gpu` (the GPU image does this and fails the build
   if CUDA is still absent).
 
+## How much VRAM curator holds
+
+ONNX Runtime keeps the GPU memory a session's arena reserves and never hands it
+back, so what curator holds is the most any session has needed, not what it uses
+now. Two settings keep that high-water mark close to the lease asks
+(`runtime.VRAM_MB`):
+
+- Every CUDA session (curator's own, plus InsightFace's face pack and body
+  detector) grows its arena only by what an allocation asks
+  (`arena_extend_strategy=kSameAsRequested`), up to a per-session cap
+  (`gpu_mem_limit`). `ARGUS_CURATOR_GPU_MEM_LIMIT_MB` sets the cap (default
+  1024). A session that needs more fails that image's check rather than taking
+  the card.
+- MiVOLO and FairFace run one face per pass (`runtime.ATTRIBUTE_BATCH`), so
+  a crowd shot needs no more memory per pass than a portrait. A MiVOLO pass of
+  8 faces overruns a 1 GB arena.
+
+On release, each lease reports the VRAM the process holds as `peak_vram_mb`, so
+iris's leases table shows the real figure. NVML lists processes by host PID, so
+inside a container curator finds itself only with `pid: host` in compose.
+Without it nothing is reported.
+
 ## The argus-iris GPU broker
 
 [argus-iris](https://github.com/smk762/argus-iris) is the suite's GPU lease
 broker. It decides whether a GPU job may start now, on which node, and what
-must be unloaded first. It never runs the work. With
-`ARGUS_GPU_COORDINATOR=broker`, curator asks iris for each lease instead of
-taking the host lock (argus-cortex's `BrokerCoordinator`, from cortex 0.6):
+must be unloaded first. It never runs the work. With `ARGUS_GPU_BROKER_URL`
+set, curator asks iris for each lease instead of taking the host lock
+(argus-cortex's `BrokerCoordinator`; zero-config from cortex 0.15):
 
 | Variable | Value |
 |---|---|
-| `ARGUS_GPU_COORDINATOR` | `broker` |
 | `ARGUS_GPU_BROKER_URL` | `http://<GPU_HOST>:8120` |
-| `ARGUS_GPU_BROKER_TOKEN` | the suite's shared caller token. Put it in the host's `.env`, never in a repo. |
-| `ARGUS_GPU_TENANT_MANIFEST` | `/app/gpu-tenant.yaml` in the image (compose's default), or set `ARGUS_GPU_TENANT=argus-curator` instead |
+| `ARGUS_GPU_BROKER_TOKEN` | the suite's shared caller token. Put it in the suite file (`~/.config/argus/suite.env`, mode 600; for the container, `/etc/argus/suite.env`, `root:argus`, mode 640, which compose mounts) or the host's `.env`, never in a repo. |
 | `ARGUS_GPU_BROKER_FALLBACK` | `lease` (default) or `none` |
 
-[`gpu-tenant.yaml`](../gpu-tenant.yaml) declares curator's kinds of GPU work:
-`faces`, `scenes` and `garments`, with each one's footprint from
-`runtime.VRAM_MB` (`vram_mb` is the load ask plus one image's run ask,
+The URL and the token are all it takes. Leave `ARGUS_GPU_COORDINATOR` unset
+(an explicit `lease` or `none` wins over the URL). The tenant and its kinds come
+from [`gpu-tenant.yaml`](../gpu-tenant.yaml), which the image has at
+`/app/gpu-tenant.yaml`, where cortex looks for it. The server registers it with
+iris at startup, keeps it registered, and signs off at shutdown; registration
+never holds up startup. The CLI registers with its first lease.
+
+The manifest declares curator's kinds of GPU work:
+`faces`, `scenes`, `garments`, `embeddings`, and for [speech scans](speech.md) `mos` (DNSMOS) and
+`speakers` (the ECAPA-TDNN speaker embeddings), with each one's footprint from
+`runtime.VRAM_MB` (`vram_mb` is the load ask plus one image's (or one speech pass's) run ask,
 `model_mb` the load ask). Each lease names its model as the kind. Scans take
 the kinds' `batch` priority. `POST /faces`, which darkroom waits on, asks for
 `interactive`. A test checks that the manifest validates as cortex's
