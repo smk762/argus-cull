@@ -29,11 +29,31 @@ export function readDoc(page: DocPage): string {
 const textOf = (node: Nodes): string =>
   "value" in node && typeof node.value === "string" ? node.value : "children" in node ? (node.children as Nodes[]).map(textOf).join("") : "";
 
+/** The first `# ` heading outside a fenced code block, where a `# comment` line is code, not a title. */
+function firstTitleLine(markdown: string): string | null {
+  let fence: { char: string; length: number } | null = null;
+  for (const line of markdown.split(/\r?\n/)) {
+    // A fence is 3+ backticks or tildes after up to 3 spaces; it closes on the same character, at least as long.
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && line.trim() === marker[1]) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = { char: marker[1][0], length: marker[1].length };
+      continue;
+    }
+    const heading = /^# (.+)$/.exec(line);
+    if (heading) return heading[1];
+  }
+  return null;
+}
+
 /** The page's `#` title, for the nav and the page header. The README's is the package name. */
 export function docTitle(page: DocPage, markdown: string = readDoc(page)): string {
   if (page.file === "README.md") return "Overview";
-  const found = /^# (.+)$/m.exec(markdown);
-  return found ? found[1].replace(/`/g, "").trim() : page.slug;
+  const found = firstTitleLine(markdown);
+  return found ? found.replace(/`/g, "").trim() : page.slug;
 }
 
 /** GitHub's heading ids (github-slugger): lower case, punctuation dropped, spaces to hyphens, repeats numbered. */

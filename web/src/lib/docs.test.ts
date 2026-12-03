@@ -4,7 +4,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { describe, expect, it } from "vitest";
 
-import { curatorDoc } from "./docs";
+import { curatorDoc, docTitle } from "./docs";
 import { DOC_PAGES, docPage, docsHref } from "./docsLinks";
 
 async function transform(markdown: string, page = DOC_PAGES[0]): Promise<Root> {
@@ -74,5 +74,19 @@ describe("root-relative targets in the imported docs", () => {
     const urls = nodes(tree).filter((node) => node.type === "link").map((node) => (node as { url: string }).url);
     expect(urls[0]).toBe(docsHref(docPage("docs/nudity.md"), "top"));
     expect(urls[1]).toMatch(/^https:\/\/github\.com\/.+\/blob\/[^/]+\/src\/x\.py$/);
+  });
+});
+
+describe("doc titles", () => {
+  const page = docPage("docs/scoring.md");
+
+  it("skips a `# ` comment inside a fenced code block before the title", () => {
+    const md = "```sh\n# install deps\npip install x\n```\n\n~~~~\n# also code\n~~~\n~~~~\n\n# Scoring `quality`\n\nText.\n";
+    expect(docTitle(page, md)).toBe("Scoring quality");
+  });
+
+  it("still reads a title at the top, and falls back to the slug without one", () => {
+    expect(docTitle(page, "# Scoring\n\n```\n# not this\n```\n")).toBe("Scoring");
+    expect(docTitle(page, "```\n# only code\n```\n")).toBe(page.slug);
   });
 });
