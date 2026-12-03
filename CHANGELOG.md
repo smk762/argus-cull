@@ -6,6 +6,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [0.6.0] - 2026-12-03
 
+### Security
+
+- Clears Dependabot alert 54: cross-spawn 7.0.6 → 7.1.2 (GHSA-ghv9-86vm-4v8m, command injection when spawning batch files on Windows). It reaches the build only through eslint. `npm audit` reports none.
+
 ### Added
 
 - The hosted demo deploys itself through argus-ci's `pages-deploy` action (#126, #136, #140): a `v*` release tag deploys production (cull.dragonhound.dev), and every `dev` commit that passes CI deploys staging (https://dev.argus-cull.pages.dev, noindex). Each deploy waits for CI, never replaces a newer commit with an older one, checks the site serves this commit, and sends production pages to IndexNow (#135). **This release is the first production deploy from a tag.**
