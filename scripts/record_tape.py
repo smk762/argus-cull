@@ -173,7 +173,9 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
     else:
         rel = Path(folder).name
     new_folder = f"{SOURCE}/{rel}" if rel else SOURCE
-    swaps = {old: new for old, new in ((folder, new_folder), *(((root, SOURCE),) if root else ())) if old and old != new}
+    # Absolute paths only: a relative folder or root ("pics", ".") names no host path, and swapping it would
+    # rewrite that bare word wherever it appears, in captions and keys too.
+    swaps = {old: new for old, new in ((folder, new_folder), *(((root, SOURCE),) if root else ())) if old.startswith("/") and old != new}
     # One pass, longest first, so text a swap wrote is never matched again: with root /data,
     # /data/x -> /data/images/x must not then have its /data swapped a second time.
     # Whole path components only: with root /data, /database and http://host/data are not it, and
