@@ -328,6 +328,11 @@ describe("select body", () => {
     // Named even when it is the starting set: argus-cortex owns the default, and it may not be this copy.
     expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toEqual([...EXPOSED_LABELS]);
     expect(selectBody({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, open).nsfw_exposed_labels).toEqual([...EXPOSED_LABELS]);
+    // An empty selection is named too: left out, the curator would filter on cortex's whole set. selectBody turns the threshold off instead.
+    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [] }, true)).toEqual([]);
+    const none = selectBody({ ...filter, nsfwExposedLabels: [] }, open);
+    expect(none.nsfw_threshold).toBeNull();
+    expect(none.nsfw_exposed_labels).toBeUndefined();
   });
 
   it("sends content ratings only for a scan that ran NudeNet", () => {
