@@ -170,6 +170,9 @@ describe("policy verdicts", () => {
     expect(shouldBlur({ ...low, ...split }, [])).toBe(true);
     expect(shouldBlur({ ...low, ...split }, [], undefined, "adult")).toBe(false);
     expect(sortImages([clean, split], "policy").map((image) => image.rel_path)).toEqual(["split.jpg", "clean.jpg"]);
+    // The sort follows the override the blur does: under "adult" alone the split frame is safe, so it no longer leads.
+    const adultFor = (rel: string) => (rel === "split.jpg" ? "adult" : null);
+    expect(sortImages([clean, split], "policy", "desc", adultFor).map((image) => image.rel_path)).toEqual(["clean.jpg", "split.jpg"]);
   });
 
   it("names the policies a scan ran from its config, else from the results", () => {
