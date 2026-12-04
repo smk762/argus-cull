@@ -3,8 +3,8 @@
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
-  "commit": "c0eae757adeb7733123652b009bb7223bb500a98",
-  "version": "0.21.1.dev73+gc0eae757a",
+  "commit": "ad59a2b705e0d47fb516d36996a5fd202bc65234",
+  "version": "0.21.1.dev80+gad59a2b70",
   "docs": {
     "web/content/curator/docs/cli.md": "0c44a90994dc19dba0ba66459ee53850539162cc2022b48a2834895586219211",
     "web/content/curator/docs/crops.md": "cfe78d1a6d3f86d1be700b261869fa4a97bb33dd911ed499e7aff73ef8ed9d32",
