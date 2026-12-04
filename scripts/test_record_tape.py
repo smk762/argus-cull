@@ -162,6 +162,14 @@ class ScrubberTest(unittest.TestCase):
         _, scrub = record_tape.scrubber("/mnt/nas", "/mnt/nas/pics")
         self.assertEqual(scrub("file:///mnt/nas/pics/a.jpg"), "file:///data/images/pics/a.jpg")
 
+    def test_a_relative_folder_or_root_is_not_swapped_as_a_word(self) -> None:
+        folder, scrub = record_tape.scrubber(".", "pics")
+        self.assertEqual(folder, "/data/images/pics")
+        self.assertEqual(scrub({"pics": "my pics here", "dot": "end ."}), {"pics": "my pics here", "dot": "end ."})
+        # An absolute root still swaps when the folder is relative.
+        _, scrub = record_tape.scrubber("/home/someone", "pics")
+        self.assertEqual(scrub("/home/someone/a.jpg pics"), "/data/images/a.jpg pics")
+
     def test_keys_are_scrubbed_too(self) -> None:
         _, scrub = record_tape.scrubber(None, "/home/someone/pics")
         self.assertEqual(scrub({"/home/someone/pics/a.jpg": {"/home/someone/pics/b.jpg": 1}, 2: "x"}), {"/data/images/pics/a.jpg": {"/data/images/pics/b.jpg": 1}, 2: "x"})

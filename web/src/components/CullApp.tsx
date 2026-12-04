@@ -449,7 +449,7 @@ export function CullApp() {
     [visible, ageFrom, ageTo, faceView, shieldView, shieldOverride, tags, tag],
   );
   const facesKnown = useMemo(() => facesRan(summary), [summary]);
-  const gallery = useMemo(() => sortImages(filterByKeep(viewed, reasons, keepView), sort, sortDirection), [viewed, reasons, keepView, sort, sortDirection]);
+  const gallery = useMemo(() => sortImages(filterByKeep(viewed, reasons, keepView), sort, sortDirection, shieldOverride), [viewed, reasons, keepView, sort, sortDirection, shieldOverride]);
   const keepCounts = useMemo(() => {
     if (!reasons) return null;
     let kept = 0;

@@ -318,9 +318,10 @@ export function filterByAge(images: ImageResult[], minAge: number | null, maxAge
  * Order the gallery. Descending puts the highest value first: quality, NudeNet score,
  * policy issues, oldest ages, the largest face cluster, Z to A file names, and profile
  * before frontal. Ascending flips those. Images with no value (no face, a check still
- * running) stay last either way. As scanned flips the scan order.
+ * running) stay last either way. As scanned flips the scan order. Policy follows the verdict the
+ * blur does, so a frame's policy override (the one policy its label names) ranks it too.
  */
-export function sortImages(images: ImageResult[], sort: GridSort, direction: SortDirection = "desc"): ImageResult[] {
+export function sortImages(images: ImageResult[], sort: GridSort, direction: SortDirection = "desc", override: (relPath: string) => string | null = () => null): ImageResult[] {
   if (sort === "scanned") return direction === "desc" ? images : [...images].reverse();
   // A cluster's rank is its size, so the largest identity leads when descending.
   const clusterSize = new Map<string, number>();
@@ -343,7 +344,7 @@ export function sortImages(images: ImageResult[], sort: GridSort, direction: Sor
           by = compareScore(a.nsfw?.exposed_score, b.nsfw?.exposed_score, direction);
           break;
         case "policy":
-          by = comparePolicy(a, b, direction);
+          by = comparePolicy(a, b, direction, override);
           break;
         case "pose":
           // Ascending runs frontal, three-quarter, profile; a frame with no face stays last.
@@ -384,9 +385,9 @@ function compareScore(left: number | null | undefined, right: number | null | un
   return direction === "desc" ? descending : -descending;
 }
 
-function comparePolicy(left: ImageResult, right: ImageResult, direction: SortDirection): number {
+function comparePolicy(left: ImageResult, right: ImageResult, direction: SortDirection, override: (relPath: string) => string | null): number {
   const rank = (image: ImageResult) => {
-    const unsafe = effectiveUnsafe(image);
+    const unsafe = effectiveUnsafe(image, override(image.rel_path));
     return unsafe == null ? null : unsafe ? 1 : 0;
   };
   return compareScore(rank(left), rank(right), direction);

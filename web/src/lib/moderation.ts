@@ -70,10 +70,12 @@ export function ratingCounts(results: readonly Pick<ImageResult, "content_rating
 /**
  * The exposed set, sent whenever a threshold is live, even when it is cull's starting selection. argus-cortex
  * owns the default set, so leaving the field out to mean "the default" would apply cortex's set, which can
- * drift from the one EXPOSED_LABELS shows ticked.
+ * drift from the one EXPOSED_LABELS shows ticked. An empty selection is sent as an empty list for the same
+ * reason: leaving it out would filter on cortex's whole set. selectBody turns the threshold off for an empty
+ * selection, so it never sends one.
  */
 export function exposedLabelsForRequest(filter: FilterState, active: boolean): NudeNetLabel[] | undefined {
-  if (!active || filter.nsfwThreshold == null || filter.nsfwExposedLabels.length === 0) return undefined;
+  if (!active || filter.nsfwThreshold == null) return undefined;
   return [...filter.nsfwExposedLabels];
 }
 
