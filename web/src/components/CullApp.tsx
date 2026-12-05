@@ -18,7 +18,7 @@ import { defaultExportDest, exportedAbsPathList, keptPathList, selectionJsonl } 
 import { filterByShield, pathsByShield, policiesRun, policyFlagCounts, policyStats, withOfficialNamed, withoutPolicies, type ShieldPick, type ShieldView } from "@/lib/policies";
 import { runStats, runStatsFilename } from "@/lib/runStats";
 import { templateFromSummary, templateFromView, viewWithTemplate, type ScanTemplate } from "@/lib/scanTemplate";
-import { availability, guardBody, selectBody } from "@/lib/select";
+import { availability, guardBody, keepSetFor, selectBody } from "@/lib/select";
 import { evaluateSubset } from "@/lib/subset";
 import {
   PAGE_SIZE,
@@ -395,10 +395,9 @@ export function CullApp() {
     };
   }, [summary, detectors, view.filter, scanning]);
 
-  const reasons = useMemo(() => {
-    if (!selection || selection.scan_id !== summary?.scan_id) return null;
-    return new Map(selection.rows.map((row) => [row.rel_path, row.keep_reason]));
-  }, [selection, summary?.scan_id]);
+  // `selection` outlives a change of scan until the new keep set lands; read it through `keepSet`.
+  const keepSet = keepSetFor(selection, summary?.scan_id);
+  const reasons = useMemo(() => (keepSet ? new Map(keepSet.rows.map((row) => [row.rel_path, row.keep_reason])) : null), [keepSet]);
 
   const [sort, setSort] = useState<GridSort>("scanned");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
@@ -639,7 +638,7 @@ export function CullApp() {
   /** The Run stats JSON for the scan on screen: the button's download, and the copy an export writes beside its manifest. */
   function currentRunStats() {
     if (!summary) return null;
-    return runStats(summary, selection, labels, tags, cohorts, policyNames, new Date(), {
+    return runStats(summary, keepSet, labels, tags, cohorts, policyNames, new Date(), {
       curatorVersion: health?.version ?? null,
       cullVersion: CULL_VERSION,
       filters: selectionRequest.current,
@@ -841,10 +840,11 @@ export function CullApp() {
   const peopleEnabled = gates.faces || (summary?.face_clusters.length ?? 0) > 0;
 
   function downloadPaths() {
-    if (!selection) return;
-    downloadText("paths.txt", keptPathList(selection.rows), "text/plain");
+    if (!keepSet) return;
+    const rows = keepSet.rows;
+    downloadText("paths.txt", keptPathList(rows), "text/plain");
     window.setTimeout(() => {
-      downloadText("paths.jsonl", selectionJsonl(selection.rows), "application/x-ndjson");
+      downloadText("paths.jsonl", selectionJsonl(rows), "application/x-ndjson");
     }, 150);
   }
 
@@ -1000,8 +1000,8 @@ export function CullApp() {
               ? summary && summary.results.length > 0
                 ? `${summary.results.length} of ${summary.total} images`
                 : "Scanning"
-              : selection
-                ? `${selection.kept} of ${selection.total} kept`
+              : keepSet
+                ? `${keepSet.kept} of ${keepSet.total} kept`
                 : summary
                   ? `${summary.total} images`
                   : "No scan yet"}
@@ -1060,8 +1060,8 @@ export function CullApp() {
                 Policies
               </button>
             </Tooltip>
-            <Tooltip text={selection ? "Two files: paths.txt lists every kept image, one per line; paths.jsonl has every image with the reason it was kept or left out." : "Available once the keep set is calculated, after the scan."}>
-              <button type="button" className="rounded-md border border-base-600 px-3 py-1.5 text-small disabled:opacity-40" disabled={!selection} onClick={downloadPaths}>
+            <Tooltip text={keepSet ? "Two files: paths.txt lists every kept image, one per line; paths.jsonl has every image with the reason it was kept or left out." : "Available once the keep set is calculated, after the scan."}>
+              <button type="button" className="rounded-md border border-base-600 px-3 py-1.5 text-small disabled:opacity-40" disabled={!keepSet} onClick={downloadPaths}>
                 Download paths
               </button>
             </Tooltip>
@@ -1073,12 +1073,12 @@ export function CullApp() {
             <DocLink href={DOCS.runStats} label="The run stats format" className="self-center">
               Run stats format
             </DocLink>
-            <Tooltip text={STATIC ? OFF.export : selection ? "Copy, symlink, or (when the curator allows it) move the keep set into a folder under the export root, with a manifest." : "Available once the keep set is calculated, after the scan."}>
+            <Tooltip text={STATIC ? OFF.export : keepSet ? "Copy, symlink, or (when the curator allows it) move the keep set into a folder under the export root, with a manifest." : "Available once the keep set is calculated, after the scan."}>
               <button
                 type="button"
                 className="rounded-md bg-interactive text-on-accent px-3 py-1.5 text-small font-medium disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
                 // The demo keeps Export focusable, so its tooltip says why on focus as well as hover.
-                disabled={!selection && !STATIC}
+                disabled={!keepSet && !STATIC}
                 aria-disabled={STATIC || undefined}
                 onClick={() => {
                   if (STATIC) return;
@@ -1304,7 +1304,7 @@ export function CullApp() {
           initialDest={summary && root != null ? defaultExportDest(folderLabel(summary.folder, root).rel) : "selection"}
           exportRoot={health?.export_root ?? null}
           sidecars={Boolean(health?.export_sidecars)}
-          kept={selection?.scan_id === summary?.scan_id ? (selection?.kept ?? null) : null}
+          kept={keepSet?.kept ?? null}
           busy={exporting}
           progress={exportProgress}
           error={exportError}

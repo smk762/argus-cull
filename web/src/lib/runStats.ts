@@ -3,7 +3,7 @@ import { bandOf, cohortStats, type Band, type CohortConfig } from "./cohorts";
 import type { ImageLabel } from "./labels";
 import { ratingCounts } from "./moderation";
 import { dissentingPolicies, effectiveUnsafe, policyStats, rate, resolvedGuard, shieldState, verdictConflict } from "./policies";
-import { detectsWatermarks, facetCounts } from "./select";
+import { detectsWatermarks, facetCounts, keepSetFor } from "./select";
 import type { ContentRating, GuardResult, ImageResult, PrefilterConfig, ScanSummary, SelectRequest, SelectResult } from "./types";
 
 /** What produced the numbers, from outside the scan record: versions, the keep-set filters, and the blur settings. */
@@ -218,7 +218,7 @@ export function runStats(
 ): RunStats {
   // A prefiltered image skipped the slow checks, so every section after `images` counts without it.
   const images = summary.results.filter((image) => !isPrefiltered(image));
-  const rows = selection && selection.scan_id === summary.scan_id ? selection.rows : null;
+  const rows = keepSetFor(selection, summary.scan_id)?.rows ?? null;
 
   const faceAges: number[] = [];
   let withFaceAge = 0;
