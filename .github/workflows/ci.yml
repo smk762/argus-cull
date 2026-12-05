@@ -88,6 +88,9 @@ jobs:
             echo "::error::An agpl-import exemption is back. Use argus-retina's detector images instead."
             exit 1
           fi
+      # The ComfyUI runtime is voluptas's; argus-cull reaches GPU work only through argus-curator.
+      - name: No ComfyUI or voluptas coupling
+        run: python3 scripts/test_runtime_coupling.py
 
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
