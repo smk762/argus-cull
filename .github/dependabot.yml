@@ -1,13 +1,10 @@
-# Third-party actions are pinned to commit SHAs; this keeps the pins (and their version comments) current.
-# smk762/argus-ci stays on its major tag (@v1), as the suite's callers pin it.
+# Keeps the SHA-pinned actions in .github/workflows current, the suite's own argus-ci releases included.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    ignore:
-      - dependency-name: "smk762/argus-ci*"
     groups:
       actions:
         patterns: ["*"]
