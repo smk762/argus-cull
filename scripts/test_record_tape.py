@@ -243,6 +243,49 @@ class VeilTest(unittest.TestCase):
         with Image.open(io.BytesIO(record_tape.veil(_png(Image.new("RGB", (800, 400))), 28))) as out:
             self.assertEqual(out.size, (28, 14))
 
+    def _tape(self, root: Path, files: dict[str, str]) -> Path:
+        from PIL import Image
+
+        out = root / "tape"
+        (out / "images").mkdir(parents=True)
+        (out / "veils").mkdir()
+        (out / "veils" / "old-heavy.webp").write_bytes(b"old veil")
+        for ident in files.values():
+            (out / "images" / f"{ident}.webp").write_bytes(_png(Image.new("RGB", (64, 64), (90, 40, 20))))
+        (out / "tape.json").write_text(json.dumps({"files": files}))
+        return out
+
+    def test_rederiving_veils_with_a_missing_image_leaves_the_tape_as_it_was(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._tape(Path(tmp), {"a.jpg": "a"})
+            tape = json.loads((out / "tape.json").read_text())
+            tape["files"]["gone.jpg"] = "gone"
+            (out / "tape.json").write_text(json.dumps(tape))
+            before = (out / "tape.json").read_text()
+            with self.assertRaises(FileNotFoundError):
+                record_tape.rederive_veils(argparse.Namespace(out=str(out)))
+            self.assertEqual((out / "veils" / "old-heavy.webp").read_bytes(), b"old veil")
+            self.assertEqual((out / "tape.json").read_text(), before)
+            self.assertFalse((out / "veils.tmp").exists())
+
+    def test_rederiving_veils_swaps_in_a_veil_for_every_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._tape(Path(tmp), {"a.jpg": "a", "b.jpg": "b"})
+            record_tape.rederive_veils(argparse.Namespace(out=str(out)))
+            made = sorted(path.name for path in (out / "veils").iterdir())
+            self.assertEqual(made, sorted(f"{ident}-{strength}.webp" for ident in "ab" for strength in record_tape.VEIL_CELLS))
+            self.assertEqual(json.loads((out / "tape.json").read_text())["veils"], record_tape.VEIL_CELLS)
+            self.assertEqual(sorted(path.name for path in out.iterdir()), ["images", "tape.json", "veils"])
+
+
+class CuratorUrlTest(unittest.TestCase):
+    def test_only_an_http_curator_url_is_opened(self) -> None:
+        for base in ("file:///etc", "ftp://host/", "localhost:8101"):
+            with self.assertRaises(SystemExit):
+                record_tape.Curator(base)
+        self.assertEqual(record_tape.Curator("http://localhost:8101/").base, "http://localhost:8101")
+        self.assertEqual(record_tape.Curator("https://curator.example").base, "https://curator.example")
+
 
 if __name__ == "__main__":
     unittest.main()

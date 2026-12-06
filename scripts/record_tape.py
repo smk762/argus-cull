@@ -107,6 +107,9 @@ def file_id(rel_path: str) -> str:
 
 class Curator:
     def __init__(self, base: str) -> None:
+        # urllib also opens file:// and ftp://; the curator is only ever reached over HTTP.
+        if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
+            raise SystemExit(f"--curator {base!r} is not an http(s) URL")
         self.base = base.rstrip("/")
 
     def _open(self, path: str, body: Any = None) -> bytes:
@@ -311,10 +314,10 @@ def veil(data: bytes, cells: int) -> bytes:
         return out.getvalue()
 
 
-def write_veils(out: Path, ident: str, data: bytes) -> None:
-    (out / "veils").mkdir(exist_ok=True)
+def write_veils(out: Path, ident: str, data: bytes, folder: str = "veils") -> None:
+    (out / folder).mkdir(exist_ok=True)
     for strength, cells in VEIL_CELLS.items():
-        (out / "veils" / f"{ident}-{strength}.webp").write_bytes(veil(data, cells))
+        (out / folder / f"{ident}-{strength}.webp").write_bytes(veil(data, cells))
 
 
 def rederive_veils(args: argparse.Namespace) -> None:
@@ -322,13 +325,28 @@ def rederive_veils(args: argparse.Namespace) -> None:
     out = Path(args.out or os.environ.get("CULL_TAPE_DIR") or DEFAULT_OUT).resolve()
     tape_path = out / "tape.json"
     tape = json.loads(tape_path.read_text())
-    if (out / "veils").exists():
-        shutil.rmtree(out / "veils")
-    for rel, ident in tape["files"].items():
-        write_veils(out, ident, (out / "images" / f"{ident}.webp").read_bytes())
-        print(f"  {rel}", file=sys.stderr)
+    # Built beside the old veils and swapped in only once every image has its veils, so a missing
+    # or broken image leaves the tape as it was.
+    fresh, old = out / "veils.tmp", out / "veils.old"
+    for stale in (fresh, old):
+        if stale.exists():
+            shutil.rmtree(stale)
+    try:
+        for rel, ident in tape["files"].items():
+            write_veils(out, ident, (out / "images" / f"{ident}.webp").read_bytes(), folder=fresh.name)
+            print(f"  {rel}", file=sys.stderr)
+    except BaseException:
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
+    fresh.mkdir(exist_ok=True)  # a tape with no files still gets an empty veils folder
     tape["veils"] = VEIL_CELLS
-    tape_path.write_text(json.dumps(tape, indent=1) + "\n")
+    tape_tmp = tape_path.with_name(tape_path.name + ".tmp")
+    tape_tmp.write_text(json.dumps(tape, indent=1) + "\n")
+    if (out / "veils").exists():
+        os.replace(out / "veils", old)
+    os.replace(fresh, out / "veils")
+    os.replace(tape_tmp, tape_path)
+    shutil.rmtree(old, ignore_errors=True)
     print(f"veils: {len(tape['files'])} images, one veil each {VEIL_CELLS} -> {out / 'veils'}")
 
 
@@ -473,7 +491,8 @@ def write_tape(
         print(f"  {rel}", file=sys.stderr)
 
     blur = os.environ.get("ARGUS_CULL_BLUR_EXPOSED_SCORE", "").strip()
-    policy_blur = os.environ.get("ARGUS_CULL_POLICY_BLUR", "1").strip().lower() not in ("0", "false", "off", "no", "")
+    # As the page reads it (blurFromEnv): blank is unset, and only an off-value turns policy blur off.
+    policy_blur = os.environ.get("ARGUS_CULL_POLICY_BLUR", "").strip().lower() not in ("0", "false", "off", "no")
     tape = {
         "format": FORMAT,
         "version": VERSION,

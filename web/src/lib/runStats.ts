@@ -250,7 +250,8 @@ export function runStats(
     if (isMinorExposed(image)) minorExposed += 1;
   }
 
-  const scored = images.filter((image) => image.nsfw != null);
+  // A record without exposed_score is not a 0 reading: bandOf calls it unscored, and the mean leaves it out.
+  const scored = images.filter((image) => image.nsfw?.exposed_score != null);
   const bands: Record<Band, number> = { low: 0, mid: 0, high: 0, unscored: 0 };
   for (const image of images) bands[bandOf(image)] += 1;
 

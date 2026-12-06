@@ -32,8 +32,9 @@ export function blurFromEnv(env: Record<string, string | undefined>): BlurPolicy
   const raw = env.ARGUS_CULL_BLUR_EXPOSED_SCORE;
   const parsed = raw == null || raw.trim() === "" ? DEFAULT_BLUR_EXPOSED_SCORE : Number(raw);
   const exposedScore = Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : DEFAULT_BLUR_EXPOSED_SCORE;
-  const policy = (env.ARGUS_CULL_POLICY_BLUR ?? "1").trim().toLowerCase();
-  const policyBlur = !["0", "false", "off", "no", ""].includes(policy);
+  // Only an explicit off-value turns policy blur off: unset or blank keeps the default.
+  const policy = (env.ARGUS_CULL_POLICY_BLUR ?? "").trim().toLowerCase();
+  const policyBlur = !["0", "false", "off", "no"].includes(policy);
   return { exposedScore, policyBlur };
 }
 
@@ -262,7 +263,10 @@ export function shownAge(image: AgeChecked & { primary_face_attributes?: { age?:
   return bracket ? { text: bracket, title: "FairFace age bracket of the primary face" } : null;
 }
 
-/** Hide kept or left-out images. An unknown reason, or a missing selection, leaves the list unchanged. */
+/**
+ * Hide kept or left-out images. A missing selection leaves the list unchanged. Only a keep reason
+ * of "" is kept, so an image the selection has no row for (one the scan is still checking) shows as left out.
+ */
 export function filterByKeep(images: ImageResult[], reasons: ReadonlyMap<string, string> | null, view: KeepView): ImageResult[] {
   if (view === "all" || reasons == null) return images;
   return images.filter((image) => {
@@ -341,7 +345,8 @@ export function sortImages(images: ImageResult[], sort: GridSort, direction: Sor
           by = compareScore(a.score, b.score, direction);
           break;
         case "nsfw":
-          by = compareScore(a.nsfw?.exposed_score, b.nsfw?.exposed_score, direction);
+          // The reading the blur uses: a class label can score above exposed_score, or arrive without it.
+          by = compareScore(a.nsfw == null ? null : exposedReading(a), b.nsfw == null ? null : exposedReading(b), direction);
           break;
         case "policy":
           by = comparePolicy(a, b, direction, override);
