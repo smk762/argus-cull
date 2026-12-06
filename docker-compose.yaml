@@ -292,6 +292,17 @@ services:
     # The image's HEALTHCHECK reports healthy once the model is loaded (or
     # unloaded by argus-iris, since the next check loads it again).
 
+  # The web container runs as node (uid 1000), and Docker makes a missing bind-mount
+  # folder owned by root. This gives the labels folder, and anything in it that is
+  # not already the node user's, to uid 1000, then exits; web starts after it.
+  labels-owner:  # nosemgrep: service-peer-label  one-shot: gives the labels bind mount to the web container's user, then exits
+    image: node:22-alpine
+    user: root
+    volumes:
+      - ${CULL_LABELS_PATH:-./labels}:/labels
+    restart: "no"
+    command: ["sh", "-c", "find /labels ! -user 1000 -exec chown 1000:1000 {} +"]
+
   web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
       context: .
@@ -318,7 +329,10 @@ services:
       # page can read argus-lens caption sidecars (<image>.txt, <image>.xmp).
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images:ro
     depends_on:
-      - argus-curator
+      argus-curator:
+        condition: service_started
+      labels-owner:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:
