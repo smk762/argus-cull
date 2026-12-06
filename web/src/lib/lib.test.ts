@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { contentRatingAvailable, detectorGroups, policyAvailable } from "./detectors";
-import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, isSensitive, rateContent, ratingCounts, recordedGuardRules } from "./moderation";
+import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, isSensitive, rateContent, ratingCounts, recordedGuardRules, sameMembers } from "./moderation";
 import { defaultExportDest, exportedAbsPathList, exportBody, keptPathList, selectionJsonl } from "./paths";
 import { ageMissing, awaitingChecks, blurFromEnv, bodyAges, facesRan, filterByAge, filterByFaces, filterByKeep, folderLabel, isMinorExposed, mergeChunk, revealHeld, shouldBlur, shownAge, sortImages, usesSetAge, youngestAge } from "./chunks";
 import { evaluateSubset } from "./subset";
@@ -153,6 +153,21 @@ describe("url state", () => {
     const view = parseView(new URLSearchParams("nsfw=0.5&f=exposed:BELLY_EXPOSED&f=exposed:FACE_FEMALE"));
     expect(view.filter.nsfwExposedLabels).toEqual(["BELLY_EXPOSED", "FACE_FEMALE"]);
     expect(serializeView(view)).toContain("f=exposed%3ABELLY_EXPOSED");
+  });
+
+  it("compares label lists as sets, so a repeated label never stands in for a missing one", () => {
+    expect(sameMembers(["a", "a"], ["a", "b"])).toBe(false);
+    expect(sameMembers(["b", "a"], ["a", "b"])).toBe(true);
+    expect(sameMembers(["a", "b", "b"], ["a", "b"])).toBe(true);
+    expect(sameMembers([], ["a"])).toBe(false);
+  });
+
+  it("keeps an empty exposed selection through the URL rather than reading it back as every label", () => {
+    const cleared = { ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwExposedLabels: [] } };
+    const url = serializeView(cleared);
+    expect(url).toBe("?f=exposed%3Anone");
+    expect(parseView(new URLSearchParams(url.slice(1))).filter.nsfwExposedLabels).toEqual([]);
+    expect(isDefaultFilter(cleared.filter)).toBe(false);
   });
 
   it("ignores an exposed threshold NudeNet cannot report", () => {
@@ -598,6 +613,9 @@ describe("scan chunks", () => {
       ),
     ).toBe(true);
     expect(blurFromEnv({})).toEqual({ exposedScore: 0.25, policyBlur: true });
+    // A blank value, as an env file can leave it, is unset: only an off-value turns policy blur off.
+    expect(blurFromEnv({ ARGUS_CULL_POLICY_BLUR: "" }).policyBlur).toBe(true);
+    expect(blurFromEnv({ ARGUS_CULL_POLICY_BLUR: "  " }).policyBlur).toBe(true);
     expect(blurFromEnv({ ARGUS_CULL_BLUR_EXPOSED_SCORE: "0.4", ARGUS_CULL_POLICY_BLUR: "0" })).toEqual({
       exposedScore: 0.4,
       policyBlur: false,
@@ -687,6 +705,9 @@ describe("scan chunks", () => {
     const safe = { rel_path: "safe.jpg", guard: { safe: true, rules: [] } } as unknown as ImageResult;
     expect(sortImages([waiting, low, high], "nsfw").map((image) => image.rel_path)).toEqual(["high.jpg", "low.jpg", "wait.jpg"]);
     expect(sortImages([waiting, low, high], "nsfw", "asc").map((image) => image.rel_path)).toEqual(["low.jpg", "high.jpg", "wait.jpg"]);
+    // Ranked by the reading the blur uses, so an exposed class above exposed_score counts.
+    const byClass = { rel_path: "class.jpg", nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: 0.9 }, exposed_score: 0.05 } } as unknown as ImageResult;
+    expect(sortImages([low, high, byClass], "nsfw").map((image) => image.rel_path)).toEqual(["class.jpg", "high.jpg", "low.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy").map((image) => image.rel_path)).toEqual(["issue.jpg", "safe.jpg", "wait.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy", "asc").map((image) => image.rel_path)).toEqual(["safe.jpg", "issue.jpg", "wait.jpg"]);
     const older = { rel_path: "older.jpg", primary_face_attributes: { age_years: 40, age_source: "mivolo" } } as unknown as ImageResult;

@@ -36,6 +36,9 @@ const FACET_GROUPS = {
   rule: "rule",
 } as const;
 
+/** The exposed facet for a selection with no labels, which would otherwise write nothing and read back as every label. */
+const NO_EXPOSED_LABELS = "none";
+
 function snap(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -103,6 +106,10 @@ export function parseView(params: URLSearchParams): ViewState {
     const excluded = group === FACET_GROUPS.exclude ? take(term, GARMENTS) : null;
     if (excluded && !filter.excludeGarments.includes(excluded)) filter.excludeGarments.push(excluded);
     const exposed = group === FACET_GROUPS.exposed ? take(term, NUDENET_LABELS) : null;
+    if (group === FACET_GROUPS.exposed && term === NO_EXPOSED_LABELS && !exposedCustom) {
+      filter.nsfwExposedLabels = [];
+      exposedCustom = true;
+    }
     if (exposed) {
       if (!exposedCustom) {
         filter.nsfwExposedLabels = [];
@@ -234,7 +241,9 @@ export function serializeView(view: ViewState): string {
   if (filter.garmentsUncropped) params.set("uncropped", "1");
   if (filter.nsfwThreshold != null) params.set("nsfw", String(filter.nsfwThreshold));
   if (filter.guardUnsafe) params.set("guard_unsafe", "1");
-  if (!sameMembers(filter.nsfwExposedLabels, EXPOSED_LABELS)) appendFacet(params, "exposed", filter.nsfwExposedLabels);
+  if (!sameMembers(filter.nsfwExposedLabels, EXPOSED_LABELS)) {
+    appendFacet(params, "exposed", filter.nsfwExposedLabels.length > 0 ? filter.nsfwExposedLabels : [NO_EXPOSED_LABELS]);
+  }
   appendFacet(params, "rule", filter.guardRules);
   appendFacet(params, "cluster", filter.faceClusters);
   appendFacet(params, "pose", filter.facePoses);

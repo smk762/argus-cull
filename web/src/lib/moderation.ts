@@ -21,9 +21,9 @@ import {
 export const DEFAULT_NSFW_THRESHOLD = 0.2;
 
 export function sameMembers(left: readonly string[], right: readonly string[]): boolean {
-  if (left.length !== right.length) return false;
-  const have = new Set(right);
-  return left.every((item) => have.has(item));
+  const mine = new Set(left);
+  const theirs = new Set(right);
+  return mine.size === theirs.size && [...mine].every((item) => theirs.has(item));
 }
 
 /** Blur until the viewer asks. An exposed score or an unsafe verdict is enough. */
