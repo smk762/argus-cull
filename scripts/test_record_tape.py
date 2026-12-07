@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -285,6 +286,57 @@ class CuratorUrlTest(unittest.TestCase):
                 record_tape.Curator(base)
         self.assertEqual(record_tape.Curator("http://localhost:8101/").base, "http://localhost:8101")
         self.assertEqual(record_tape.Curator("https://curator.example").base, "https://curator.example")
+
+    def test_open_rejects_a_non_http_scheme_itself(self) -> None:
+        # The constructor already refuses these. _open checks again, so a base swapped afterwards
+        # never reaches the opener (which would otherwise read a file: URL).
+        curator = record_tape.Curator("http://localhost:8101")
+        called: list[object] = []
+
+        def boom(*args: object, **kwargs: object) -> None:
+            called.append(args)
+            raise AssertionError("opener must not run for a non-http scheme")
+
+        original = record_tape.HTTP_ONLY.open
+        record_tape.HTTP_ONLY.open = boom
+        try:
+            for base in ("file:///etc", "ftp://host", "data:text/plain,hi"):
+                curator.base = base
+                with self.assertRaises(SystemExit):
+                    curator._open("/x")
+        finally:
+            record_tape.HTTP_ONLY.open = original
+        self.assertEqual(called, [])
+
+    def test_open_uses_the_http_only_opener(self) -> None:
+        names = {type(handler).__name__ for handler in record_tape.HTTP_ONLY.handlers}
+        self.assertTrue({"UnknownHandler", "HTTPHandler", "HTTPSHandler"} <= names)
+        self.assertFalse(names & {"FileHandler", "FTPHandler"})
+        curator = record_tape.Curator("https://curator.example")
+        seen: dict[str, object] = {}
+
+        class _Body:
+            def read(self) -> bytes:
+                return b'{"ok":true}'
+
+            def __enter__(self) -> "_Body":
+                return self
+
+            def __exit__(self, *exc: object) -> bool:
+                return False
+
+        def fake(request: urllib.request.Request, timeout: float) -> _Body:
+            seen["url"] = request.full_url
+            seen["timeout"] = timeout
+            return _Body()
+
+        original = record_tape.HTTP_ONLY.open
+        record_tape.HTTP_ONLY.open = fake
+        try:
+            self.assertEqual(curator._open("/health"), b'{"ok":true}')
+        finally:
+            record_tape.HTTP_ONLY.open = original
+        self.assertEqual(seen, {"url": "https://curator.example/health", "timeout": 120})
 
 
 if __name__ == "__main__":
