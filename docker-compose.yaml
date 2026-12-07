@@ -18,8 +18,11 @@ services:
         VERSION: 0.21.1.dev73+gc0eae757a
         GPU: ${CURATOR_GPU:-1}
     gpus: all
+    # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
+    # The curator has no login: whoever reaches this port can scan, export and, with CURATOR_ALLOW_DELETE=1,
+    # delete source images. The browser calls it directly, so the page needs it on the same address.
     ports:
-      - "${CURATOR_PORT:-8101}:8101"
+      - "${CULL_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"
     # How the suite finds this service (argus-cortex's discovery labels): argus-iris's
     # node agents read them and list it in the suite directory as peer "curator". The
     # same names and ports as curator's and retina's own compose files; check_compose_labels
@@ -84,10 +87,11 @@ services:
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
       - CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}
-      # Curator 0.12: Delete in the grid may remove any scanned image from the
-      # source folder. 0 in .env limits it to under-18 frames with an exposed
-      # reading, the rule before 0.12.
-      - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE-1}
+      # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
+      # the source folder. Off (0) by default: Delete takes only under-18 frames
+      # with an exposed reading, the rule before 0.12. The curator has no login, so
+      # 1 lets any client that reaches its port delete source images.
+      - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
       # each lease, falling back to the host lock below while iris is down.
@@ -273,8 +277,9 @@ services:
       # whatever the client asked for, for experiments. Empty honours the
       # request.
       - SINGGUARD_FORCE_THINKING=${SINGGUARD_FORCE_THINKING:-}
-      # Guards /admin/unload and /admin/wake; set it so only argus-iris can
-      # unload the model.
+      # Guards /admin/unload and /admin/wake, so only argus-iris can unload the
+      # model. Required: retina before 0.4 leaves those routes open when it is
+      # empty, so the entrypoint below refuses to start without it.
       - ARGUS_ADMIN_TOKEN=${ARGUS_ADMIN_TOKEN:-}
       # GPU leases are off here by default: the curator takes the host lease
       # for its own models during a scan and calls SingGuard inside it, so a
@@ -288,6 +293,18 @@ services:
     ports:
       - "127.0.0.1:${SINGGUARD_PORT:-8134}:8080"
     gpus: all
+    # The image's own command, behind a check that ARGUS_ADMIN_TOKEN is set ($$ is a literal $ to compose).
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -z "$${ARGUS_ADMIN_TOKEN}" ]; then
+          echo "singguard: set ARGUS_ADMIN_TOKEN in .env; without it the admin routes are open to the compose network" >&2
+          exit 1
+        fi
+        exec "$$@"
+      - singguard
+    command: ["python", "-m", "uvicorn", "argus_retina.singguard:app", "--host", "0.0.0.0", "--port", "8080"]
     restart: unless-stopped
     # The image's HEALTHCHECK reports healthy once the model is loaded (or
     # unloaded by argus-iris, since the next check loads it again).
@@ -295,13 +312,15 @@ services:
   # The web container runs as node (uid 1000), and Docker makes a missing bind-mount
   # folder owned by root. This gives the labels folder, and anything in it that is
   # not already the node user's, to uid 1000, then exits; web starts after it.
+  # Symlinks are skipped, and chown -h never follows one: a link in the folder must
+  # not hand its target (a host file outside it) to uid 1000.
   labels-owner:  # nosemgrep: service-peer-label  one-shot: gives the labels bind mount to the web container's user, then exits
     image: node:22-alpine
     user: root
     volumes:
       - ${CULL_LABELS_PATH:-./labels}:/labels
     restart: "no"
-    command: ["sh", "-c", "find /labels ! -user 1000 -exec chown 1000:1000 {} +"]
+    command: ["sh", "-c", "find /labels ! -type l ! -user 1000 -exec chown -h 1000:1000 {} +"]
 
   web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
@@ -309,8 +328,10 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:8101}
+    # Loopback unless .env sets CULL_PUBLISH_IP. The page has no login: whoever reaches it can
+    # write the verdict labels and cohort tags the Policies panel and Run stats score against.
     ports:
-      - "3000:3000"
+      - "${CULL_PUBLISH_IP:-127.0.0.1}:3000:3000"
     environment:
       # Read at request time. A change needs the web container recreated, not a rebuild.
       - ARGUS_CULL_BLUR_EXPOSED_SCORE=${ARGUS_CULL_BLUR_EXPOSED_SCORE-0.25}

@@ -4,6 +4,13 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Security
+
+- **Compose publishes the page and the curator on loopback only.** Set `CULL_PUBLISH_IP` in `.env` (this host's LAN address, or `0.0.0.0`) to open them to other devices; neither has a login. A setup that opened the page from another device needs that line.
+- **`CURATOR_ALLOW_DELETE` is off by default**: Delete takes only under-18 frames with an exposed reading unless `.env` sets it to `1`.
+- The `labels-owner` one-shot skips symlinks and never follows one, so a link in the labels folder cannot re-own a host file outside it.
+- The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`: retina 0.2 leaves SingGuard's admin routes open when it is empty.
+
 ### Changed
 
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
