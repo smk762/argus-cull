@@ -7,6 +7,13 @@ name: Curator drift
 # opened (or the fixture check fails, or the docs fail the opsec gate), open an
 # issue instead. The same PR re-imports curator's docs at the new commit.
 #
+# Two jobs, so curator's code never runs beside a secret or a write token. `record`
+# installs and runs the new curator commit with a read-only token and no secrets,
+# and hands on only a patch of the paths a sync may change (SYNC_PATHS). `publish`
+# never installs or runs curator code: it applies that patch to a fresh dev checkout,
+# refuses it if it touches any other path, runs the docs' opsec gate with the private
+# denylist (cull's own script, reading the docs as data), and stages only those paths.
+#
 # There is one sync branch, sync/curator, and at most one open sync PR: when
 # curator moves again before it merges, the branch is rebuilt from dev and
 # force-pushed, and the PR's title and body follow. Don't push fixes to it by
@@ -19,23 +26,35 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 concurrency:
   group: curator-drift
   cancel-in-progress: false
 
+env:
+  # Everything a sync may change: the records, the compose pin, and curator's docs and their images.
+  SYNC_PATHS: sync docker-compose.yaml web/content/curator web/public/docs/curator
+
 jobs:
-  drift:
+  record:
     runs-on: ubuntu-latest
+    # Runs curator's code (its build and the fixture scripts): a read-only token and no secret.
+    permissions:
+      contents: read
+    outputs:
+      moved: ${{ steps.compare.outputs.moved }}
+      recorded: ${{ steps.compare.outputs.recorded }}
+      head: ${{ steps.compare.outputs.head }}
+      branch: ${{ steps.compare.outputs.branch }}
+      ok: ${{ steps.collect.outcome == 'success' }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
+          persist-credentials: false
       - id: compare
         run: |
           recorded=$(jq -r .commit sync/argus-curator.json)
@@ -69,22 +88,90 @@ jobs:
         continue-on-error: true
         env:
           HEAD_SHA: ${{ steps.compare.outputs.head }}
-          # Private terms the docs' opsec gate refuses (never committed, never echoed).
-          OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
         run: |
           pip install "argus-curator @ git+https://github.com/smk762/argus-curator@${HEAD_SHA}"
           python scripts/check_fixture.py
           python scripts/record_fixture.py --commit "$HEAD_SHA"
           node web/scripts/curator-docs.mjs --pull
           python scripts/sync_check.py
-          node web/scripts/curator-docs.mjs --check
-      - id: pr
-        if: steps.compare.outputs.moved == 'true' && steps.record.outcome == 'success'
+      # The patch holds SYNC_PATHS alone. Anything else the steps above changed or left behind
+      # (outside .gitignore) fails the run rather than riding along into the PR.
+      - id: collect
+        if: steps.record.outcome == 'success'
+        run: |
+          read -ra paths <<< "$SYNC_PATHS"
+          others=(.); for path in "${paths[@]}"; do others+=(":!$path"); done
+          stray=$(git status --porcelain --untracked-files=all -- "${others[@]}")
+          if [ -n "$stray" ]; then
+            echo "::error::The sync changed files outside SYNC_PATHS:"
+            echo "$stray"
+            exit 1
+          fi
+          # Nothing outside SYNC_PATHS changed (checked above), so this stages SYNC_PATHS alone. Named one by
+          # one, a path the sync has not created yet (curator docs with no images) would fail the add.
+          git add -A -- .
+          git diff --cached --binary > sync.patch
+      - if: steps.collect.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sync-patch
+          path: sync.patch
+          retention-days: 3
+
+  publish:
+    needs: record
+    if: always() && needs.record.outputs.moved == 'true'
+    runs-on: ubuntu-latest
+    # Writes the sync branch, the PR and the issue. Never installs or runs curator's code.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RECORDED: ${{ needs.record.outputs.recorded }}
+      HEAD_SHA: ${{ needs.record.outputs.head }}
+      BRANCH: ${{ needs.record.outputs.branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+      - if: needs.record.outputs.ok == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - if: needs.record.outputs.ok == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sync-patch
+          path: ${{ runner.temp }}/sync
+      - id: gate
+        if: needs.record.outputs.ok == 'true'
         continue-on-error: true
         env:
-          BRANCH: ${{ steps.compare.outputs.branch }}
-          RECORDED: ${{ steps.compare.outputs.recorded }}
-          HEAD_SHA: ${{ steps.compare.outputs.head }}
+          # Private terms the docs' opsec gate refuses (never committed, never echoed).
+          OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
+          PATCH: ${{ runner.temp }}/sync/sync.patch
+        run: |
+          if [ -z "$OPSEC_DENYLIST" ]; then
+            echo "::warning::OPSEC_DENYLIST is not set, so the docs' opsec gate checks the built-in patterns only."
+          fi
+          git apply --index --binary "$PATCH"
+          # The record job checked this too; checked again here, where the token can write.
+          read -ra paths <<< "$SYNC_PATHS"
+          others=(.); for path in "${paths[@]}"; do others+=(":!$path"); done
+          stray=$(git diff --cached --name-only -- "${others[@]}")
+          if [ -n "$stray" ]; then
+            echo "::error::The sync patch touches files outside SYNC_PATHS:"
+            echo "$stray"
+            exit 1
+          fi
+          # cull's own scripts from dev, reading the patched files as data.
+          python3 scripts/sync_check.py
+          node web/scripts/curator-docs.mjs --check
+      - id: pr
+        if: steps.gate.outcome == 'success'
+        continue-on-error: true
         run: |
           version=$(jq -r .version sync/argus-curator.json)
           git config user.name "github-actions[bot]"
@@ -96,7 +183,7 @@ jobs:
 
           This PR follows curator \`dev\`: a later drift run force-pushes \`$BRANCH\` and rewrites this description."
           git switch -C "$BRANCH"
-          git add -A
+          # Only what the patch staged: SYNC_PATHS, checked above.
           git commit -m "$title"
           git push --force origin "$BRANCH"
           pr=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
@@ -112,11 +199,9 @@ jobs:
               gh pr close "$old" --delete-branch --comment "Superseded by #$pr, which syncs to curator dev ${HEAD_SHA:0:9}." ||
                 echo "Could not close #$old; close it by hand."
             done
-      - if: steps.compare.outputs.moved == 'true' && (steps.record.outcome != 'success' || steps.pr.outcome != 'success')
+      - if: needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success'
         env:
-          RECORDED: ${{ steps.compare.outputs.recorded }}
-          HEAD_SHA: ${{ steps.compare.outputs.head }}
-          WHY: ${{ steps.record.outcome != 'success' && 'The fixture check or re-record failed at the new commit' || 'The sync PR could not be opened' }}
+          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"

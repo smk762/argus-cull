@@ -25,7 +25,13 @@ jobs:
       - run: npm run lint
       # The imported curator docs: every file recorded in sync/argus-curator.json, the pin at its commit,
       # and the opsec gate (private IPs, home paths, emails, the private denylist). Hashes: the fixture job.
-      - run: npm run docs:check
+      # GitHub withholds secrets from a fork's pull request, so the private denylist is empty there: say so on the
+      # run rather than pass quietly. The push to dev after a merge runs this again with the secret.
+      - run: |
+          if [ -z "$OPSEC_DENYLIST" ]; then
+            echo "::warning::OPSEC_DENYLIST is empty (unset, or a fork's pull request): the docs are checked against the built-in patterns only."
+          fi
+          npm run docs:check
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
       - run: npm run typecheck
@@ -76,19 +82,14 @@ jobs:
 
   # The detectors are argus-retina's AGPL-3.0 images, reached over HTTP. Nothing here may
   # import nudenet or ultralytics: suite-rules' agpl-import catches the import, and this
-  # catches an exemption that would silence it.
+  # catches a suppression that would silence it: a bare one, or one naming agpl in any form.
   licence:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: No agpl-import exemptions
-        run: |
-          # [-] keeps this line from matching itself, so the check covers this file too.
-          if git grep -n "nosemgrep: *agpl[-]import" -- ':!CLAUDE.md'; then
-            echo "::error::An agpl-import exemption is back. Use argus-retina's detector images instead."
-            exit 1
-          fi
+        run: python3 scripts/test_agpl_exemptions.py
       # The ComfyUI runtime is voluptas's; argus-cull reaches GPU work only through argus-curator.
       - name: No ComfyUI or voluptas coupling
         run: python3 scripts/test_runtime_coupling.py
