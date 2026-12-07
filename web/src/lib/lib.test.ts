@@ -134,6 +134,21 @@ describe("url state", () => {
     expect(withFaceName({ ...DEFAULT_VIEW, faceNames: { face_1: "Ada" } }, "face_1", "").faceNames).toEqual({});
   });
 
+  it("drops a blank cluster name from the state as the URL does", () => {
+    const view = withFaceName({ ...DEFAULT_VIEW, faceNames: { face_1: "Ada" } }, "face_1", "   ");
+    expect(view.faceNames).toEqual({});
+    expect(parseView(new URLSearchParams(serializeView(view).slice(1))).faceNames).toEqual(view.faceNames);
+  });
+
+  it("writes only a NudeNet threshold the URL reads back", () => {
+    const roundTrip = (nsfwThreshold: number) => parseView(new URLSearchParams(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold } }).slice(1))).filter.nsfwThreshold;
+    expect(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold: 0.555 } })).toBe("?nsfw=0.56");
+    expect(roundTrip(0.555)).toBe(0.56);
+    expect(roundTrip(0.35)).toBe(0.35);
+    expect(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold: 0.1 } })).toBe("");
+    expect(roundTrip(0.1)).toBeNull();
+  });
+
   it("keeps a space in a cluster name through the URL", () => {
     // Each keystroke writes the query string. Trimming would eat the space in "Mary Jane".
     const typing = parseView(new URLSearchParams(serializeView({ ...DEFAULT_VIEW, faceNames: { face_1: "Mary " } }).slice(1)));

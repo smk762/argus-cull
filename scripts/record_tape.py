@@ -44,6 +44,7 @@ import hashlib
 import html
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -54,7 +55,7 @@ import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "web" / "public" / "data-tape"
@@ -377,6 +378,24 @@ def rederive_veils(args: argparse.Namespace) -> None:
     print(f"veils: {len(tape['files'])} images, one veil each {VEIL_CELLS} -> {out / 'veils'}")
 
 
+def blur_exposed_score(env: Mapping[str, str]) -> float:
+    """ARGUS_CULL_BLUR_EXPOSED_SCORE as the page reads it (blurFromEnv): blank is 0.25, a number is clamped to 0-1.
+
+    Where the page falls back to 0.25 for a value it cannot read, this refuses it: a tape is published, so a
+    typo must not quietly record another blur line. Read before anything is fetched or written.
+    """
+    raw = env.get("ARGUS_CULL_BLUR_EXPOSED_SCORE", "").strip()
+    if not raw:
+        return 0.25
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise SystemExit(f"ARGUS_CULL_BLUR_EXPOSED_SCORE={raw!r} is not a number; set a score from 0 to 1 or leave it blank for 0.25")
+    return min(1.0, max(0.0, value))
+
+
 def inside(images_dir: Path, rel: str) -> Path:
     """images_dir / rel, refused unless it stays in images_dir: a saved scan's rel_path must not pull other files into the tape."""
     path = (images_dir / rel).resolve()
@@ -396,6 +415,7 @@ def check_leaks(out: Path) -> None:
 
 
 def record(args: argparse.Namespace) -> None:
+    blur_exposed_score(os.environ)  # a bad value fails here, before the curator is called or a file written
     out = Path(args.out or os.environ.get("CULL_TAPE_DIR") or DEFAULT_OUT).resolve()
     images_dir = Path(args.images).resolve() if args.images else None
     if args.mode == "live":
@@ -517,7 +537,6 @@ def write_tape(
         write_veils(out, ident, data)
         print(f"  {rel}", file=sys.stderr)
 
-    blur = os.environ.get("ARGUS_CULL_BLUR_EXPOSED_SCORE", "").strip()
     # As the page reads it (blurFromEnv): blank is unset, and only an off-value turns policy blur off.
     policy_blur = os.environ.get("ARGUS_CULL_POLICY_BLUR", "").strip().lower() not in ("0", "false", "off", "no")
     tape = {
@@ -538,7 +557,7 @@ def write_tape(
         "health": public_health(health),
         "detectors": detectors,
         "guard_policies": policies,
-        "display": {"exposedScore": float(blur) if blur else 0.25, "policyBlur": policy_blur},
+        "display": {"exposedScore": blur_exposed_score(os.environ), "policyBlur": policy_blur},
         "scans": {"active": None, "scans": [{"scan_id": summary["scan_id"], "folder": folder, "total": summary.get("total", len(slim_results)), "updated_at": now}]},
         "select": {"request": DEFAULT_SELECT, "result": select},
         "files": files,

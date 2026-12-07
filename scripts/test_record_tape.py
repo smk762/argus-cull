@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import urllib.request
 from pathlib import Path
 
@@ -93,6 +94,35 @@ class RecordTest(unittest.TestCase):
                 record_tape.record(_args(out=str(out), images=str(images), scan=str(scan)))
             self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
+
+    def test_a_bad_blur_score_fails_before_anything_is_fetched_or_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"
+            images.mkdir()
+            scan = root / "scan.json"
+            # The image is missing too: reaching the fetch would raise FileNotFoundError, not the blur error.
+            scan.write_text(json.dumps({
+                "scan_id": "s",
+                "folder": str(images),
+                "results": [{"rel_path": "gone.jpg", "abs_path": str(images / "gone.jpg"), "keep_reason": ""}],
+            }))
+            with mock.patch.dict(record_tape.os.environ, {"ARGUS_CULL_BLUR_EXPOSED_SCORE": "high"}):
+                with self.assertRaises(SystemExit) as raised:
+                    record_tape.record(_args(out=str(root / "tape"), images=str(images), scan=str(scan)))
+            self.assertIn("ARGUS_CULL_BLUR_EXPOSED_SCORE", str(raised.exception))
+            self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json"])
+
+    def test_the_blur_score_is_read_as_the_page_reads_it(self) -> None:
+        read = record_tape.blur_exposed_score
+        self.assertEqual(read({}), 0.25)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "  "}), 0.25)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "0.4"}), 0.4)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "2"}), 1.0)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "-1"}), 0.0)
+        for bad in ("nan", "inf", "0,4"):
+            with self.assertRaises(SystemExit):
+                read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": bad})
 
     def test_an_interrupted_swap_keeps_the_only_good_tape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
