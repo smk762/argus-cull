@@ -1,10 +1,10 @@
 """No tracked file silences semgrep's agpl-import rule (CI job `licence` runs this).
 
 The detectors are argus-retina's AGPL-3.0 images, reached over HTTP. suite-rules' agpl-import
-catches an import of nudenet or ultralytics; this catches a suppression that would hide one:
-a bare `nosemgrep` (it silences every rule, agpl-import included) and any `nosemgrep:` whose
-rule list names agpl, whatever its prefix (`suite.agpl-import`) or position in the list.
-A `nosemgrep: <rule>` for some other rule is allowed.
+catches an import of nudenet or ultralytics; this catches a semgrep suppression comment that
+would hide one: a bare suppression (it silences every rule, agpl-import included) and one whose
+rule list names the agpl rule, whatever its prefix or position in the list. A suppression that
+names only other rules is allowed. (The marker itself is spelt out only in MARKER below.)
 """
 
 from __future__ import annotations
