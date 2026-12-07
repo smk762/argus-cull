@@ -105,6 +105,28 @@ def file_id(rel_path: str) -> str:
 # ---------------------------------------------------------------- sources
 
 
+def _http_only_opener() -> urllib.request.OpenerDirector:
+    """An opener with handlers for http(s) alone: urlopen's default one also opens file://, ftp:// and data:.
+
+    UnknownHandler makes any other scheme raise "unknown url type"; without it the opener returns None.
+    A redirect is fetched by this same opener, so it cannot switch scheme either.
+    """
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler,
+        urllib.request.HTTPHandler,
+        urllib.request.HTTPSHandler,
+        urllib.request.HTTPDefaultErrorHandler,
+        urllib.request.HTTPRedirectHandler,
+        urllib.request.HTTPErrorProcessor,
+    ):
+        opener.add_handler(handler())
+    return opener
+
+
+HTTP_ONLY = _http_only_opener()
+
+
 class Curator:
     def __init__(self, base: str) -> None:
         # urllib also opens file:// and ftp://; the curator is only ever reached over HTTP.
@@ -113,9 +135,14 @@ class Curator:
         self.base = base.rstrip("/")
 
     def _open(self, path: str, body: Any = None) -> bytes:
+        # Checked on the request itself, not only when the curator is constructed, so a changed base
+        # never reaches an opener that can read file:, ftp: or data:.
+        url = f"{self.base}{path}"
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            raise SystemExit(f"refusing a non-http(s) URL: {url!r}")
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(f"{self.base}{path}", data=data, headers={"Content-Type": "application/json"} if data else {})
-        with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 (a URL the operator passed)
+        request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
+        with HTTP_ONLY.open(request, timeout=120) as response:
             return response.read()
 
     def json(self, path: str, body: Any = None, missing_ok: bool = False) -> Any:
