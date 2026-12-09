@@ -179,6 +179,14 @@ jobs:
             echo "$stray"
             exit 1
           fi
+          # A symlink would let the checks below read a file outside the checkout, beside the deny-list.
+          # "create mode 120000 <path>" or "mode change 100644 => 120000 <path>".
+          links=$(git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 ' || true)
+          if [ -n "$links" ]; then
+            echo "::error::The sync patch adds or changes a symlink:"
+            echo "$links"
+            exit 1
+          fi
           # cull's own scripts from dev, reading the patched files as data.
           python3 scripts/sync_check.py
           node web/scripts/curator-docs.mjs --check
@@ -213,7 +221,8 @@ jobs:
               gh pr close "$old" --delete-branch --comment "Superseded by #$pr, which syncs to curator dev ${HEAD_SHA:0:9}." ||
                 echo "Could not close #$old; close it by hand."
             done
-      - if: needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success'
+      # always(): a failed checkout or artifact download above must still leave an issue, not only a red run.
+      - if: always() && (needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success')
         env:
           WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -723,6 +723,11 @@ describe("scan chunks", () => {
     // Ranked by the reading the blur uses, so an exposed class above exposed_score counts.
     const byClass = { rel_path: "class.jpg", nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: 0.9 }, exposed_score: 0.05 } } as unknown as ImageResult;
     expect(sortImages([low, high, byClass], "nsfw").map((image) => image.rel_path)).toEqual(["class.jpg", "high.jpg", "low.jpg"]);
+    // A record with nothing exposed scored is unscored, not a 0 reading: last both ways, never "least exposed".
+    const blank = { rel_path: "blank.jpg", nsfw: { detections: [], labels: {} } } as unknown as ImageResult;
+    const byLabelOnly = { rel_path: "label.jpg", nsfw: { detections: [], labels: { FEMALE_BREAST_EXPOSED: 0.3 } } } as unknown as ImageResult;
+    expect(sortImages([blank, low, high, byLabelOnly], "nsfw", "asc").map((image) => image.rel_path)).toEqual(["low.jpg", "label.jpg", "high.jpg", "blank.jpg"]);
+    expect(sortImages([blank, low, high], "nsfw").map((image) => image.rel_path)).toEqual(["high.jpg", "low.jpg", "blank.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy").map((image) => image.rel_path)).toEqual(["issue.jpg", "safe.jpg", "wait.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy", "asc").map((image) => image.rel_path)).toEqual(["safe.jpg", "issue.jpg", "wait.jpg"]);
     const older = { rel_path: "older.jpg", primary_face_attributes: { age_years: 40, age_source: "mivolo" } } as unknown as ImageResult;

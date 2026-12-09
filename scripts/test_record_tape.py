@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -366,6 +367,15 @@ class CuratorUrlTest(unittest.TestCase):
         finally:
             record_tape.HTTP_ONLY.open = original
         self.assertEqual(called, [])
+
+    def test_the_opener_honours_an_http_proxy_and_no_other_scheme(self) -> None:
+        env = {"http_proxy": "http://proxy.example:3128", "https_proxy": "http://proxy.example:3129", "ftp_proxy": "http://proxy.example:3130"}
+        with mock.patch.dict(os.environ, env):
+            opener = record_tape._http_only_opener()
+        proxy = next(handler for handler in opener.handlers if isinstance(handler, urllib.request.ProxyHandler))
+        self.assertEqual(proxy.proxies, {"http": "http://proxy.example:3128", "https": "http://proxy.example:3129"})
+        with self.assertRaisesRegex(urllib.error.URLError, "unknown url type"):
+            opener.open("ftp://files.example/x")
 
     def test_open_uses_the_http_only_opener(self) -> None:
         names = {type(handler).__name__ for handler in record_tape.HTTP_ONLY.handlers}

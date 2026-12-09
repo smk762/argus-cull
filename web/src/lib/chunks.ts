@@ -148,6 +148,14 @@ function exposedReading(image: AgeChecked): number {
   return Math.max(fromLabels, image.nsfw.exposed_score ?? 0);
 }
 
+/** The exposed reading to sort by: null (sorted last) until NudeNet has scored something exposed. */
+export function exposedSortKey(image: AgeChecked): number | null {
+  if (image.nsfw == null) return null;
+  const labels = image.nsfw.labels;
+  const scored = image.nsfw.exposed_score != null || EXPOSED_LABELS.some((label) => labels?.[label] != null);
+  return scored ? exposedReading(image) : null;
+}
+
 /** Any face MiVOLO puts under 18, once an exposed class scores at least 0.2. */
 export function isMinorExposed(image: AgeChecked): boolean {
   if (image.nsfw == null) return false;
@@ -346,7 +354,7 @@ export function sortImages(images: ImageResult[], sort: GridSort, direction: Sor
           break;
         case "nsfw":
           // The reading the blur uses: a class label can score above exposed_score, or arrive without it.
-          by = compareScore(a.nsfw == null ? null : exposedReading(a), b.nsfw == null ? null : exposedReading(b), direction);
+          by = compareScore(exposedSortKey(a), exposedSortKey(b), direction);
           break;
         case "policy":
           by = comparePolicy(a, b, direction, override);

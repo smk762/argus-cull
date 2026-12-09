@@ -33,7 +33,7 @@ import {
   type SelectRequest,
   type SelectResult,
 } from "@/lib/types";
-import { withoutRows, withRecount } from "@/lib/afterDelete";
+import { Recounts, withoutRows, withRecount } from "@/lib/afterDelete";
 import { mergeProgress } from "@/lib/progress";
 import { withoutScan } from "@/lib/purge";
 import { withFaceName, withFilter } from "@/lib/urlState";
@@ -102,8 +102,8 @@ export function CullApp() {
   const [rerunning, setRerunning] = useState<string | null>(null);
   // The scan as the curator returned it. Most of the page reads `summary`, which leaves out policies switched off in the sidebar.
   const [curatorSummary, setSummary] = useState<ScanSummary | null>(null);
-  // Rows deleted or moved out of the open scan: the curator's recount after each is filtered by all of them.
-  const removed = useRef<{ scanId: string | null; paths: Set<string> }>({ scanId: null, paths: new Set() });
+  // The curator's recounts after deletes and moves, newest first, and the rows they keep out while in flight.
+  const recounts = useRef(new Recounts());
   // An unnamed official verdict takes the config's policy name, so verdicts and the policy list agree.
   const rawSummary = useMemo(() => (curatorSummary ? withOfficialNamed(curatorSummary) : null), [curatorSummary]);
   const [policyOff, setPolicyOff] = useState<{ scanId: string; off: string[] } | null>(null);
@@ -737,17 +737,17 @@ export function CullApp() {
 
   function dropDeleted(scanId: string, paths: string[]) {
     const gone = new Set(paths);
-    // Every path removed from this scan so far, so a recount that lands before a later delete's own still keeps it out.
-    if (removed.current.scanId !== scanId) removed.current = { scanId, paths: new Set() };
-    const all = removed.current.paths;
-    for (const path of paths) all.add(path);
+    const ticket = recounts.current.begin(scanId, paths);
     setSummary((current) => withoutRows(current, scanId, gone));
     // Totals, duplicate groups and identities are the curator's to recount: take its summary, so they match a reload.
     getScan(scanId)
-      .then((fresh) => setSummary((current) => withRecount(current, fresh, all)))
+      .then((fresh) => {
+        if (recounts.current.accept(ticket.seq)) setSummary((current) => withRecount(current, fresh, ticket.gone));
+      })
       .catch(() => {
-        // The rows are already gone from the grid; the counts catch up on the next load of the scan.
-      });
+        // The rows are already gone and the counts read off the rows left; the next load of the scan settles them.
+      })
+      .finally(() => recounts.current.settle(ticket.seq));
     setSelected((prev) => {
       const next = new Set([...prev].filter((rel) => !gone.has(rel)));
       return next.size === prev.size ? prev : next;

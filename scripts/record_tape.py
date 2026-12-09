@@ -113,6 +113,10 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
     A redirect is fetched by this same opener, so it cannot switch scheme either.
     """
     opener = urllib.request.OpenerDirector()
+    # http_proxy / https_proxy as urlopen honoured them. Only those two: a ProxyHandler for ftp_proxy would
+    # add ftp_open and let that scheme back in.
+    proxies = {scheme: url for scheme, url in urllib.request.getproxies().items() if scheme in ("http", "https")}
+    opener.add_handler(urllib.request.ProxyHandler(proxies))
     for handler in (
         urllib.request.UnknownHandler,
         urllib.request.HTTPHandler,
