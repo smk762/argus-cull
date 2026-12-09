@@ -12,6 +12,16 @@ argus-cortex's SUITE.md** (a PR to argus-cortex in the same release).
 
 Not checked out? Read https://github.com/smk762/argus-cortex/blob/dev/SUITE.md
 
+## Setup
+
+```bash
+cd web && npm ci && cd ..   # Node 22: the page, its tests and the docs scripts
+make check                  # offline: sync record, docs opsec gate, lint, typecheck, vitest
+python3 -m unittest discover -s scripts -p 'test_*.py'   # the scripts' tests: stdlib only (pytest works too; Pillow, if installed, runs the image ones)
+```
+
+`make sync-curator` and `make tape` also need `uv` and network, to install argus-curator in `.venv-curator`.
+
 ## Branches
 
 `dev` is the default branch and the base for every PR. Cut feature branches from `origin/dev` and bring them up to date by merging `origin/dev`, never `main`. Never push work to `main` or open a PR against it, except the release PR from `dev`: `main` must never be ahead of `dev`, with one exception. A release fast-forwards `main` to a `dev` commit that passed CI (`git push origin origin/dev:main`), then tags it. If `main` is protected, the release is a reviewed PR from `dev` into `main`, and merging it leaves a merge commit on `main` alone. That merge commit is the one exception to the rule: it leaves `main` one commit ahead of `dev` with an identical tree. Leave it there and don't merge `main` back into `dev`. Anything else on `main` that `dev` lacks is a mistake (`git diff origin/dev origin/main` must be empty). Once `main` carries such a commit it can't be fast-forwarded, so later releases are PRs too.

@@ -43,7 +43,8 @@ def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
             continue
         # The marker is ASCII, so a file that is not valid UTF-8 is still read, never skipped unseen.
         text = data.decode("utf-8", errors="replace")
-        for number, line in enumerate(text.splitlines(), 1):
+        # On "\n" alone: splitlines() also breaks on form feeds, U+2028 and the like, so its numbers drift from grep -n.
+        for number, line in enumerate(text.split("\n"), 1):
             if SUPPRESSION.search(line):
                 hits.append(f"{rel}:{number}: {line.strip()}")
     return hits
@@ -72,6 +73,12 @@ class AgplExemptionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "legacy.py").write_bytes(f"# caf\xe9\nimport nudenet  # {MARKER}\n".encode("latin-1"))
             self.assertEqual(suppressions(["legacy.py"], Path(tmp)), [f"legacy.py:2: import nudenet  # {MARKER}"])
+
+    def test_line_numbers_match_grep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # A form feed and a line separator inside lines: grep -n and editors count neither as a new line.
+            (Path(tmp) / "odd.py").write_text(f"x = 1  # \f page\ny = ' '\nimport nudenet  # {MARKER}\n", encoding="utf-8")
+            self.assertEqual(suppressions(["odd.py"], Path(tmp)), [f"odd.py:3: import nudenet  # {MARKER}"])
 
     def test_a_suppression_of_another_rule_is_allowed(self) -> None:
         for line in (
