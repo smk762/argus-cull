@@ -8,7 +8,7 @@ name: Deploy demo
 # Without them the run skips with a notice.
 #
 # OPSEC_DENYLIST is the private deny-list the imported curator docs are re-checked against before a deploy
-# (npm run docs:check). Unset, a production deploy fails and a staging deploy warns.
+# (npm run docs:check). Unset, the deploy fails.
 #
 # Only reviewed code deploys: a tag push or a dispatch deploys only a commit that CI passed on a push to dev
 # or main, and a dispatch runs only from dev, main or a v* tag.
@@ -96,11 +96,8 @@ jobs:
           ENVIRONMENT: ${{ steps.plan.outputs.environment }}
         run: |
           if [ -z "$OPSEC_DENYLIST" ]; then
-            if [ "$ENVIRONMENT" = "production" ]; then
-              echo "::error::OPSEC_DENYLIST is not set: the public site would ship without the private deny-list check. Add the repo secret."
-              exit 1
-            fi
-            echo "::warning::OPSEC_DENYLIST is not set: the docs are checked against the built-in patterns only."
+            echo "::error::OPSEC_DENYLIST is not set: the $ENVIRONMENT site would ship without the private deny-list check. Add the repo secret."
+            exit 1
           fi
           npm run docs:check
 

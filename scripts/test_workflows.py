@@ -61,6 +61,17 @@ class CuratorDrift(unittest.TestCase):
             self.assertIn("outside SYNC_PATHS", self.blocks[name], name)
 
 
+class Ci(unittest.TestCase):
+    web = jobs((WORKFLOWS / "ci.yml").read_text())["web"]
+
+    def test_an_empty_deny_list_fails_except_on_a_forks_pull_request(self) -> None:
+        step = self.web.split("npm run docs:check", 1)[0].rsplit("\n      - ", 1)[1]
+        self.assertIn('if [ "$FORK" != "true" ]; then', step)
+        self.assertIn("exit 1", step)
+        self.assertIn("FORK: ${{ github.event.pull_request.head.repo.fork || false }}", self.web)
+        self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
+
+
 class DeployDemo(unittest.TestCase):
     text = (WORKFLOWS / "pages.yml").read_text()
     deploy = jobs(text)["deploy"]
@@ -83,7 +94,9 @@ class DeployDemo(unittest.TestCase):
     def test_the_docs_pass_the_deny_list_before_a_deploy(self) -> None:
         step = self.deploy.split("name: Docs pass the opsec gate", 1)[1].split("\n      - ", 1)[0]
         self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", step)
-        self.assertIn('if [ "$ENVIRONMENT" = "production" ]', step)
+        # Every deploy, staging included: an empty deny-list fails the step.
+        self.assertIn('if [ -z "$OPSEC_DENYLIST" ]; then\n            echo "::error::', step)
+        self.assertNotIn("::warning::", step)
         self.assertIn("npm run docs:check", step)
         self.assertLess(self.deploy.index("Docs pass the opsec gate"), self.deploy.index("step: deploy"))
 
