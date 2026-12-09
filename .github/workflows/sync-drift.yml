@@ -59,12 +59,22 @@ jobs:
         run: |
           recorded=$(jq -r .commit sync/argus-curator.json)
           head=$(gh api repos/smk762/argus-curator/commits/dev --jq .sha)
+          # An odd API answer must not read as "moved" and install, title and push an empty ref.
+          if ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::argus-curator's dev HEAD came back as '${head}', not a commit SHA."
+            exit 1
+          fi
           echo "recorded=$recorded" >> "$GITHUB_OUTPUT"
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "branch=sync/curator" >> "$GITHUB_OUTPUT"
+          # Read through the API with the job's token (the checkout kept none). Only a 404 means there is no
+          # sync branch; any other failure stops the run, rather than rebuilding and force-pushing it daily.
           synced=""
-          if git fetch -q --depth=1 origin sync/curator 2>/dev/null; then
-            synced=$(git show FETCH_HEAD:sync/argus-curator.json | jq -r .commit)
+          if record=$(gh api -H "Accept: application/vnd.github.raw" "repos/$GITHUB_REPOSITORY/contents/sync/argus-curator.json?ref=sync/curator" 2>&1); then
+            synced=$(jq -r .commit <<< "$record")
+          elif ! grep -q "HTTP 404" <<< "$record"; then
+            echo "::error::Could not read sync/argus-curator.json on sync/curator: $record"
+            exit 1
           fi
           if [ "$recorded" = "$head" ]; then
             echo "Curator dev is still at ${head:0:9}."
@@ -153,14 +163,17 @@ jobs:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
           PATCH: ${{ runner.temp }}/sync/sync.patch
         run: |
+          # Without the private terms the gate would pass docs it was never asked about: open the issue instead.
           if [ -z "$OPSEC_DENYLIST" ]; then
-            echo "::warning::OPSEC_DENYLIST is not set, so the docs' opsec gate checks the built-in patterns only."
+            echo "::error::OPSEC_DENYLIST is not set, so the docs cannot pass the opsec gate. Add the repo secret."
+            exit 1
           fi
           git apply --index --binary "$PATCH"
           # The record job checked this too; checked again here, where the token can write.
           read -ra paths <<< "$SYNC_PATHS"
           others=(.); for path in "${paths[@]}"; do others+=(":!$path"); done
-          stray=$(git diff --cached --name-only -- "${others[@]}")
+          # --no-renames lists both sides of a rename, so a file moved in from outside SYNC_PATHS is caught too.
+          stray=$(git diff --cached --name-only --no-renames -- "${others[@]}")
           if [ -n "$stray" ]; then
             echo "::error::The sync patch touches files outside SYNC_PATHS:"
             echo "$stray"
@@ -193,15 +206,16 @@ jobs:
             url=$(gh pr create --base dev --head "$BRANCH" --title "$title" --body "$body")
             pr=${url##*/}
           fi
-          gh pr list --state open --base dev --json number,headRefName \
-            --jq '.[] | select(.headRefName | startswith("sync/curator-")) | .number' |
+          # This repo's own old sync branches only: a fork's PR can carry the same branch name.
+          gh pr list --state open --base dev --json number,headRefName,isCrossRepository \
+            --jq '.[] | select((.isCrossRepository | not) and (.headRefName | startswith("sync/curator-"))) | .number' |
             while read -r old; do
               gh pr close "$old" --delete-branch --comment "Superseded by #$pr, which syncs to curator dev ${HEAD_SHA:0:9}." ||
                 echo "Could not close #$old; close it by hand."
             done
       - if: needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success'
         env:
-          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate' || 'The sync PR could not be opened' }}
+          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"

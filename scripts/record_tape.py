@@ -343,7 +343,7 @@ def veil(data: bytes, cells: int) -> bytes:
 
 
 def write_veils(out: Path, ident: str, data: bytes, folder: str = "veils") -> None:
-    (out / folder).mkdir(exist_ok=True)
+    (out / folder).mkdir(parents=True, exist_ok=True)
     for strength, cells in VEIL_CELLS.items():
         (out / folder / f"{ident}-{strength}.webp").write_bytes(veil(data, cells))
 
@@ -398,8 +398,9 @@ def blur_exposed_score(env: Mapping[str, str]) -> float:
 
 def inside(images_dir: Path, rel: str) -> Path:
     """images_dir / rel, refused unless it stays in images_dir: a saved scan's rel_path must not pull other files into the tape."""
-    path = (images_dir / rel).resolve()
-    if Path(rel).is_absolute() or not path.is_relative_to(images_dir):
+    base = images_dir.resolve()
+    path = (base / rel).resolve()
+    if Path(rel).is_absolute() or not path.is_relative_to(base):
         raise SystemExit(f"rel_path {rel!r} leaves --images; refusing to read it into the tape")
     return path
 

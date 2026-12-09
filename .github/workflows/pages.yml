@@ -38,10 +38,11 @@ jobs:
         github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # On the job, so a skipped run never cancels a deploy.
+    # On the job, so a skipped run never waits on a deploy. A running upload is never cancelled; a newer run
+    # waits for it, and replaces any run still pending.
     concurrency:
       group: pages-${{ github.ref }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
       - id: plan
         uses: smk762/argus-ci/.github/actions/pages-deploy@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
@@ -60,7 +61,9 @@ jobs:
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
-          passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success" --jq '.total_count')
+          # Counted by head_branch: a branch's own ci.yml can add a push trigger for itself and pass there.
+          passed=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.head_branch == "dev" or .head_branch == "main")] | length')
           if [ "${passed:-0}" -eq 0 ]; then
             echo "::error::CI has not passed on a push of ${SHA:0:9} to dev or main; push it there first, then tag or dispatch."
             exit 1

@@ -7,7 +7,10 @@ file through a symlink; and SingGuard does not start with its admin routes open.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -17,24 +20,68 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compose_labels  # noqa: E402
 
 BLOCKS = compose_labels.services(compose_labels.COMPOSE.read_text())
-# A short-syntax port mapping: "- "<host side>:<container port>"".
-PORT = re.compile(r'^\s*-\s*"([^"]+)"\s*$')
+# The `ports:` key, a trailing comment allowed.
+PORTS_KEY = re.compile(r"^(\s*)ports:\s*(?:#.*)?$")
+# A short-syntax port mapping, double-quoted, single-quoted or bare, a trailing comment allowed.
+PORT = re.compile(r"""^\s*-\s*(?:"([^"]+)"|'([^']+)'|([^\s"'#]+))\s*(?:#.*)?$""")
 
 
 def published(block: str) -> list[str]:
+    """Every short-syntax mapping under each `ports:` key. Any other list item (the long syntax,
+    `- target: 80`) raises rather than ends the list early, so no published port is missed."""
     lines = block.splitlines()
     out: list[str] = []
     for i, line in enumerate(lines):
-        if line.strip() != "ports:":
+        key = PORTS_KEY.match(line)
+        if not key:
             continue
         for item in lines[i + 1 :]:
             if not item.strip() or item.lstrip().startswith("#"):
                 continue
+            if len(item) - len(item.lstrip()) <= len(key.group(1)) and not item.lstrip().startswith("-"):
+                break  # The service's next key: the list is over.
             found = PORT.match(item)
             if not found:
-                break
-            out.append(found.group(1))
+                raise ValueError(f"cannot read the port entry {item.strip()!r}; write it as a short-syntax string")
+            out.append(next(group for group in found.groups() if group))
     return out
+
+
+def block_scalar(block: str, opener: str) -> str:
+    """The text of the `|` block scalar that follows the line *opener* (stripped) in *block*."""
+    lines = block.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == opener) + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    body = []
+    for line in lines[start:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        body.append(line[indent:])
+    return "\n".join(body).rstrip() + "\n"
+
+
+class Published(unittest.TestCase):
+    def test_reads_every_form_of_a_short_mapping(self) -> None:
+        block = """    ports:  # on the host
+      - "127.0.0.1:1:1"
+      - '127.0.0.1:2:2'
+      - 3:3
+      # a comment
+      - 127.0.0.1:4:4  # trailing
+    environment:
+      - X=1
+"""
+        self.assertEqual(published(block), ["127.0.0.1:1:1", "127.0.0.1:2:2", "3:3", "127.0.0.1:4:4"])
+
+    def test_a_long_syntax_entry_fails_loudly(self) -> None:
+        block = """    ports:
+      - "127.0.0.1:1:1"
+      - target: 80
+        published: 8080
+      - "0.0.0.0:2:2"
+"""
+        with self.assertRaises(ValueError):
+            published(block)
 
 
 class ComposeExposure(unittest.TestCase):
@@ -49,14 +96,28 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
 
     def test_the_labels_owner_never_follows_a_symlink(self) -> None:
-        command = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
-        self.assertIn("! -type l", command)
-        self.assertIn("chown -h", command)
+        line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
+        # One flow sequence on one line; a multi-line command fails here rather than being half read.
+        command = json.loads(line.split("command:", 1)[1])
+        self.assertEqual(command[:2], ["sh", "-c"])
+        # One find whose own predicates skip links and feed chown -h: no second command, pipe or comment.
+        self.assertRegex(command[2], r"^find /labels ! -type l(?: ![^;|&#]*?)? -exec chown -h \d+:\d+ \{\} \+$")
 
     def test_singguard_refuses_to_start_without_an_admin_token(self) -> None:
         block = BLOCKS["singguard"]
-        self.assertIn('if [ -z "$${ARGUS_ADMIN_TOKEN}" ]; then', block)
-        self.assertIn('exec "$$@"', block)
+        # The entrypoint script as sh runs it ($$ is compose's escape for $), with a stand-in for the command.
+        script = block_scalar(block, "- |").replace("$$", "$")
+        env = {key: value for key, value in os.environ.items() if key != "ARGUS_ADMIN_TOKEN"}
+
+        def run(extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(["sh", "-c", script, "singguard", "echo", "started"], env={**env, **extra}, capture_output=True, text=True)
+
+        refused = run({})
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("started", refused.stdout)
+        self.assertNotIn("started", run({"ARGUS_ADMIN_TOKEN": ""}).stdout)
+        allowed = run({"ARGUS_ADMIN_TOKEN": "t"})
+        self.assertEqual((allowed.returncode, allowed.stdout), (0, "started\n"))
         # Setting an entrypoint clears the image's CMD, so the command is named again.
         self.assertIn('command: ["python", "-m", "uvicorn", "argus_retina.singguard:app"', block)
 

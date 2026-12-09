@@ -2,6 +2,7 @@ import argparse
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -162,6 +163,34 @@ class RecordTest(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "leaves --images"):
                     record_tape.record(_args(out=str(out), images=str(images), scan=str(scan)))
                 self.assertFalse(out.exists())
+
+
+class InsideTest(unittest.TestCase):
+    def test_a_relative_or_symlinked_images_folder_still_admits_its_own_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            images = root / "images"
+            images.mkdir()
+            (images / "a.jpg").write_bytes(b"a")
+            (root / "link").symlink_to(images, target_is_directory=True)
+            self.assertEqual(record_tape.inside(root / "link", "a.jpg"), images / "a.jpg")
+            here = Path.cwd()
+            os.chdir(root)
+            try:
+                self.assertEqual(record_tape.inside(Path("images"), "a.jpg"), images / "a.jpg")
+                with self.assertRaisesRegex(SystemExit, "leaves --images"):
+                    record_tape.inside(Path("images"), "../secret.jpg")
+            finally:
+                os.chdir(here)
+
+
+class WriteVeilsTest(unittest.TestCase):
+    def test_the_output_folder_is_made_when_it_does_not_exist_yet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(record_tape, "veil", return_value=b"veil"):
+            out = Path(tmp) / "tape"
+            record_tape.write_veils(out, "a", b"frame")
+            made = sorted(path.name for path in (out / "veils").iterdir())
+            self.assertEqual(made, sorted(f"a-{strength}.webp" for strength in record_tape.VEIL_CELLS))
 
 
 def _png(image: "object", **params: object) -> bytes:
