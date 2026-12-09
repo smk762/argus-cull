@@ -19,8 +19,9 @@ services:
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
-    # The curator has no login: whoever reaches this port can scan, export and, with CURATOR_ALLOW_DELETE=1,
-    # delete source images. The browser calls it directly, so the page needs it on the same address.
+    # The browser reads from it directly (scans, thumbnails, images), so the page needs it on the same address.
+    # Its writes (scan, export, delete, select) need ARGUS_CURATOR_API_TOKEN (curator ADR 0014, argus-cortex
+    # ADR-0012); the page sends those through its own server, which holds the token.
     ports:
       - "${CULL_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"
     # How the suite finds this service (argus-cortex's discovery labels): argus-iris's
@@ -36,6 +37,12 @@ services:
       # The peer label above, reported back in GET /health by a curator that has
       # argus-cortex 0.16's health contract; an older one ignores it.
       - ARGUS_PEER=curator
+      # The service token every write route needs (a curator with argus-cortex 0.20; an older one ignores it).
+      # Inside the container the curator binds 0.0.0.0, so with no token at all its writes answer 503.
+      # The web service below sends the same value. Empty falls through to the suite file.
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
+      # Plain-http hosts the curator may send a sibling's token to (argus-cortex's allow-list).
+      - ARGUS_PLAIN_HTTP_KEY_HOSTS=${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
       - CURATOR_SOURCE_PATH=/data/images
       - CURATOR_EXPORT_PATH=/data/out
       - CURATOR_CACHE_DIR=/root/.cache/argus_curator/scans
@@ -344,6 +351,14 @@ services:
       - CULL_LABELS_DIR=/labels
       - CULL_COHORTS_FILE=/config/cohorts.json
       - CULL_SOURCE_DIR=/data/images
+      # Curator writes go from the browser to this server (/api/curator/...), which adds the curator's
+      # service token, so the browser never holds it. Where this server reaches the curator: the bundled one
+      # on the compose network unless .env names another (then the same curator NEXT_PUBLIC_CURATOR_URL names).
+      - ARGUS_CURATOR_URL=${ARGUS_CURATOR_URL:-http://argus-curator:8101}
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
+      # The token goes over plain http only to loopback or a host listed here; the bundled curator is on
+      # this compose network, so it is listed. Anything .env adds is kept.
+      - ARGUS_PLAIN_HTTP_KEY_HOSTS=argus-curator:8101,${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
     volumes:
       # Verdict labels (hard, ambiguous, adult, other, safe) by folder and path.
       # They are an evaluation record, not scan state, so they live here and

@@ -1,0 +1,189 @@
+// The page server's curator write proxy: which writes it takes, from whom, and when it sends the service token.
+import { describe, expect, it } from "vitest";
+
+import { curatorAuthHeaders, isProxiedWrite, plaintextCredentialHost, proxyCuratorWrite, type Send, type Upstream } from "./curatorProxy";
+
+const TOKEN = "made-up-token-value";
+
+function pageRequest(method: string, path: string, init: { body?: string; headers?: Record<string, string> } = {}): Request {
+  return new Request(`http://cull.test/api/curator${path}`, {
+    method,
+    body: init.body,
+    headers: { host: "cull.test", origin: "http://cull.test", "sec-fetch-site": "same-origin", ...init.headers },
+  });
+}
+
+function recorder(reply: () => Response = () => Response.json({ ok: true })): { send: Send; calls: Array<{ url: string; init: Upstream }> } {
+  const calls: Array<{ url: string; init: Upstream }> = [];
+  return {
+    calls,
+    send: async (url, init) => {
+      calls.push({ url, init });
+      return reply();
+    },
+  };
+}
+
+describe("isProxiedWrite", () => {
+  it("takes the curator writes the page makes", () => {
+    for (const [method, path] of [
+      ["POST", "/scan/folder/stream"],
+      ["POST", "/scan/abc123/cancel"],
+      ["POST", "/scan/abc123/delete"],
+      ["POST", "/scan/abc123/select"],
+      ["POST", "/scans/purge"],
+      ["POST", "/export/stream"],
+      ["DELETE", "/scan/abc123"],
+    ]) {
+      expect(isProxiedWrite(method, path), `${method} ${path}`).toBe(true);
+    }
+  });
+
+  it("refuses everything else, so it is no open relay", () => {
+    for (const [method, path] of [
+      ["GET", "/scans"],
+      ["POST", "/upload"],
+      ["POST", "/faces"],
+      ["POST", "/scan/folder"],
+      ["POST", "/export"],
+      ["DELETE", "/scans/purge"],
+      ["POST", "/scan/a/b/cancel"],
+      ["PUT", "/scan/abc123"],
+    ]) {
+      expect(isProxiedWrite(method, path), `${method} ${path}`).toBe(false);
+    }
+  });
+});
+
+describe("plaintextCredentialHost (cortex net.plaintext_credential_host)", () => {
+  it("lets https and loopback through", () => {
+    expect(plaintextCredentialHost("https://curator.example:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://localhost:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://127.0.0.1:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://[::1]:8101")).toBeNull();
+  });
+
+  it("names a plain-http host that is not listed", () => {
+    expect(plaintextCredentialHost("http://argus-curator:8101")).toBe("argus-curator:8101");
+    expect(plaintextCredentialHost("http://203.0.113.10")).toBe("203.0.113.10:80");
+    expect(plaintextCredentialHost("http://localhost.example:8101")).toBe("localhost.example:8101");
+  });
+
+  it("lets a listed host through, by host or host:port", () => {
+    expect(plaintextCredentialHost("http://argus-curator:8101", "argus-curator:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://argus-curator:8101", " other , argus-curator ")).toBeNull();
+    expect(plaintextCredentialHost("http://argus-curator:8101", "argus-curator:9999")).toBe("argus-curator:8101");
+    expect(plaintextCredentialHost("http://argus-curator:8101", "http://argus-curator:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://argus-curator:8101", "https://argus-curator:8101")).toBe("argus-curator:8101");
+  });
+});
+
+describe("curatorAuthHeaders", () => {
+  it("sends nothing without a token", () => {
+    expect(curatorAuthHeaders("http://localhost:8101/x", {})).toEqual({ headers: {}, withheld: null });
+    expect(curatorAuthHeaders("http://localhost:8101/x", { ARGUS_CURATOR_API_TOKEN: "  " })).toEqual({ headers: {}, withheld: null });
+  });
+
+  it("sends the token to loopback, https and a listed host, and withholds it elsewhere", () => {
+    const env = { ARGUS_CURATOR_API_TOKEN: TOKEN };
+    expect(curatorAuthHeaders("http://localhost:8101/x", env).headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
+    expect(curatorAuthHeaders("https://curator.example/x", env).headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
+    expect(curatorAuthHeaders("http://argus-curator:8101/x", env)).toEqual({ headers: {}, withheld: "argus-curator:8101" });
+    expect(curatorAuthHeaders("http://argus-curator:8101/x", { ...env, ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101," }).headers).toEqual({
+      Authorization: `Bearer ${TOKEN}`,
+    });
+  });
+});
+
+describe("proxyCuratorWrite", () => {
+  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101" };
+
+  it("forwards a page write to ARGUS_CURATOR_URL with the token and the body", async () => {
+    const { send, calls } = recorder();
+    const response = await proxyCuratorWrite(
+      pageRequest("POST", "/scan/abc/select", { body: '{"min_score":0.5}', headers: { "content-type": "application/json" } }),
+      env,
+      send,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("http://argus-curator:8101/scan/abc/select");
+    expect(calls[0].init.method).toBe("POST");
+    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+    expect(calls[0].init.headers["Content-Type"]).toBe("application/json");
+    expect(new TextDecoder().decode(calls[0].init.body!)).toBe('{"min_score":0.5}');
+  });
+
+  it("forwards a DELETE and a bodiless POST without a body", async () => {
+    const { send, calls } = recorder();
+    await proxyCuratorWrite(pageRequest("DELETE", "/scan/abc"), env, send);
+    await proxyCuratorWrite(pageRequest("POST", "/scans/purge"), env, send);
+    expect(calls.map((c) => [c.init.method, c.url, c.init.body, c.init.headers["Content-Type"]])).toEqual([
+      ["DELETE", "http://argus-curator:8101/scan/abc", null, undefined],
+      ["POST", "http://argus-curator:8101/scans/purge", null, undefined],
+    ]);
+  });
+
+  it("streams the curator's reply back with its status, unbuffered", async () => {
+    const sse = "event: progress\ndata: {}\n\n";
+    const { send } = recorder(() => new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } }));
+    const response = await proxyCuratorWrite(pageRequest("POST", "/scan/folder/stream", { body: "{}" }), env, send);
+    expect(response.headers.get("content-type")).toBe("text/event-stream");
+    expect(response.headers.get("cache-control")).toContain("no-transform");
+    expect(await response.text()).toBe(sse);
+
+    const refused = recorder(() => Response.json({ detail: "invalid token" }, { status: 401 }));
+    const denied = await proxyCuratorWrite(pageRequest("POST", "/scans/purge"), env, refused.send);
+    expect(denied.status).toBe(401);
+    expect(await denied.json()).toEqual({ detail: "invalid token" });
+  });
+
+  it("keeps the token back over plain http to an unlisted curator", async () => {
+    const { send, calls } = recorder();
+    await proxyCuratorWrite(pageRequest("POST", "/scans/purge"), { ...env, ARGUS_PLAIN_HTTP_KEY_HOSTS: "" }, send);
+    expect(calls[0].init.headers.Authorization).toBeUndefined();
+  });
+
+  it("refuses a route the page does not write, without calling the curator", async () => {
+    const { send, calls } = recorder();
+    const response = await proxyCuratorWrite(pageRequest("POST", "/upload", { body: "{}" }), env, send);
+    expect(response.status).toBe(404);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a write from another origin, or with no origin, without calling the curator", async () => {
+    const { send, calls } = recorder();
+    const cases: Array<Record<string, string>> = [
+      { origin: "http://evil.test", "sec-fetch-site": "cross-site" },
+      { origin: "http://evil.test", "sec-fetch-site": "" },
+      { origin: "http://cull.test", "sec-fetch-site": "same-site" },
+      { origin: "null" },
+    ];
+    for (const headers of cases) {
+      const request = new Request("http://cull.test/api/curator/scans/purge", { method: "POST", headers: { host: "cull.test", ...headers } });
+      expect((await proxyCuratorWrite(request, env, send)).status, JSON.stringify(headers)).toBe(403);
+    }
+    const bare = new Request("http://cull.test/api/curator/scans/purge", { method: "POST", headers: { host: "cull.test" } });
+    expect((await proxyCuratorWrite(bare, env, send)).status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("answers 502 naming the variable, not the URL, when the curator is unreachable", async () => {
+    const send: Send = async () => {
+      throw new Error("connect ECONNREFUSED");
+    };
+    const response = await proxyCuratorWrite(pageRequest("POST", "/scans/purge"), env, send);
+    expect(response.status).toBe(502);
+    const { detail } = (await response.json()) as { detail: string };
+    expect(detail).toContain("ARGUS_CURATOR_URL");
+    expect(detail).not.toContain("argus-curator:8101");
+  });
+
+  it("refuses an oversized body", async () => {
+    const { send, calls } = recorder();
+    const response = await proxyCuratorWrite(pageRequest("POST", "/scan/abc/delete", { body: "x".repeat(4 * 1024 * 1024 + 1) }), env, send);
+    expect(response.status).toBe(413);
+    expect(calls).toHaveLength(0);
+  });
+});

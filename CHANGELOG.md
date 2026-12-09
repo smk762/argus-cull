@@ -10,6 +10,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - **`CURATOR_ALLOW_DELETE` is off by default**: Delete takes only under-18 frames with an exposed reading unless `.env` sets it to `1`.
 - The `labels-owner` one-shot skips symlinks and never follows one, so a link in the labels folder cannot re-own a host file outside it.
 - The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`: retina 0.2 leaves SingGuard's admin routes open when it is empty.
+- **Curator writes carry its service token, and the browser never holds it** (argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin, and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
 
 ### Changed
 

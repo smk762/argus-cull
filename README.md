@@ -21,6 +21,8 @@ What this UI needs live, what its mock or recording stands in for, and the no-GP
 
 ```bash
 cp .env.example .env
+# The curator's service token: its writes answer 503 without one.
+echo "ARGUS_CURATOR_API_TOKEN=$(openssl rand -hex 32)" >> .env
 docker compose up --build
 ```
 
@@ -32,7 +34,7 @@ The compose file builds argus-curator's `dev` branch at the commit [`sync/argus-
 
 The curator and the retina containers carry the suite's discovery labels (`argus.peer`, `argus.service`, `argus.health`, `argus.port`), which argus-iris's node agents read to list them in the suite directory. Nothing else reads them, so they change nothing on a host without iris.
 
-The UI is http://localhost:3000 and the curator is http://localhost:8101. Both ports are published on this host's loopback address only. For another device to open `http://<this-host>:3000` without a clone, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or `0.0.0.0`). That publishes both ports, since the browser calls the curator directly. **Neither the page nor the curator has a login:** any client that reaches them can scan, export, write the verdict labels and cohort tags the Policies panel and Run stats score against, and, with `CURATOR_ALLOW_DELETE=1`, delete source images. Publish them only on a network you trust. With the default `NEXT_PUBLIC_CURATOR_URL` the browser calls the curator on that same host, port 8101; a value naming another machine is used as written. Name that page origin in `CURATOR_CORS_ORIGINS` (a set value replaces the localhost allow-list, so keep `http://localhost:3000` and `http://127.0.0.1:3000` in the list). `NEXT_PUBLIC_CURATOR_URL` is baked into the web image. The default source mount is `./fixture`. Export lands in `./out`. NudeNet 640m is on unless `ARGUS_CURATOR_NUDENET_URL` is `off`. EraX is on unless `ARGUS_CURATOR_ERAX_URL` is `off`: when NudeNet returns no exposed score, curator maps EraX's hits onto the same labels. The curator container waits for either of the two to answer `/health` (the `nsfw-ready` service) before starting, so a scan started right after `docker compose up` does not record failed checks while they load; if neither is up after about five minutes, Compose warns and starts it anyway.
+The UI is http://localhost:3000 and the curator is http://localhost:8101. Both ports are published on this host's loopback address only. For another device to open `http://<this-host>:3000` without a clone, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or `0.0.0.0`). That publishes both ports, since the browser reads from the curator directly. The curator's writes (scan, select, export, delete, stop, purge) need its service token, `ARGUS_CURATOR_API_TOKEN` ([argus-cortex ADR-0012](https://github.com/smk762/argus-cortex/blob/dev/docs/adr/0012-services-bind-loopback-by-default-write-routes-need-a-service-token-off-loopback.md)). The browser never holds it: the page sends each write to its own server, `/api/curator/...`, which takes only the writes the page makes, only from the page's own origin, and sends them on to `ARGUS_CURATOR_URL` (the bundled `http://argus-curator:8101` by default) with the token. **The page has no login:** any client that reaches it can scan, export, write the verdict labels and cohort tags the Policies panel and Run stats score against, and, with `CURATOR_ALLOW_DELETE=1`, delete source images. Publish it only on a network you trust. With the default `NEXT_PUBLIC_CURATOR_URL` the browser calls the curator on that same host, port 8101; a value naming another machine is used as written. Name that page origin in `CURATOR_CORS_ORIGINS` (a set value replaces the localhost allow-list, so keep `http://localhost:3000` and `http://127.0.0.1:3000` in the list). `NEXT_PUBLIC_CURATOR_URL` is baked into the web image. The default source mount is `./fixture`. Export lands in `./out`. NudeNet 640m is on unless `ARGUS_CURATOR_NUDENET_URL` is `off`. EraX is on unless `ARGUS_CURATOR_ERAX_URL` is `off`: when NudeNet returns no exposed score, curator maps EraX's hits onto the same labels. The curator container waits for either of the two to answer `/health` (the `nsfw-ready` service) before starting, so a scan started right after `docker compose up` does not record failed checks while they load; if neither is up after about five minutes, Compose warns and starts it anyway.
 
 SingGuard is off until `ARGUS_CURATOR_SINGGUARD_URL` names a guard server: argus-retina's SingGuard image, or agent-composer's host (its `/api/guard/check` is a proxy to it), e.g. `http://composer.example:9150`. Setting up that server, its thinking modes (`fast`, `fast-slow`, `slow`, `cascade`) and what each costs are on the suite's [SingGuard](https://docs.dragonhound.dev/setup/services/singguard/) page. The curator asks for the mode in `ARGUS_CURATOR_SINGGUARD_THINKING` (`cascade` by default) and sends the context in `ARGUS_CURATOR_SINGGUARD_CONTEXT` (`age,folder,caption` by default): the MiVOLO age, the folder name and any lens caption, which a frame with no detected face needs. The *Scanned by* line names the mode each verdict was judged in. A verdict from an older server that kept the fast first line shows as unsafe with the rule `Safe`; the detail view names the conflict, and a rescan settles it.
 
@@ -71,7 +73,7 @@ npm install
 npm run dev
 ```
 
-and, from the curator repo, `argus-curator serve --cors --port 8101 --source-root … --export-root …`.
+and, from the curator repo, `argus-curator serve --cors --port 8101 --source-root … --export-root …`. A curator on loopback with no token takes writes without one. If it has `ARGUS_CURATOR_API_TOKEN` set, export the same value before `npm run dev`; the page's server sends its writes to `ARGUS_CURATOR_URL`, `http://localhost:8101` by default.
 
 ## What the page does
 
@@ -137,6 +139,8 @@ make tape CURATOR_URL=http://localhost:8101 IMAGES=/path/to/the/scanned/folder L
 # Offline: a saved scan (GET /scan/{id}) and the folder it read
 python scripts/record_tape.py saved --scan scan.json --images ./set --health health.json --detectors detectors.json --policies policies.json --select select.json
 ```
+
+A live recording asks the curator for the keep set with `POST /scan/{id}/select`, a write by method, so a curator with a token needs `ARGUS_CURATOR_API_TOKEN` in the environment. The script sends it only over https, to loopback, or to a host listed in `ARGUS_PLAIN_HTTP_KEY_HOSTS`, as argus-cortex's `peers.peer_auth_headers` does.
 
 | File | What it holds |
 | --- | --- |
