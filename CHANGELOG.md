@@ -47,7 +47,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
   - compose ports in every short form, with a long-form entry failing loudly;
   - SingGuard's entrypoint run under `sh`;
   - the licence scan reads files that are not UTF-8 and numbers lines as `grep -n` does (#167, #169).
-- A test fails on any ComfyUI or voluptas coupling (#152).
+- A test fails on any coupling to the GPU runtime another repo owns: cull reaches GPU work only through argus-curator (#152).
 
 ## [0.6.0] - 2026-12-03
 
