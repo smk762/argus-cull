@@ -113,8 +113,13 @@ services:
       - ~/.cache/argus_curator:/root/.cache/argus_curator
       - ~/.cache/huggingface:/root/.cache/huggingface
       - ~/.insightface:/root/.insightface
-      # The host-wide GPU lease's lock directory, shared with argus-lens.
-      - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
+      # The host-wide GPU lease's lock directory, shared with argus-lens and every
+      # other GPU service on the host (argus-cortex docs/gpu.md, ADR-0014):
+      # root:argus 2770, reached through the argus group (group_add below), made
+      # at boot by the tmpfiles.d line `d /run/argus-gpu 2770 root argus -`
+      # (then `sudo systemd-tmpfiles --create`). A world-writable directory (the
+      # old /tmp/argus-gpu, 1777) still works, but cortex warns.
+      - ${ARGUS_GPU_LOCK_DIR:-/run/argus-gpu}:/run/argus-gpu
       # The suite file, what every Argus service on this host shares (the broker
       # URL and token, the suite-wide detector URLs), read by curator after the
       # environment above (argus-cortex ADR-0009). It is /etc/argus/suite.env,
