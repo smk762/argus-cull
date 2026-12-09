@@ -62,16 +62,22 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: final
+        # Same check as argus-pkg-template#38. This workflow has no release-tag job,
+        # so the image step records `final` itself.
+        run: |
+          if echo "$GITHUB_REF_NAME" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+'; then final=true; else final=false; fi
+          echo "final=$final" >> "$GITHUB_OUTPUT"
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ghcr.io/${{ github.repository_owner }}/argus-cull
-          # A pre-release tag (v1.2.0-rc.1) gets its own tag but does not move
-          # latest or the major.minor tag.
+          # A pre-release gets its own tag. metadata-action already skips
+          # {{major}}.{{minor}} for one; `latest` moves only for an exact vX.Y.Z.
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ steps.final.outputs.final == 'true' }}
       # The web image is built with the default NEXT_PUBLIC_CURATOR_URL. With
       # that default the page calls the curator on its own host, port 8101. A
       # deployment that needs another curator URL builds its own image.
