@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -31,15 +32,17 @@ SKIP = (
 )
 
 
-def suppressions(paths: list[str]) -> list[str]:
+def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in paths:
         if rel.startswith(SKIP):
             continue
         try:
-            text = (ROOT / rel).read_text(encoding="utf-8")
-        except (UnicodeDecodeError, FileNotFoundError, IsADirectoryError):
+            data = (root / rel).read_bytes()
+        except (FileNotFoundError, IsADirectoryError):
             continue
+        # The marker is ASCII, so a file that is not valid UTF-8 is still read, never skipped unseen.
+        text = data.decode("utf-8", errors="replace")
         for number, line in enumerate(text.splitlines(), 1):
             if SUPPRESSION.search(line):
                 hits.append(f"{rel}:{number}: {line.strip()}")
@@ -64,6 +67,11 @@ class AgplExemptionTest(unittest.TestCase):
             f"from ultralytics import YOLO  # {MARKER.upper()}: AGPL-IMPORT",
         ):
             self.assertTrue(SUPPRESSION.search(line), line)
+
+    def test_a_file_that_is_not_utf8_is_still_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "legacy.py").write_bytes(f"# caf\xe9\nimport nudenet  # {MARKER}\n".encode("latin-1"))
+            self.assertEqual(suppressions(["legacy.py"], Path(tmp)), [f"legacy.py:2: import nudenet  # {MARKER}"])
 
     def test_a_suppression_of_another_rule_is_allowed(self) -> None:
         for line in (
