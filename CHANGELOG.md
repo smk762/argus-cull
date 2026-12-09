@@ -13,6 +13,15 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
+- **The GPU lock directory moves to `/run/argus-gpu`, `root:argus` mode `2770`** (argus-cortex
+  [#294](https://github.com/smk762/argus-cortex/issues/294), [#316](https://github.com/smk762/argus-cortex/pull/316), ADR-0014).
+  The compose default for `ARGUS_GPU_LOCK_DIR`, `.env.example` and the README change from `/tmp/argus-gpu`. The
+  imported curator docs (`web/content/curator/docs/gpu.md`) still say `/tmp/argus-gpu` until the next
+  `make sync-curator` pulls the curator commit that changes them.
+  **Upgrading:** create the directory with the tmpfiles.d line `d /run/argus-gpu 2770 root argus -` in
+  `/etc/tmpfiles.d/argus-gpu.conf`, then `sudo systemd-tmpfiles --create /etc/tmpfiles.d/argus-gpu.conf`. If `.env`
+  sets `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu`, change it to `/run/argus-gpu`. Every GPU service on the host (curator,
+  lens, forge, retina) must switch together, or they lock different files and stop excluding each other.
 - CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
 
 ## [0.6.0] - 2026-12-03
