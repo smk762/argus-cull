@@ -33,6 +33,7 @@ import {
   type SelectRequest,
   type SelectResult,
 } from "@/lib/types";
+import { withoutRows, withRecount } from "@/lib/afterDelete";
 import { mergeProgress } from "@/lib/progress";
 import { withoutScan } from "@/lib/purge";
 import { withFaceName, withFilter } from "@/lib/urlState";
@@ -101,6 +102,8 @@ export function CullApp() {
   const [rerunning, setRerunning] = useState<string | null>(null);
   // The scan as the curator returned it. Most of the page reads `summary`, which leaves out policies switched off in the sidebar.
   const [curatorSummary, setSummary] = useState<ScanSummary | null>(null);
+  // Rows deleted or moved out of the open scan: the curator's recount after each is filtered by all of them.
+  const removed = useRef<{ scanId: string | null; paths: Set<string> }>({ scanId: null, paths: new Set() });
   // An unnamed official verdict takes the config's policy name, so verdicts and the policy list agree.
   const rawSummary = useMemo(() => (curatorSummary ? withOfficialNamed(curatorSummary) : null), [curatorSummary]);
   const [policyOff, setPolicyOff] = useState<{ scanId: string; off: string[] } | null>(null);
@@ -734,13 +737,17 @@ export function CullApp() {
 
   function dropDeleted(scanId: string, paths: string[]) {
     const gone = new Set(paths);
-    setSummary((current) => {
-      if (!current || current.scan_id !== scanId) return current;
-      const results = current.results.filter((item) => !gone.has(item.rel_path));
-      // The same totals the curator recounts after a delete, so Run stats match a reload without a rescan.
-      const passed = results.filter((item) => item.passed);
-      return { ...current, results, total: results.length, passed: passed.length, rejected: results.length - passed.length, duplicates: passed.filter((item) => item.is_duplicate).length };
-    });
+    // Every path removed from this scan so far, so a recount that lands before a later delete's own still keeps it out.
+    if (removed.current.scanId !== scanId) removed.current = { scanId, paths: new Set() };
+    const all = removed.current.paths;
+    for (const path of paths) all.add(path);
+    setSummary((current) => withoutRows(current, scanId, gone));
+    // Totals, duplicate groups and identities are the curator's to recount: take its summary, so they match a reload.
+    getScan(scanId)
+      .then((fresh) => setSummary((current) => withRecount(current, fresh, all)))
+      .catch(() => {
+        // The rows are already gone from the grid; the counts catch up on the next load of the scan.
+      });
     setSelected((prev) => {
       const next = new Set([...prev].filter((rel) => !gone.has(rel)));
       return next.size === prev.size ? prev : next;
