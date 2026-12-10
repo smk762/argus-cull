@@ -43,6 +43,7 @@ import argparse
 import hashlib
 import html
 import io
+import ipaddress
 import json
 import math
 import os
@@ -132,6 +133,56 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 HTTP_ONLY = _http_only_opener()
 
 
+# The curator's service token (argus-cortex ADR-0012): curator wants it on every write, and `/scan/{id}/select` is a
+# POST. Stdlib only, so this mirrors cortex's peers.peer_auth_headers("curator", url) instead of importing it.
+TOKEN_VAR = "ARGUS_CURATOR_API_TOKEN"
+PLAIN_HTTP_KEY_HOSTS_VAR = "ARGUS_PLAIN_HTTP_KEY_HOSTS"
+
+
+def _plain_http_host(url: str, allow: str) -> str | None:
+    """``host:port`` when *url* is plain http to a host neither loopback nor in *allow*: no token goes there."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != "http":
+        return None
+    host = (parts.hostname or "").lower().rstrip(".")
+    try:
+        port = parts.port or 80
+    except ValueError:
+        return host or "?"
+    if host == "localhost":
+        return None
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return None
+    except ValueError:
+        pass
+    for entry in allow.split(","):
+        entry = entry.strip().lower().rstrip(".")
+        if "://" in entry:
+            listed = urllib.parse.urlsplit(entry)
+            if listed.scheme == "http" and listed.hostname == host and (listed.port or 80) == port:
+                return None
+            continue
+        name, _, listed_port = entry.rpartition(":") if entry.count(":") == 1 else (entry, "", "")
+        if entry and name == host and (not listed_port or listed_port == str(port)):
+            return None
+    return f"{host}:{port}"
+
+
+def auth_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
+    """``{"Authorization": "Bearer …"}`` for *url* from ``ARGUS_CURATOR_API_TOKEN``, or ``{}``.
+
+    Kept back, with a warning, over plain http to a host that is neither loopback nor in ``ARGUS_PLAIN_HTTP_KEY_HOSTS``.
+    """
+    token = (env.get(TOKEN_VAR) or "").strip()
+    if not token:
+        return {}
+    if host := _plain_http_host(url, env.get(PLAIN_HTTP_KEY_HOSTS_VAR) or ""):
+        print(f"record_tape: not sending {TOKEN_VAR} to {host} over plain http; use https, or add the host to {PLAIN_HTTP_KEY_HOSTS_VAR}", file=sys.stderr)
+        return {}
+    return {"Authorization": f"Bearer {token}"}
+
+
 class Curator:
     def __init__(self, base: str) -> None:
         # urllib also opens file:// and ftp://; the curator is only ever reached over HTTP.
@@ -146,7 +197,8 @@ class Curator:
         if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise SystemExit(f"refusing a non-http(s) URL: {url!r}")
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
+        headers = {"Content-Type": "application/json", **auth_headers(url, os.environ)} if data else {}
+        request = urllib.request.Request(url, data=data, headers=headers)
         with HTTP_ONLY.open(request, timeout=120) as response:
             return response.read()
 

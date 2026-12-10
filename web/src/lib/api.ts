@@ -6,6 +6,7 @@ import type { PolicyChoice } from "./policies";
 import { scanBody, type ScanChecks } from "./select";
 import { parseSseFrames } from "./sse";
 import { DEFAULT_BLUR, type BlurPolicy } from "./chunks";
+import { writeUrl } from "./curatorProxy";
 import { staticDemo } from "./demo";
 import * as demo from "./staticApi";
 import { frameSource, VEIL_CELLS, type FrameSource, type Veil, type VeilStrength } from "./veil";
@@ -118,7 +119,8 @@ async function postSse<T>(
   onProgress: (progress: Progress) => void,
   onChunk?: (chunk: ScanChunk) => void,
 ): Promise<T> {
-  const response = await fetch(`${curatorUrl()}${path}`, {
+  // A write: through this page's server, which adds the curator's service token.
+  const response = await fetch(writeUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -143,14 +145,14 @@ async function postSse<T>(
 /** Stop the running scan (curator 0.6). The curator drops its partial summary. */
 export async function cancelScan(scanId: string): Promise<void> {
   if (staticDemo()) demo.notInDemo("Stopping a scan");
-  const response = await fetch(`${curatorUrl()}/scan/${encodeURIComponent(scanId)}/cancel`, { method: "POST" });
+  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/cancel`), { method: "POST" });
   if (!response.ok) throw new ApiError(await readError(response));
 }
 
 /** Stop the running scan, if any, and delete every cached scan (curator 0.6). Source images stay. */
 export async function purgeScans(): Promise<PurgeResult> {
   if (staticDemo()) demo.notInDemo("Purging scans");
-  const response = await fetch(`${curatorUrl()}/scans/purge`, { method: "POST" });
+  const response = await fetch(writeUrl("/scans/purge"), { method: "POST" });
   if (!response.ok) throw new ApiError(await readError(response));
   return (await response.json()) as PurgeResult;
 }
@@ -158,7 +160,7 @@ export async function purgeScans(): Promise<PurgeResult> {
 /** Remove one cached scan (curator 0.12). Source images stay. The curator refuses the running scan. */
 export async function deleteCachedScan(scanId: string): Promise<void> {
   if (staticDemo()) demo.notInDemo("Removing a cached scan");
-  const response = await fetch(`${curatorUrl()}/scan/${encodeURIComponent(scanId)}`, { method: "DELETE" });
+  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}`), { method: "DELETE" });
   if (!response.ok) throw new ApiError(await readError(response));
 }
 
@@ -220,7 +222,7 @@ export async function deleteImage(scanId: string, relPath: string): Promise<void
 
 export async function deleteImages(scanId: string, relPaths: string[]): Promise<void> {
   if (staticDemo()) demo.notInDemo("Deleting files");
-  const response = await fetch(`${curatorUrl()}/scan/${encodeURIComponent(scanId)}/delete`, {
+  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/delete`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(relPaths.length === 1 ? { rel_path: relPaths[0] } : { rel_paths: relPaths }),
@@ -230,7 +232,7 @@ export async function deleteImages(scanId: string, relPaths: string[]): Promise<
 
 export async function selectScan(scanId: string, body: SelectRequest): Promise<SelectResult> {
   if (staticDemo()) return demo.selectScan(scanId, body);
-  const response = await fetch(`${curatorUrl()}/scan/${encodeURIComponent(scanId)}/select`, {
+  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/select`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

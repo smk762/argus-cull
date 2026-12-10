@@ -4,12 +4,13 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-12-09
+## [0.7.0] - 2026-12-10
 
-**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. See ADR 0010.
+**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
 
 ### Security
 
+- **Curator writes carry its service token, and the browser never holds it** (#175, argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin, and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
 - **Compose exposes nothing without a login by default** (#162, ADR 0010):
   - the page (3000) and the curator (8101) bind to `127.0.0.1` unless `CULL_PUBLISH_IP` names another address, and SingGuard's port is always loopback;
   - delete-any is off unless `.env` turns it on;
@@ -27,7 +28,16 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
-- **Curator moves to `dev` at 0bd1b0399** (`0.21.1.dev105+g0bd1b0399`), from c0eae757a (#149). The fixture, its recorded scan, the compose build and the imported docs move with it.
+- **The GPU lock directory moves to `/run/argus-gpu`, `root:argus` mode `2770`** (#174, argus-cortex
+  [#294](https://github.com/smk762/argus-cortex/issues/294), [#316](https://github.com/smk762/argus-cortex/pull/316), ADR-0014).
+  The compose default for `ARGUS_GPU_LOCK_DIR`, `.env.example` and the README change from `/tmp/argus-gpu`. The
+  imported curator docs (`web/content/curator/docs/gpu.md`) still say `/tmp/argus-gpu` until the next
+  `make sync-curator` pulls the curator commit that changes them.
+  **Upgrading:** create the directory with the tmpfiles.d line `d /run/argus-gpu 2770 root argus -` in
+  `/etc/tmpfiles.d/argus-gpu.conf`, then `sudo systemd-tmpfiles --create /etc/tmpfiles.d/argus-gpu.conf`. If `.env`
+  sets `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu`, change it to `/run/argus-gpu`. Every GPU service on the host (curator,
+  lens, forge, retina) must switch together, or they lock different files and stop excluding each other.
+- **Curator moves to `dev` at 6060f5aaf** (`0.21.1.dev130+g6060f5aaf`), from c0eae757a (#149, #176). The fixture, its recorded scan, the compose build and the imported docs move with it.
 - After a delete or a move, the page takes the curator's own recount of the scan (totals, regrouped near-duplicates, identities), not one it worked out itself (#167). Until the curator answers, the counts are read off the rows left, and a slower, older recount never overwrites a newer one (#170).
 - The release workflow tags `latest` only for a final `vX.Y.Z` release (#164).
 - `CLAUDE.md` gives the setup commands (#169).

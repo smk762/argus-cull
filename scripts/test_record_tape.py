@@ -58,6 +58,45 @@ class ReadCaptionTest(unittest.TestCase):
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
 
 
+class CuratorTokenTest(unittest.TestCase):
+    TOKEN = "made-up-token-value"
+
+    def test_no_token_sends_nothing(self) -> None:
+        self.assertEqual(record_tape.auth_headers("http://localhost:8101/x", {}), {})
+        self.assertEqual(record_tape.auth_headers("http://localhost:8101/x", {"ARGUS_CURATOR_API_TOKEN": " "}), {})
+
+    def test_loopback_https_and_listed_hosts_get_the_token(self) -> None:
+        env = {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}
+        bearer = {"Authorization": f"Bearer {self.TOKEN}"}
+        for url in ("http://localhost:8101/x", "http://127.0.0.1:8101/x", "http://[::1]:8101/x", "https://curator.example/x"):
+            self.assertEqual(record_tape.auth_headers(url, env), bearer, url)
+        for listed in ("curator.lan:8101", "curator.lan", " other, curator.lan:8101 ", "http://curator.lan:8101"):
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": listed}), bearer, listed)
+
+    def test_plain_http_to_an_unlisted_host_keeps_it_back(self) -> None:
+        env = {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", env), {})
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "curator.lan:9"}), {})
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "https://curator.lan:8101"}), {})
+        self.assertIn("curator.lan:8101", err.getvalue())
+        self.assertNotIn(self.TOKEN, err.getvalue())
+
+    def test_the_select_post_carries_the_token_and_reads_do_not(self) -> None:
+        sent: list[urllib.request.Request] = []
+
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            sent.append(request)
+            return io.BytesIO(b"{}")
+
+        curator = record_tape.Curator("http://localhost:8101")
+        with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
+            curator.json("/health")
+            curator.json("/scan/s/select", {"a": 1})
+        self.assertIsNone(sent[0].get_header("Authorization"))
+        self.assertEqual(sent[1].get_header("Authorization"), f"Bearer {self.TOKEN}")
+
+
 class SelectFromScanTest(unittest.TestCase):
     def test_an_empty_keep_reason_is_kept(self) -> None:
         summary = {
