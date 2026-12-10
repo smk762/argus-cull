@@ -4,6 +4,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Fixed
+
+- **The `licence` check skips only the two files that state the agpl-import rule** (`CLAUDE.md`, ADR 0006), not the whole `docs/adr/`, `web/content/curator/` and `web/vendor/` trees or the lockfile, so a suppression in code under them fails CI again (#171).
+
 ## [0.7.0] - 2026-12-10
 
 **Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
