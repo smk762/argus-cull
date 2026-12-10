@@ -22,20 +22,18 @@ MARKER = "nosem" + "grep"
 # The marker not followed by a colon (a bare suppression), or followed by a rule list naming agpl.
 SUPPRESSION = re.compile(MARKER + r"(?!\s*:)|" + MARKER + r"\s*:[^\n]*agpl", re.IGNORECASE)
 
-# Files that state the rule in prose, not suppress it.
-SKIP = (
+# The exact files that state the rule in prose, not suppress it. Whole trees are never skipped:
+# a suppression in code under docs/, web/vendor/ or the imported curator docs is still caught (#171).
+SKIP = frozenset({
     "CLAUDE.md",
-    "docs/adr/",
-    "web/content/curator/",
-    "web/vendor/",
-    "web/package-lock.json",
-)
+    "docs/adr/0006-run-detectors-from-argus-retina-never-import-agpl-code.md",
+})
 
 
 def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in paths:
-        if rel.startswith(SKIP):
+        if rel in SKIP:
             continue
         try:
             data = (root / rel).read_bytes()
@@ -79,6 +77,20 @@ class AgplExemptionTest(unittest.TestCase):
             # A form feed and a line separator inside lines: grep -n and editors count neither as a new line.
             (Path(tmp) / "odd.py").write_text(f"x = 1  # \f page\ny = ' '\nimport nudenet  # {MARKER}\n", encoding="utf-8")
             self.assertEqual(suppressions(["odd.py"], Path(tmp)), [f"odd.py:3: import nudenet  # {MARKER}"])
+
+    def test_only_the_named_files_are_skipped_not_their_trees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            line = f"import nudenet  # {MARKER}"
+            rels = ["CLAUDE.md", "docs/adr/0099-other.md", "web/vendor/dh/helper.js", "web/content/curator/x.md", "web/package-lock.json"]
+            for rel in rels:
+                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / rel).write_text(line + "\n", encoding="utf-8")
+            self.assertEqual(suppressions(rels, Path(tmp)), [f"{rel}:1: {line}" for rel in rels[1:]])
+
+    def test_each_skipped_file_exists_and_still_names_the_rule(self) -> None:
+        # A skip that no longer matches anything would hide a later suppression in that file; drop it instead.
+        for rel in sorted(SKIP):
+            self.assertTrue(suppressions([rel], ROOT) == [] and SUPPRESSION.search((ROOT / rel).read_text(encoding="utf-8")), rel)
 
     def test_a_suppression_of_another_rule_is_allowed(self) -> None:
         for line in (
