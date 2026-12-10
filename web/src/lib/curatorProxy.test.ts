@@ -96,7 +96,7 @@ describe("curatorAuthHeaders", () => {
 });
 
 describe("proxyCuratorWrite", () => {
-  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101" };
+  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101", CURATOR_CORS_ORIGINS: "http://localhost:3000, http://cull.test/" };
 
   it("forwards a page write to ARGUS_CURATOR_URL with the token and the body", async () => {
     const { send, calls } = recorder();
@@ -169,15 +169,32 @@ describe("proxyCuratorWrite", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("refuses a DNS name that is not a listed origin, as under DNS rebinding, and takes localhost and IP addresses", async () => {
+    const status = async (origin: string, extra: Record<string, string> = {}) => {
+      const headers = { host: new URL(origin).host, origin, "sec-fetch-site": "same-origin", ...extra };
+      const { send } = recorder();
+      return (await proxyCuratorWrite(new Request(`${origin}/api/curator/scans/purge`, { method: "POST", headers }), env, send)).status;
+    };
+    expect(await status("http://evil.test:3000")).toBe(403);
+    expect(await status("http://evil.test:3000", { "x-forwarded-host": "cull.test" })).toBe(403);
+    // Another port or scheme of a listed name is another origin.
+    expect(await status("https://cull.test")).toBe(403);
+    for (const origin of ["http://cull.test", "http://localhost:3100", "http://203.0.113.10:3000", "http://[::1]:3000"]) {
+      expect(await status(origin), origin).toBe(200);
+    }
+  });
+
   it("answers 502 naming the variable, not the URL, when the curator is unreachable", async () => {
     const send: Send = async () => {
-      throw new Error("connect ECONNREFUSED");
+      throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:8101"), { code: "ECONNREFUSED" });
     };
     const response = await proxyCuratorWrite(pageRequest("POST", "/scans/purge"), env, send);
     expect(response.status).toBe(502);
     const { detail } = (await response.json()) as { detail: string };
     expect(detail).toContain("ARGUS_CURATOR_URL");
+    expect(detail).toContain("ECONNREFUSED");
     expect(detail).not.toContain("argus-curator:8101");
+    expect(detail).not.toContain("10.0.0.5");
   });
 
   it("refuses an oversized body", async () => {
@@ -185,5 +202,20 @@ describe("proxyCuratorWrite", () => {
     const response = await proxyCuratorWrite(pageRequest("POST", "/scan/abc/delete", { body: "x".repeat(4 * 1024 * 1024 + 1) }), env, send);
     expect(response.status).toBe(413);
     expect(calls).toHaveLength(0);
+  });
+
+  it("stops reading a chunked body, which names no length, at the cap", async () => {
+    const { send, calls } = recorder();
+    let pulled = 0;
+    const endless = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        controller.enqueue(new Uint8Array(1024 * 1024));
+      },
+    });
+    const init = { method: "POST", body: endless, duplex: "half", headers: { host: "cull.test", origin: "http://cull.test" } } as RequestInit;
+    expect((await proxyCuratorWrite(new Request("http://cull.test/api/curator/scan/abc/delete", init), env, send)).status).toBe(413);
+    expect(calls).toHaveLength(0);
+    expect(pulled).toBeLessThan(10);
   });
 });

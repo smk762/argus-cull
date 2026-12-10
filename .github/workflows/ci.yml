@@ -72,6 +72,10 @@ jobs:
           python-version: "3.12"
       - name: Offline sync check
         run: python scripts/sync_check.py
+      # Compose exposure, the workflows' secret and token rules, the tape recorder. Stdlib only; the image tests
+      # skip without Pillow.
+      - name: The scripts' tests
+        run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Install curator at the recorded dev commit
         run: |
           commit=$(python -c "import json; print(json.load(open('sync/argus-curator.json'))['commit'])")

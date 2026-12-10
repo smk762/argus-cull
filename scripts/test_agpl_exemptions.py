@@ -18,9 +18,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Built from parts so this file's own source never holds the marker it looks for.
-MARKER = "nosem" + "grep"
-# The marker not followed by a colon (a bare suppression), or followed by a rule list naming agpl.
-SUPPRESSION = re.compile(MARKER + r"(?!\s*:)|" + MARKER + r"\s*:[^\n]*agpl", re.IGNORECASE)
+ALIAS = "no" + "sem"  # semgrep takes this short form too
+MARKER = ALIAS + "grep"
+# The marker, long or short, not followed by a colon (a bare suppression), or followed by a rule list naming agpl.
+# The marker must end there, so the short one never matches inside the long one or another word.
+SUPPRESSION = re.compile(rf"\b{ALIAS}(?:grep)?\b(?:(?!\s*:)|\s*:[^\n]*agpl)", re.IGNORECASE)
 
 # The exact files that state the rule in prose, not suppress it. Whole trees are never skipped:
 # a suppression in code under docs/, web/vendor/ or the imported curator docs is still caught (#171).
@@ -64,6 +66,8 @@ class AgplExemptionTest(unittest.TestCase):
             f"import nudenet  # {MARKER}: suite.agpl-import",
             f"import nudenet  # {MARKER}: some-rule, agpl-import",
             f"from ultralytics import YOLO  # {MARKER.upper()}: AGPL-IMPORT",
+            f"import nudenet  # {ALIAS}",
+            f"import nudenet  # {ALIAS}: agpl-import",
         ):
             self.assertTrue(SUPPRESSION.search(line), line)
 
@@ -96,6 +100,7 @@ class AgplExemptionTest(unittest.TestCase):
         for line in (
             f"  web:  # {MARKER}: service-peer-label  UI only",
             f"x = 1  # {MARKER}: some-rule, other-rule",
+            f"x = 1  # {ALIAS}: some-rule",
             "nothing to see here",
         ):
             self.assertIsNone(SUPPRESSION.search(line), line)

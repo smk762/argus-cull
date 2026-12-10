@@ -96,6 +96,18 @@ class CuratorTokenTest(unittest.TestCase):
         self.assertIsNone(sent[0].get_header("Authorization"))
         self.assertEqual(sent[1].get_header("Authorization"), f"Bearer {self.TOKEN}")
 
+    def test_a_redirect_does_not_carry_the_token(self) -> None:
+        sent: list[urllib.request.Request] = []
+
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            sent.append(request)
+            return io.BytesIO(b"{}")
+
+        with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
+            record_tape.Curator("http://localhost:8101").json("/scan/s/select", {"a": 1})
+        followed = urllib.request.HTTPRedirectHandler().redirect_request(sent[0], None, 302, "Found", {}, "http://other.example/")
+        self.assertIsNone(followed.get_header("Authorization"))
+
 
 class SelectFromScanTest(unittest.TestCase):
     def test_an_empty_keep_reason_is_kept(self) -> None:
