@@ -12,6 +12,16 @@ argus-cortex's SUITE.md** (a PR to argus-cortex in the same release).
 
 Not checked out? Read https://github.com/smk762/argus-cortex/blob/dev/SUITE.md
 
+## Setup
+
+```bash
+cd web && npm ci && cd ..   # Node 22: the page, its tests and the docs scripts
+make check                  # offline: sync record, docs opsec gate, lint, typecheck, vitest
+python3 -m unittest discover -s scripts -p 'test_*.py'   # the scripts' tests: stdlib only (pytest works too; Pillow, if installed, runs the image ones)
+```
+
+`make sync-curator` and `make tape` also need `uv` and network, to install argus-curator in `.venv-curator`.
+
 ## Branches
 
 `dev` is the default branch and the base for every PR. Cut feature branches from `origin/dev` and bring them up to date by merging `origin/dev`, never `main`. Never push work to `main` or open a PR against it, except the release PR from `dev`: `main` must never be ahead of `dev`, with one exception. A release fast-forwards `main` to a `dev` commit that passed CI (`git push origin origin/dev:main`), then tags it. If `main` is protected, the release is a reviewed PR from `dev` into `main`, and merging it leaves a merge commit on `main` alone. That merge commit is the one exception to the rule: it leaves `main` one commit ahead of `dev` with an identical tree. Leave it there and don't merge `main` back into `dev`. Anything else on `main` that `dev` lacks is a mistake (`git diff origin/dev origin/main` must be empty). Once `main` carries such a commit it can't be fast-forwarded, so later releases are PRs too.
@@ -32,6 +42,7 @@ Read this before touching `shouldBlur`, `veilFor`, the static demo, the tape or 
 | The curator commit, its docs and the recorded fixture scan disagree | CI job `fixture` (`sync_check.py`, `record_fixture.py --check`) and `npm run docs:check`. Move them together with `make sync-curator` |
 | `fixture/` holds anything but the shapes `scripts/make_fixture.py` draws | CI job `fixture`, step "fixture/ is what make_fixture.py draws" |
 | Code in this repo imports `nudenet` or `ultralytics` (AGPL-3.0). The detectors are argus-retina's published images, reached over HTTP, never built or vendored here | CI `suite-rules` (argus-ci `agpl-import`, empty baseline), and CI job `licence`, which fails on any `nosemgrep: agpl-import` exemption |
+| Code or config here names a COMFYUI or VOLUPTAS setting, ComfyUI's port or a ComfyUI API path (`/prompt`, `/queue`, `/history`). The ComfyUI runtime is voluptas's; generation goes through argus-curator | `scripts/test_runtime_coupling.py`, run by CI job `licence` |
 | The demo tape holds a minor (any measured face under 18, background included), a real photo that is not CC0 or Public Domain Mark or is missing from `PROVENANCE.md`, or anything but the set `PROVENANCE.md` describes | `web/src/lib/tape.test.ts` "is the adult set PROVENANCE.md describes…" checks the ages, the count, and that every frame under `photos/` is listed with its licence. That every frame outside `photos/` is synthetic, with no real person, is **UNENFORCED**: a human reviews every re-recorded tape against `web/public/data-tape/PROVENANCE.md`. NudeNet's `suggestive` rating is not a reason to leave a frame out |
 
 ## Web guidance

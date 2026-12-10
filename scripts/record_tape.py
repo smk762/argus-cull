@@ -43,7 +43,9 @@ import argparse
 import hashlib
 import html
 import io
+import ipaddress
 import json
+import math
 import os
 import re
 import shutil
@@ -54,7 +56,7 @@ import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUT = ROOT / "web" / "public" / "data-tape"
@@ -105,14 +107,102 @@ def file_id(rel_path: str) -> str:
 # ---------------------------------------------------------------- sources
 
 
+def _http_only_opener() -> urllib.request.OpenerDirector:
+    """An opener with handlers for http(s) alone: urlopen's default one also opens file://, ftp:// and data:.
+
+    UnknownHandler makes any other scheme raise "unknown url type"; without it the opener returns None.
+    A redirect is fetched by this same opener, so it cannot switch scheme either.
+    """
+    opener = urllib.request.OpenerDirector()
+    # http_proxy / https_proxy as urlopen honoured them. Only those two: a ProxyHandler for ftp_proxy would
+    # add ftp_open and let that scheme back in.
+    proxies = {scheme: url for scheme, url in urllib.request.getproxies().items() if scheme in ("http", "https")}
+    opener.add_handler(urllib.request.ProxyHandler(proxies))
+    for handler in (
+        urllib.request.UnknownHandler,
+        urllib.request.HTTPHandler,
+        urllib.request.HTTPSHandler,
+        urllib.request.HTTPDefaultErrorHandler,
+        urllib.request.HTTPRedirectHandler,
+        urllib.request.HTTPErrorProcessor,
+    ):
+        opener.add_handler(handler())
+    return opener
+
+
+HTTP_ONLY = _http_only_opener()
+
+
+# The curator's service token (argus-cortex ADR-0012): curator wants it on every write, and `/scan/{id}/select` is a
+# POST. Stdlib only, so this mirrors cortex's peers.peer_auth_headers("curator", url) instead of importing it.
+TOKEN_VAR = "ARGUS_CURATOR_API_TOKEN"
+PLAIN_HTTP_KEY_HOSTS_VAR = "ARGUS_PLAIN_HTTP_KEY_HOSTS"
+
+
+def _plain_http_host(url: str, allow: str) -> str | None:
+    """``host:port`` when *url* is plain http to a host neither loopback nor in *allow*: no token goes there."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme.lower() != "http":
+        return None
+    host = (parts.hostname or "").lower().rstrip(".")
+    try:
+        port = parts.port or 80
+    except ValueError:
+        return host or "?"
+    if host == "localhost":
+        return None
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return None
+    except ValueError:
+        pass
+    for entry in allow.split(","):
+        entry = entry.strip().lower().rstrip(".")
+        if "://" in entry:
+            listed = urllib.parse.urlsplit(entry)
+            if listed.scheme == "http" and listed.hostname == host and (listed.port or 80) == port:
+                return None
+            continue
+        name, _, listed_port = entry.rpartition(":") if entry.count(":") == 1 else (entry, "", "")
+        if entry and name == host and (not listed_port or listed_port == str(port)):
+            return None
+    return f"{host}:{port}"
+
+
+def auth_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
+    """``{"Authorization": "Bearer …"}`` for *url* from ``ARGUS_CURATOR_API_TOKEN``, or ``{}``.
+
+    Kept back, with a warning, over plain http to a host that is neither loopback nor in ``ARGUS_PLAIN_HTTP_KEY_HOSTS``.
+    """
+    token = (env.get(TOKEN_VAR) or "").strip()
+    if not token:
+        return {}
+    if host := _plain_http_host(url, env.get(PLAIN_HTTP_KEY_HOSTS_VAR) or ""):
+        print(f"record_tape: not sending {TOKEN_VAR} to {host} over plain http; use https, or add the host to {PLAIN_HTTP_KEY_HOSTS_VAR}", file=sys.stderr)
+        return {}
+    return {"Authorization": f"Bearer {token}"}
+
+
 class Curator:
     def __init__(self, base: str) -> None:
+        # urllib also opens file:// and ftp://; the curator is only ever reached over HTTP.
+        if urllib.parse.urlsplit(base).scheme not in ("http", "https"):
+            raise SystemExit(f"--curator {base!r} is not an http(s) URL")
         self.base = base.rstrip("/")
 
     def _open(self, path: str, body: Any = None) -> bytes:
+        # Checked on the request itself, not only when the curator is constructed, so a changed base
+        # never reaches an opener that can read file:, ftp: or data:.
+        url = f"{self.base}{path}"
+        if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
+            raise SystemExit(f"refusing a non-http(s) URL: {url!r}")
         data = None if body is None else json.dumps(body).encode()
-        request = urllib.request.Request(f"{self.base}{path}", data=data, headers={"Content-Type": "application/json"} if data else {})
-        with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 (a URL the operator passed)
+        request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
+        if data:
+            # Unredirected: urllib copies ordinary headers onto a redirect, to whatever host it names.
+            for name, value in auth_headers(url, os.environ).items():
+                request.add_unredirected_header(name, value)
+        with HTTP_ONLY.open(request, timeout=120) as response:
             return response.read()
 
     def json(self, path: str, body: Any = None, missing_ok: bool = False) -> Any:
@@ -173,7 +263,9 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
     else:
         rel = Path(folder).name
     new_folder = f"{SOURCE}/{rel}" if rel else SOURCE
-    swaps = {old: new for old, new in ((folder, new_folder), *(((root, SOURCE),) if root else ())) if old and old != new}
+    # Absolute paths only: a relative folder or root ("pics", ".") names no host path, and swapping it would
+    # rewrite that bare word wherever it appears, in captions and keys too.
+    swaps = {old: new for old, new in ((folder, new_folder), *(((root, SOURCE),) if root else ())) if old.startswith("/") and old != new}
     # One pass, longest first, so text a swap wrote is never matched again: with root /data,
     # /data/x -> /data/images/x must not then have its /data swapped a second time.
     # Whole path components only: with root /data, /database and http://host/data are not it, and
@@ -309,10 +401,10 @@ def veil(data: bytes, cells: int) -> bytes:
         return out.getvalue()
 
 
-def write_veils(out: Path, ident: str, data: bytes) -> None:
-    (out / "veils").mkdir(exist_ok=True)
+def write_veils(out: Path, ident: str, data: bytes, folder: str = "veils") -> None:
+    (out / folder).mkdir(parents=True, exist_ok=True)
     for strength, cells in VEIL_CELLS.items():
-        (out / "veils" / f"{ident}-{strength}.webp").write_bytes(veil(data, cells))
+        (out / folder / f"{ident}-{strength}.webp").write_bytes(veil(data, cells))
 
 
 def rederive_veils(args: argparse.Namespace) -> None:
@@ -320,20 +412,54 @@ def rederive_veils(args: argparse.Namespace) -> None:
     out = Path(args.out or os.environ.get("CULL_TAPE_DIR") or DEFAULT_OUT).resolve()
     tape_path = out / "tape.json"
     tape = json.loads(tape_path.read_text())
-    if (out / "veils").exists():
-        shutil.rmtree(out / "veils")
-    for rel, ident in tape["files"].items():
-        write_veils(out, ident, (out / "images" / f"{ident}.webp").read_bytes())
-        print(f"  {rel}", file=sys.stderr)
+    # Built beside the old veils and swapped in only once every image has its veils, so a missing
+    # or broken image leaves the tape as it was.
+    fresh, old = out / "veils.tmp", out / "veils.old"
+    for stale in (fresh, old):
+        if stale.exists():
+            shutil.rmtree(stale)
+    try:
+        for rel, ident in tape["files"].items():
+            write_veils(out, ident, (out / "images" / f"{ident}.webp").read_bytes(), folder=fresh.name)
+            print(f"  {rel}", file=sys.stderr)
+    except BaseException:
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise
+    fresh.mkdir(exist_ok=True)  # a tape with no files still gets an empty veils folder
     tape["veils"] = VEIL_CELLS
-    tape_path.write_text(json.dumps(tape, indent=1) + "\n")
+    tape_tmp = tape_path.with_name(tape_path.name + ".tmp")
+    tape_tmp.write_text(json.dumps(tape, indent=1) + "\n")
+    if (out / "veils").exists():
+        os.replace(out / "veils", old)
+    os.replace(fresh, out / "veils")
+    os.replace(tape_tmp, tape_path)
+    shutil.rmtree(old, ignore_errors=True)
     print(f"veils: {len(tape['files'])} images, one veil each {VEIL_CELLS} -> {out / 'veils'}")
+
+
+def blur_exposed_score(env: Mapping[str, str]) -> float:
+    """ARGUS_CULL_BLUR_EXPOSED_SCORE as the page reads it (blurFromEnv): blank is 0.25, a number is clamped to 0-1.
+
+    Where the page falls back to 0.25 for a value it cannot read, this refuses it: a tape is published, so a
+    typo must not quietly record another blur line. Read before anything is fetched or written.
+    """
+    raw = env.get("ARGUS_CULL_BLUR_EXPOSED_SCORE", "").strip()
+    if not raw:
+        return 0.25
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not math.isfinite(value):
+        raise SystemExit(f"ARGUS_CULL_BLUR_EXPOSED_SCORE={raw!r} is not a number; set a score from 0 to 1 or leave it blank for 0.25")
+    return min(1.0, max(0.0, value))
 
 
 def inside(images_dir: Path, rel: str) -> Path:
     """images_dir / rel, refused unless it stays in images_dir: a saved scan's rel_path must not pull other files into the tape."""
-    path = (images_dir / rel).resolve()
-    if Path(rel).is_absolute() or not path.is_relative_to(images_dir):
+    base = images_dir.resolve()
+    path = (base / rel).resolve()
+    if Path(rel).is_absolute() or not path.is_relative_to(base):
         raise SystemExit(f"rel_path {rel!r} leaves --images; refusing to read it into the tape")
     return path
 
@@ -349,6 +475,7 @@ def check_leaks(out: Path) -> None:
 
 
 def record(args: argparse.Namespace) -> None:
+    blur_exposed_score(os.environ)  # a bad value fails here, before the curator is called or a file written
     out = Path(args.out or os.environ.get("CULL_TAPE_DIR") or DEFAULT_OUT).resolve()
     images_dir = Path(args.images).resolve() if args.images else None
     if args.mode == "live":
@@ -470,8 +597,8 @@ def write_tape(
         write_veils(out, ident, data)
         print(f"  {rel}", file=sys.stderr)
 
-    blur = os.environ.get("ARGUS_CULL_BLUR_EXPOSED_SCORE", "").strip()
-    policy_blur = os.environ.get("ARGUS_CULL_POLICY_BLUR", "1").strip().lower() not in ("0", "false", "off", "no", "")
+    # As the page reads it (blurFromEnv): blank is unset, and only an off-value turns policy blur off.
+    policy_blur = os.environ.get("ARGUS_CULL_POLICY_BLUR", "").strip().lower() not in ("0", "false", "off", "no")
     tape = {
         "format": FORMAT,
         "version": VERSION,
@@ -490,7 +617,7 @@ def write_tape(
         "health": public_health(health),
         "detectors": detectors,
         "guard_policies": policies,
-        "display": {"exposedScore": float(blur) if blur else 0.25, "policyBlur": policy_blur},
+        "display": {"exposedScore": blur_exposed_score(os.environ), "policyBlur": policy_blur},
         "scans": {"active": None, "scans": [{"scan_id": summary["scan_id"], "folder": folder, "total": summary.get("total", len(slim_results)), "updated_at": now}]},
         "select": {"request": DEFAULT_SELECT, "result": select},
         "files": files,

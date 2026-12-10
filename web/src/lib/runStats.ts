@@ -3,7 +3,7 @@ import { bandOf, cohortStats, type Band, type CohortConfig } from "./cohorts";
 import type { ImageLabel } from "./labels";
 import { ratingCounts } from "./moderation";
 import { dissentingPolicies, effectiveUnsafe, policyStats, rate, resolvedGuard, shieldState, verdictConflict } from "./policies";
-import { detectsWatermarks, facetCounts } from "./select";
+import { detectsWatermarks, facetCounts, keepSetFor } from "./select";
 import type { ContentRating, GuardResult, ImageResult, PrefilterConfig, ScanSummary, SelectRequest, SelectResult } from "./types";
 
 /** What produced the numbers, from outside the scan record: versions, the keep-set filters, and the blur settings. */
@@ -218,7 +218,7 @@ export function runStats(
 ): RunStats {
   // A prefiltered image skipped the slow checks, so every section after `images` counts without it.
   const images = summary.results.filter((image) => !isPrefiltered(image));
-  const rows = selection && selection.scan_id === summary.scan_id ? selection.rows : null;
+  const rows = keepSetFor(selection, summary.scan_id)?.rows ?? null;
 
   const faceAges: number[] = [];
   let withFaceAge = 0;
@@ -250,7 +250,8 @@ export function runStats(
     if (isMinorExposed(image)) minorExposed += 1;
   }
 
-  const scored = images.filter((image) => image.nsfw != null);
+  // A record without exposed_score is not a 0 reading: bandOf calls it unscored, and the mean leaves it out.
+  const scored = images.filter((image) => image.nsfw?.exposed_score != null);
   const bands: Record<Band, number> = { low: 0, mid: 0, high: 0, unscored: 0 };
   for (const image of images) bands[bandOf(image)] += 1;
 

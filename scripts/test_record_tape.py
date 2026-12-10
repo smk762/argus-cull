@@ -2,9 +2,13 @@ import argparse
 import importlib.util
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -54,6 +58,57 @@ class ReadCaptionTest(unittest.TestCase):
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
 
 
+class CuratorTokenTest(unittest.TestCase):
+    TOKEN = "made-up-token-value"
+
+    def test_no_token_sends_nothing(self) -> None:
+        self.assertEqual(record_tape.auth_headers("http://localhost:8101/x", {}), {})
+        self.assertEqual(record_tape.auth_headers("http://localhost:8101/x", {"ARGUS_CURATOR_API_TOKEN": " "}), {})
+
+    def test_loopback_https_and_listed_hosts_get_the_token(self) -> None:
+        env = {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}
+        bearer = {"Authorization": f"Bearer {self.TOKEN}"}
+        for url in ("http://localhost:8101/x", "http://127.0.0.1:8101/x", "http://[::1]:8101/x", "https://curator.example/x"):
+            self.assertEqual(record_tape.auth_headers(url, env), bearer, url)
+        for listed in ("curator.lan:8101", "curator.lan", " other, curator.lan:8101 ", "http://curator.lan:8101"):
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": listed}), bearer, listed)
+
+    def test_plain_http_to_an_unlisted_host_keeps_it_back(self) -> None:
+        env = {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", env), {})
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "curator.lan:9"}), {})
+            self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "https://curator.lan:8101"}), {})
+        self.assertIn("curator.lan:8101", err.getvalue())
+        self.assertNotIn(self.TOKEN, err.getvalue())
+
+    def test_the_select_post_carries_the_token_and_reads_do_not(self) -> None:
+        sent: list[urllib.request.Request] = []
+
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            sent.append(request)
+            return io.BytesIO(b"{}")
+
+        curator = record_tape.Curator("http://localhost:8101")
+        with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
+            curator.json("/health")
+            curator.json("/scan/s/select", {"a": 1})
+        self.assertIsNone(sent[0].get_header("Authorization"))
+        self.assertEqual(sent[1].get_header("Authorization"), f"Bearer {self.TOKEN}")
+
+    def test_a_redirect_does_not_carry_the_token(self) -> None:
+        sent: list[urllib.request.Request] = []
+
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            sent.append(request)
+            return io.BytesIO(b"{}")
+
+        with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
+            record_tape.Curator("http://localhost:8101").json("/scan/s/select", {"a": 1})
+        followed = urllib.request.HTTPRedirectHandler().redirect_request(sent[0], None, 302, "Found", {}, "http://other.example/")
+        self.assertIsNone(followed.get_header("Authorization"))
+
+
 class SelectFromScanTest(unittest.TestCase):
     def test_an_empty_keep_reason_is_kept(self) -> None:
         summary = {
@@ -92,6 +147,35 @@ class RecordTest(unittest.TestCase):
                 record_tape.record(_args(out=str(out), images=str(images), scan=str(scan)))
             self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
+
+    def test_a_bad_blur_score_fails_before_anything_is_fetched_or_written(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"
+            images.mkdir()
+            scan = root / "scan.json"
+            # The image is missing too: reaching the fetch would raise FileNotFoundError, not the blur error.
+            scan.write_text(json.dumps({
+                "scan_id": "s",
+                "folder": str(images),
+                "results": [{"rel_path": "gone.jpg", "abs_path": str(images / "gone.jpg"), "keep_reason": ""}],
+            }))
+            with mock.patch.dict(record_tape.os.environ, {"ARGUS_CULL_BLUR_EXPOSED_SCORE": "high"}):
+                with self.assertRaises(SystemExit) as raised:
+                    record_tape.record(_args(out=str(root / "tape"), images=str(images), scan=str(scan)))
+            self.assertIn("ARGUS_CULL_BLUR_EXPOSED_SCORE", str(raised.exception))
+            self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json"])
+
+    def test_the_blur_score_is_read_as_the_page_reads_it(self) -> None:
+        read = record_tape.blur_exposed_score
+        self.assertEqual(read({}), 0.25)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "  "}), 0.25)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "0.4"}), 0.4)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "2"}), 1.0)
+        self.assertEqual(read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": "-1"}), 0.0)
+        for bad in ("nan", "inf", "0,4"):
+            with self.assertRaises(SystemExit):
+                read({"ARGUS_CULL_BLUR_EXPOSED_SCORE": bad})
 
     def test_an_interrupted_swap_keeps_the_only_good_tape(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -133,6 +217,34 @@ class RecordTest(unittest.TestCase):
                 self.assertFalse(out.exists())
 
 
+class InsideTest(unittest.TestCase):
+    def test_a_relative_or_symlinked_images_folder_still_admits_its_own_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            images = root / "images"
+            images.mkdir()
+            (images / "a.jpg").write_bytes(b"a")
+            (root / "link").symlink_to(images, target_is_directory=True)
+            self.assertEqual(record_tape.inside(root / "link", "a.jpg"), images / "a.jpg")
+            here = Path.cwd()
+            os.chdir(root)
+            try:
+                self.assertEqual(record_tape.inside(Path("images"), "a.jpg"), images / "a.jpg")
+                with self.assertRaisesRegex(SystemExit, "leaves --images"):
+                    record_tape.inside(Path("images"), "../secret.jpg")
+            finally:
+                os.chdir(here)
+
+
+class WriteVeilsTest(unittest.TestCase):
+    def test_the_output_folder_is_made_when_it_does_not_exist_yet(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(record_tape, "veil", return_value=b"veil"):
+            out = Path(tmp) / "tape"
+            record_tape.write_veils(out, "a", b"frame")
+            made = sorted(path.name for path in (out / "veils").iterdir())
+            self.assertEqual(made, sorted(f"a-{strength}.webp" for strength in record_tape.VEIL_CELLS))
+
+
 def _png(image: "object", **params: object) -> bytes:
     out = io.BytesIO()
     image.save(out, "PNG", **params)
@@ -161,6 +273,14 @@ class ScrubberTest(unittest.TestCase):
         # A file URL names the host path itself.
         _, scrub = record_tape.scrubber("/mnt/nas", "/mnt/nas/pics")
         self.assertEqual(scrub("file:///mnt/nas/pics/a.jpg"), "file:///data/images/pics/a.jpg")
+
+    def test_a_relative_folder_or_root_is_not_swapped_as_a_word(self) -> None:
+        folder, scrub = record_tape.scrubber(".", "pics")
+        self.assertEqual(folder, "/data/images/pics")
+        self.assertEqual(scrub({"pics": "my pics here", "dot": "end ."}), {"pics": "my pics here", "dot": "end ."})
+        # An absolute root still swaps when the folder is relative.
+        _, scrub = record_tape.scrubber("/home/someone", "pics")
+        self.assertEqual(scrub("/home/someone/a.jpg pics"), "/data/images/a.jpg pics")
 
     def test_keys_are_scrubbed_too(self) -> None:
         _, scrub = record_tape.scrubber(None, "/home/someone/pics")
@@ -234,6 +354,109 @@ class VeilTest(unittest.TestCase):
 
         with Image.open(io.BytesIO(record_tape.veil(_png(Image.new("RGB", (800, 400))), 28))) as out:
             self.assertEqual(out.size, (28, 14))
+
+    def _tape(self, root: Path, files: dict[str, str]) -> Path:
+        from PIL import Image
+
+        out = root / "tape"
+        (out / "images").mkdir(parents=True)
+        (out / "veils").mkdir()
+        (out / "veils" / "old-heavy.webp").write_bytes(b"old veil")
+        for ident in files.values():
+            (out / "images" / f"{ident}.webp").write_bytes(_png(Image.new("RGB", (64, 64), (90, 40, 20))))
+        (out / "tape.json").write_text(json.dumps({"files": files}))
+        return out
+
+    def test_rederiving_veils_with_a_missing_image_leaves_the_tape_as_it_was(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._tape(Path(tmp), {"a.jpg": "a"})
+            tape = json.loads((out / "tape.json").read_text())
+            tape["files"]["gone.jpg"] = "gone"
+            (out / "tape.json").write_text(json.dumps(tape))
+            before = (out / "tape.json").read_text()
+            with self.assertRaises(FileNotFoundError):
+                record_tape.rederive_veils(argparse.Namespace(out=str(out)))
+            self.assertEqual((out / "veils" / "old-heavy.webp").read_bytes(), b"old veil")
+            self.assertEqual((out / "tape.json").read_text(), before)
+            self.assertFalse((out / "veils.tmp").exists())
+
+    def test_rederiving_veils_swaps_in_a_veil_for_every_image(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = self._tape(Path(tmp), {"a.jpg": "a", "b.jpg": "b"})
+            record_tape.rederive_veils(argparse.Namespace(out=str(out)))
+            made = sorted(path.name for path in (out / "veils").iterdir())
+            self.assertEqual(made, sorted(f"{ident}-{strength}.webp" for ident in "ab" for strength in record_tape.VEIL_CELLS))
+            self.assertEqual(json.loads((out / "tape.json").read_text())["veils"], record_tape.VEIL_CELLS)
+            self.assertEqual(sorted(path.name for path in out.iterdir()), ["images", "tape.json", "veils"])
+
+
+class CuratorUrlTest(unittest.TestCase):
+    def test_only_an_http_curator_url_is_opened(self) -> None:
+        for base in ("file:///etc", "ftp://host/", "localhost:8101"):
+            with self.assertRaises(SystemExit):
+                record_tape.Curator(base)
+        self.assertEqual(record_tape.Curator("http://localhost:8101/").base, "http://localhost:8101")
+        self.assertEqual(record_tape.Curator("https://curator.example").base, "https://curator.example")
+
+    def test_open_rejects_a_non_http_scheme_itself(self) -> None:
+        # The constructor already refuses these. _open checks again, so a base swapped afterwards
+        # never reaches the opener (which would otherwise read a file: URL).
+        curator = record_tape.Curator("http://localhost:8101")
+        called: list[object] = []
+
+        def boom(*args: object, **kwargs: object) -> None:
+            called.append(args)
+            raise AssertionError("opener must not run for a non-http scheme")
+
+        original = record_tape.HTTP_ONLY.open
+        record_tape.HTTP_ONLY.open = boom
+        try:
+            for base in ("file:///etc", "ftp://host", "data:text/plain,hi"):
+                curator.base = base
+                with self.assertRaises(SystemExit):
+                    curator._open("/x")
+        finally:
+            record_tape.HTTP_ONLY.open = original
+        self.assertEqual(called, [])
+
+    def test_the_opener_honours_an_http_proxy_and_no_other_scheme(self) -> None:
+        env = {"http_proxy": "http://proxy.example:3128", "https_proxy": "http://proxy.example:3129", "ftp_proxy": "http://proxy.example:3130"}
+        with mock.patch.dict(os.environ, env):
+            opener = record_tape._http_only_opener()
+        proxy = next(handler for handler in opener.handlers if isinstance(handler, urllib.request.ProxyHandler))
+        self.assertEqual(proxy.proxies, {"http": "http://proxy.example:3128", "https": "http://proxy.example:3129"})
+        with self.assertRaisesRegex(urllib.error.URLError, "unknown url type"):
+            opener.open("ftp://files.example/x")
+
+    def test_open_uses_the_http_only_opener(self) -> None:
+        names = {type(handler).__name__ for handler in record_tape.HTTP_ONLY.handlers}
+        self.assertTrue({"UnknownHandler", "HTTPHandler", "HTTPSHandler"} <= names)
+        self.assertFalse(names & {"FileHandler", "FTPHandler"})
+        curator = record_tape.Curator("https://curator.example")
+        seen: dict[str, object] = {}
+
+        class _Body:
+            def read(self) -> bytes:
+                return b'{"ok":true}'
+
+            def __enter__(self) -> "_Body":
+                return self
+
+            def __exit__(self, *exc: object) -> bool:
+                return False
+
+        def fake(request: urllib.request.Request, timeout: float) -> _Body:
+            seen["url"] = request.full_url
+            seen["timeout"] = timeout
+            return _Body()
+
+        original = record_tape.HTTP_ONLY.open
+        record_tape.HTTP_ONLY.open = fake
+        try:
+            self.assertEqual(curator._open("/health"), b'{"ok":true}')
+        finally:
+            record_tape.HTTP_ONLY.open = original
+        self.assertEqual(seen, {"url": "https://curator.example/health", "timeout": 120})
 
 
 if __name__ == "__main__":

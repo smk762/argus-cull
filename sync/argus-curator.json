@@ -3,15 +3,15 @@
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
-  "commit": "c0eae757adeb7733123652b009bb7223bb500a98",
-  "version": "0.21.1.dev73+gc0eae757a",
+  "commit": "6060f5aaf76dd20af7a7977d7f157e7164ea7d3e",
+  "version": "0.21.1.dev130+g6060f5aaf",
   "docs": {
-    "web/content/curator/docs/cli.md": "0c44a90994dc19dba0ba66459ee53850539162cc2022b48a2834895586219211",
+    "web/content/curator/docs/cli.md": "93f494f6664cf9301fce805a516680026c89dd3ba0566b1d45d90e218a1d92f9",
     "web/content/curator/docs/crops.md": "cfe78d1a6d3f86d1be700b261869fa4a97bb33dd911ed499e7aff73ef8ed9d32",
     "web/content/curator/docs/face-attributes.md": "ea77a57dd3c166862273fc729284215edac0aa355cda2fd384be26e2e7f2f3bc",
     "web/content/curator/docs/garments.md": "28329b9da6ebe1815ee87b14b1d7dfd984a480298dcfe02c7969f19be9763aa0",
-    "web/content/curator/docs/gpu.md": "6da3125e7c9dcd172217370f75d0a5bebf8eb34f0a3e18689f2eab70d9f7bab5",
-    "web/content/curator/docs/http-api.md": "0370fd1f2f0b500611255745bff25ee6acccbf9ba35ef34c7baf47530dfa604f",
+    "web/content/curator/docs/gpu.md": "97385412da58b45124593d9bae9f1e0b0226e22fc45781796b948769a400d30f",
+    "web/content/curator/docs/http-api.md": "1c6464663c087b504679aa6f2f41d2fb35ff96fd57147e8317f3b07c38bf3533",
     "web/content/curator/docs/manifest.md": "c0346489b62e2ebb0eebd249a691ce10639a6b59710e09518acb3fb902b724ef",
     "web/content/curator/docs/moderation.md": "91ff5feef378bceaf8dd979c176fca46452327aacd39e2795e422076aadf24eb",
     "web/content/curator/docs/nudity.md": "59feb5102780fc784711ae56cec30edf0e2899ea8d3079f8c4c505eae3aae12c",
@@ -20,7 +20,7 @@
     "web/content/curator/docs/scene-tags.md": "8fb733d4c428762f3fa0711361cbad011a1171507faf7632f1cc2b674eb384fe",
     "web/content/curator/docs/scoring.md": "7bb8185d77128bbef826f1de4274e726b657b9192b575cf646ab9f6196e0d716",
     "web/content/curator/docs/sidecars.md": "8409eca19e63333f822b378150e3d7f66c9b1c43e1c23c9d7b23aac3fd496d12",
-    "web/content/curator/docs/xmp.md": "943cb59854be467a3497644933ae43a3a68c50b432f226b9439d676725a8330d",
-    "web/content/curator/README.md": "d04da9706ace10c2bb32f9ad8d5e0232ab741f44305739f93838567571d9b55f"
+    "web/content/curator/docs/xmp.md": "ce452fd82a1d2827740755c4144852ed56c2f5d68ce905b5e29edd9c2dff654f",
+    "web/content/curator/README.md": "5a4a269e9ef7b1c0b83b2272bf76a5cbd533bdeed64f173c020a1e867e8eb42a"
   }
 }

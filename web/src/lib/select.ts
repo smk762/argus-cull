@@ -1,6 +1,6 @@
 import { exposedLabelsForRequest } from "./moderation";
 import { normalisePolicyChoice, policiesRun, type PolicyChoice } from "./policies";
-import type { CheckConfig, CropConfig, Detectors, FaceConfig, FilterState, GarmentConfig, GuardConfig, ImageResult, Prefilter, PrefilterConfig, ScanSummary, SceneConfig, SelectRequest } from "./types";
+import type { CheckConfig, CropConfig, Detectors, FaceConfig, FilterState, GarmentConfig, GuardConfig, ImageResult, Prefilter, PrefilterConfig, ScanSummary, SceneConfig, SelectRequest, SelectResult } from "./types";
 import { cropMaxCutPercent } from "./types";
 
 export interface FilterAvailability {
@@ -105,6 +105,15 @@ export interface ScanBody {
   guard: GuardConfig;
   prefilter?: PrefilterConfig;
   crops?: CropConfig;
+}
+
+/**
+ * The keep set for the scan on screen, or null. Opening another scan keeps the old keep set until
+ * the new one lands (and keeps it if that call fails), so every reader goes through this: a
+ * download, count or run file never describes a different scan's keep set.
+ */
+export function keepSetFor(selection: SelectResult | null, scanId: string | null | undefined): SelectResult | null {
+  return selection != null && scanId != null && selection.scan_id === scanId ? selection : null;
 }
 
 /** The scan looked for watermarks itself (`crops.detect`). */

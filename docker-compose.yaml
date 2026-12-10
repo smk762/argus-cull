@@ -11,15 +11,19 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-c0eae757a
+    image: argus-curator:dev-6060f5aaf
     build:
-      context: https://github.com/smk762/argus-curator.git#c0eae757adeb7733123652b009bb7223bb500a98
+      context: https://github.com/smk762/argus-curator.git#6060f5aaf76dd20af7a7977d7f157e7164ea7d3e
       args:
-        VERSION: 0.21.1.dev73+gc0eae757a
+        VERSION: 0.21.1.dev130+g6060f5aaf
         GPU: ${CURATOR_GPU:-1}
     gpus: all
+    # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
+    # The browser reads from it directly (scans, thumbnails, images), so the page needs it on the same address.
+    # Its writes (scan, export, delete, select) need ARGUS_CURATOR_API_TOKEN (curator ADR 0014, argus-cortex
+    # ADR-0012); the page sends those through its own server, which holds the token.
     ports:
-      - "${CURATOR_PORT:-8101}:8101"
+      - "${CULL_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"
     # How the suite finds this service (argus-cortex's discovery labels): argus-iris's
     # node agents read them and list it in the suite directory as peer "curator". The
     # same names and ports as curator's and retina's own compose files; check_compose_labels
@@ -33,13 +37,20 @@ services:
       # The peer label above, reported back in GET /health by a curator that has
       # argus-cortex 0.16's health contract; an older one ignores it.
       - ARGUS_PEER=curator
+      # The service token every write route needs (a curator with argus-cortex 0.20; an older one ignores it).
+      # Inside the container the curator binds 0.0.0.0, so with no token at all its writes answer 503.
+      # The web service below sends the same value. Empty falls through to the suite file.
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
+      # Plain-http hosts the curator may send a sibling's token to (argus-cortex's allow-list).
+      - ARGUS_PLAIN_HTTP_KEY_HOSTS=${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
       - CURATOR_SOURCE_PATH=/data/images
       - CURATOR_EXPORT_PATH=/data/out
-      - CURATOR_CACHE_DIR=/root/.cache/argus_curator/scans
-      - HF_HOME=/root/.cache/huggingface
-      - ARGUS_CURATOR_MIVOLO_MODEL=/root/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
-      - ARGUS_CURATOR_PLACES365_MODEL=/root/.cache/argus_curator/models/places365_resnet18.onnx
-      - ARGUS_CURATOR_GARMENTS_MODEL=/root/.cache/argus_curator/models/yolos_fashionpedia.onnx
+      # The image runs as uid 1000 with HOME=/home/curator, so its caches are mounted there: it cannot enter /root.
+      - CURATOR_CACHE_DIR=/home/curator/.cache/argus_curator/scans
+      - HF_HOME=/home/curator/.cache/huggingface
+      - ARGUS_CURATOR_MIVOLO_MODEL=/home/curator/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
+      - ARGUS_CURATOR_PLACES365_MODEL=/home/curator/.cache/argus_curator/models/places365_resnet18.onnx
+      - ARGUS_CURATOR_GARMENTS_MODEL=/home/curator/.cache/argus_curator/models/yolos_fashionpedia.onnx
       # The detector servers. Each is curator's own variable if .env sets it,
       # else the suite-wide ARGUS_<PEER>_URL from .env or the shell (the names
       # every Argus service reads, argus-cortex's peer_url), else the service
@@ -84,10 +95,11 @@ services:
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
       - CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}
-      # Curator 0.12: Delete in the grid may remove any scanned image from the
-      # source folder. 0 in .env limits it to under-18 frames with an exposed
-      # reading, the rule before 0.12.
-      - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE-1}
+      # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
+      # the source folder. Off (0) by default: Delete takes only under-18 frames
+      # with an exposed reading, the rule before 0.12. The page has no login, so 1
+      # lets any client that reaches it delete source images.
+      - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
       # each lease, falling back to the host lock below while iris is down.
@@ -106,11 +118,16 @@ services:
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images
       # The curated output root (CURATED_OUTPUT_ROOT_PATH in .env).
       - ${CURATED_OUTPUT_ROOT_PATH:-./out}:/data/out
-      - ~/.cache/argus_curator:/root/.cache/argus_curator
-      - ~/.cache/huggingface:/root/.cache/huggingface
-      - ~/.insightface:/root/.insightface
-      # The host-wide GPU lease's lock directory, shared with argus-lens.
-      - ${ARGUS_GPU_LOCK_DIR:-/tmp/argus-gpu}:/run/argus-gpu
+      - ~/.cache/argus_curator:/home/curator/.cache/argus_curator
+      - ~/.cache/huggingface:/home/curator/.cache/huggingface
+      - ~/.insightface:/home/curator/.insightface
+      # The host-wide GPU lease's lock directory, shared with argus-lens and every
+      # other GPU service on the host (argus-cortex docs/gpu.md, ADR-0014):
+      # root:argus 2770, reached through the argus group (group_add below), made
+      # at boot by the tmpfiles.d line `d /run/argus-gpu 2770 root argus -`
+      # (then `sudo systemd-tmpfiles --create`). A world-writable directory (the
+      # old /tmp/argus-gpu, 1777) still works, but cortex warns.
+      - ${ARGUS_GPU_LOCK_DIR:-/run/argus-gpu}:/run/argus-gpu
       # The suite file, what every Argus service on this host shares (the broker
       # URL and token, the suite-wide detector URLs), read by curator after the
       # environment above (argus-cortex ADR-0009). It is /etc/argus/suite.env,
@@ -273,8 +290,9 @@ services:
       # whatever the client asked for, for experiments. Empty honours the
       # request.
       - SINGGUARD_FORCE_THINKING=${SINGGUARD_FORCE_THINKING:-}
-      # Guards /admin/unload and /admin/wake; set it so only argus-iris can
-      # unload the model.
+      # Guards /admin/unload and /admin/wake, so only argus-iris can unload the
+      # model. Required: retina before 0.4 leaves those routes open when it is
+      # empty, so the entrypoint below refuses to start without it.
       - ARGUS_ADMIN_TOKEN=${ARGUS_ADMIN_TOKEN:-}
       # GPU leases are off here by default: the curator takes the host lease
       # for its own models during a scan and calls SingGuard inside it, so a
@@ -288,9 +306,39 @@ services:
     ports:
       - "127.0.0.1:${SINGGUARD_PORT:-8134}:8080"
     gpus: all
+    # The image's own command, behind a check that ARGUS_ADMIN_TOKEN is set ($$ is a literal $ to compose).
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -z "$${ARGUS_ADMIN_TOKEN}" ]; then
+          echo "singguard: set ARGUS_ADMIN_TOKEN in .env; without it the admin routes are open to the compose network" >&2
+          exit 1
+        fi
+        exec "$$@"
+      - singguard
+    command: ["python", "-m", "uvicorn", "argus_retina.singguard:app", "--host", "0.0.0.0", "--port", "8080"]
     restart: unless-stopped
     # The image's HEALTHCHECK reports healthy once the model is loaded (or
     # unloaded by argus-iris, since the next check loads it again).
+
+  # The web container runs as CULL_UID:CULL_GID (default 1000:1000, the image's node
+  # user), and Docker makes a missing bind-mount folder owned by root. This gives the
+  # labels folder, and anything in it not already CULL_UID's, to that user, then exits;
+  # web starts after it. Set both to your own ids in .env (`id -u`, `id -g`) and your
+  # label files stay yours (#172). Anything but a numeric id stops it before it changes
+  # a file. Symlinks are skipped, and chown -h never follows one: a link in the folder
+  # must not hand its target (a host file outside it) to that user.
+  labels-owner:  # nosemgrep: service-peer-label  one-shot: gives the labels bind mount to the web container's user, then exits
+    image: node:22-alpine
+    user: root
+    volumes:
+      - ${CULL_LABELS_PATH:-./labels}:/labels
+    environment:
+      - CULL_UID=${CULL_UID:-1000}
+      - CULL_GID=${CULL_GID:-1000}
+    restart: "no"
+    command: ["sh", "-c", "case \"$$CULL_UID:$$CULL_GID\" in ''|*[!0-9:]*|:*|*:|*:*:*) echo \"labels-owner: CULL_UID and CULL_GID must be numeric ids\" >&2; exit 1;; esac; find /labels ! -type l ! -user \"$$CULL_UID\" -exec chown -h \"$$CULL_UID:$$CULL_GID\" {} +"]
 
   web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
@@ -298,8 +346,12 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:8101}
+    # The labels folder's owner; labels-owner hands the folder to the same ids.
+    user: "${CULL_UID:-1000}:${CULL_GID:-1000}"
+    # Loopback unless .env sets CULL_PUBLISH_IP. The page has no login: whoever reaches it can
+    # write the verdict labels and cohort tags the Policies panel and Run stats score against.
     ports:
-      - "3000:3000"
+      - "${CULL_PUBLISH_IP:-127.0.0.1}:3000:3000"
     environment:
       # Read at request time. A change needs the web container recreated, not a rebuild.
       - ARGUS_CULL_BLUR_EXPOSED_SCORE=${ARGUS_CULL_BLUR_EXPOSED_SCORE-0.25}
@@ -307,6 +359,17 @@ services:
       - CULL_LABELS_DIR=/labels
       - CULL_COHORTS_FILE=/config/cohorts.json
       - CULL_SOURCE_DIR=/data/images
+      # Curator writes go from the browser to this server (/api/curator/...), which adds the curator's
+      # service token, so the browser never holds it. Where this server reaches the curator: the bundled one
+      # on the compose network unless .env names another (then the same curator NEXT_PUBLIC_CURATOR_URL names).
+      - ARGUS_CURATOR_URL=${ARGUS_CURATOR_URL:-http://argus-curator:8101}
+      - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
+      # A page opened by a DNS name may write only if its origin is in this list (the curator's own, above): under
+      # DNS rebinding another site's name is both Origin and Host. localhost and IP addresses need no entry.
+      - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
+      # The token goes over plain http only to loopback or a host listed here; the bundled curator is on
+      # this compose network, so it is listed. Anything .env adds is kept.
+      - ARGUS_PLAIN_HTTP_KEY_HOSTS=argus-curator:8101,${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
     volumes:
       # Verdict labels (hard, ambiguous, adult, other, safe) by folder and path.
       # They are an evaluation record, not scan state, so they live here and
@@ -318,7 +381,10 @@ services:
       # page can read argus-lens caption sidecars (<image>.txt, <image>.xmp).
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images:ro
     depends_on:
-      - argus-curator
+      argus-curator:
+        condition: service_started
+      labels-owner:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:

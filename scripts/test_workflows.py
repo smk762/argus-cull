@@ -1,0 +1,163 @@
+"""The workflows keep secrets and write tokens away from code that has not been reviewed.
+
+- Curator drift: the job that installs and runs argus-curator's new commit has no secret, no write
+  permission and no persisted token; the job that writes never installs curator, and commits only
+  what the patch staged, after refusing a patch that reaches past the sync paths.
+- Deploy demo: a dispatch runs only from dev, main or a v* tag; a tag or dispatch deploys only a
+  commit CI passed on a push to dev or main; the docs are re-checked with the deny-list before a
+  deploy, and a production deploy fails without it; a running deploy is never cancelled.
+
+Text checks, like test_compose_labels.py: no YAML parser needed.
+"""
+
+from __future__ import annotations
+
+import re
+import unittest
+from pathlib import Path
+
+WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
+
+
+def jobs(text: str) -> dict[str, str]:
+    """Each job's block under `jobs:`, keyed by its id. The section ends at the next top-level key."""
+    text = text.replace("\r\n", "\n")
+    section = re.search(r"^jobs:[ \t]*(?:#.*)?\n", text, re.MULTILINE)
+    if section is None:
+        raise ValueError("no top-level jobs: key")
+    body = text[section.end() :]
+    after = re.search(r"^[^\s#]", body, re.MULTILINE)
+    body = body[: after.start()] if after else body
+    found = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", body, re.MULTILINE))
+    return {m.group(1): body[m.end() : found[i + 1].start() if i + 1 < len(found) else len(body)] for i, m in enumerate(found)}
+
+
+class CuratorDrift(unittest.TestCase):
+    text = (WORKFLOWS / "sync-drift.yml").read_text()
+    blocks = jobs(text)
+
+    def test_the_top_level_token_is_read_only(self) -> None:
+        top = self.text.split("\njobs:\n", 1)[0]
+        self.assertRegex(top, r"\npermissions:\n  contents: read\n")
+        self.assertNotIn("write", top.split("\npermissions:\n", 1)[1].split("\n\n", 1)[0])
+
+    def test_curator_code_runs_with_no_secret_and_no_write_token(self) -> None:
+        runners = [name for name, block in self.blocks.items() if "pip install" in block]
+        self.assertEqual(runners, ["record"])
+        block = self.blocks["record"]
+        self.assertNotIn("secrets.", block)
+        self.assertNotIn(": write", block)
+        self.assertIn("persist-credentials: false", block)
+
+    def test_the_writing_job_never_runs_curator_and_stages_only_the_patch(self) -> None:
+        writers = [name for name, block in self.blocks.items() if ": write" in block]
+        self.assertEqual(writers, ["publish"])
+        block = self.blocks["publish"]
+        self.assertNotIn("pip install", block)
+        self.assertNotIn("curator-docs.mjs --pull", block)
+        self.assertNotIn("git add", block)
+        self.assertIn("git apply --index", block)
+        # The deny-list reaches the opsec gate here, and only here.
+        self.assertEqual(self.text.count("secrets.OPSEC_DENYLIST"), 1)
+        self.assertIn("secrets.OPSEC_DENYLIST", block)
+        self.assertIn("SYNC_PATHS", block)
+
+    def test_the_patch_is_refused_if_it_reaches_past_the_sync_paths(self) -> None:
+        for name in ("record", "publish"):
+            self.assertIn('others+=(":!$path")', self.blocks[name], name)
+            self.assertIn("outside SYNC_PATHS", self.blocks[name], name)
+        # A rename lists only its new path unless renames are off: a file moved in from outside would pass.
+        self.assertIn('git diff --cached --name-only --no-renames -- "${others[@]}"', self.blocks["publish"])
+
+    def test_no_pr_opens_without_the_deny_list(self) -> None:
+        gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
+        empty = gate.split('if [ -z "$OPSEC_DENYLIST" ]; then', 1)[1].split("fi\n", 1)[0]
+        self.assertIn("exit 1", empty)
+        self.assertNotIn("::warning::", empty)
+
+    def test_curator_head_must_be_a_commit_sha(self) -> None:
+        compare = self.blocks["record"].split("id: compare", 1)[1].split("\n      - ", 1)[0]
+        check = compare.index('[[ "$head" =~ ^[0-9a-f]{40}$ ]]')
+        self.assertIn("exit 1", compare[check:].split("fi\n", 1)[0])
+        self.assertLess(check, compare.index('echo "head=$head"'))
+
+    def test_the_sync_branch_is_read_with_a_token_and_a_failed_read_stops_the_run(self) -> None:
+        compare = self.blocks["record"].split("id: compare", 1)[1].split("\n      - ", 1)[0]
+        self.assertNotIn("git fetch", compare)
+        self.assertNotIn("2>/dev/null", compare)
+        self.assertIn("contents/sync/argus-curator.json?ref=sync/curator", compare)
+        self.assertIn('elif ! grep -q "HTTP 404"', compare)
+
+    def test_only_this_repos_old_sync_prs_are_closed(self) -> None:
+        self.assertIn("(.isCrossRepository | not) and (.headRefName | startswith(\"sync/curator-\"))", self.blocks["publish"])
+
+    def test_a_patch_that_adds_a_symlink_is_refused_before_the_checks_read_it(self) -> None:
+        gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
+        check = gate.index("git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 '")
+        self.assertIn("exit 1", gate[check:].split("fi\n", 1)[0])
+        self.assertLess(check, gate.index("python3 scripts/sync_check.py"))
+
+    def test_a_failed_publish_step_still_opens_the_issue(self) -> None:
+        issue = self.blocks["publish"].rsplit("\n      - ", 1)[1]
+        self.assertIn("gh issue create", issue)
+        self.assertTrue(issue.startswith("if: always() && ("), issue.split("\n", 1)[0])
+
+
+class Ci(unittest.TestCase):
+    web = jobs((WORKFLOWS / "ci.yml").read_text())["web"]
+
+    def test_an_empty_deny_list_fails_except_on_a_forks_or_dependabots_pull_request(self) -> None:
+        step = self.web.split("npm run docs:check", 1)[0].rsplit("\n      - ", 1)[1]
+        self.assertIn('if [ "$NO_SECRETS" != "true" ]; then', step)
+        self.assertIn("exit 1", step)
+        # GitHub withholds Actions secrets from both; the PR's author, not the run's actor, so a re-run keeps it.
+        self.assertIn("NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}", self.web)
+        self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
+
+
+class DeployDemo(unittest.TestCase):
+    text = (WORKFLOWS / "pages.yml").read_text()
+    deploy = jobs(text)["deploy"]
+
+    def test_a_dispatch_runs_only_from_dev_main_or_a_tag(self) -> None:
+        guard = self.deploy.split("runs-on:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' &&", guard)
+        for ref in ("github.ref == 'refs/heads/dev'", "github.ref == 'refs/heads/main'", "startsWith(github.ref, 'refs/tags/v')"):
+            self.assertIn(ref, guard)
+
+    def test_a_tag_or_dispatch_deploys_only_a_commit_ci_passed_on_a_push(self) -> None:
+        self.assertIn("actions: read", self.text)
+        step = self.deploy.split("name: CI passed on this commit", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("github.event_name != 'workflow_run'", self.deploy.split("name: CI passed on this commit", 1)[0].rsplit("\n      - ", 1)[1])
+        self.assertIn("actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&status=success", step)
+        # Only a run on dev or main counts, not the unfiltered total.
+        self.assertIn('select(.head_branch == "dev" or .head_branch == "main")', step)
+        self.assertNotIn("total_count", step)
+        self.assertIn("exit 1", step)
+        # Before anything is checked out or built.
+        self.assertLess(self.deploy.index("CI passed on this commit"), self.deploy.index("actions/checkout@"))
+
+    def test_the_docs_pass_the_deny_list_before_a_deploy(self) -> None:
+        step = self.deploy.split("name: Docs pass the opsec gate", 1)[1].split("\n      - ", 1)[0]
+        self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", step)
+        # Every deploy, staging included: an empty deny-list fails the step.
+        self.assertIn('if [ -z "$OPSEC_DENYLIST" ]; then\n            echo "::error::', step)
+        self.assertNotIn("::warning::", step)
+        self.assertIn("npm run docs:check", step)
+        self.assertLess(self.deploy.index("Docs pass the opsec gate"), self.deploy.index("step: deploy"))
+
+    def test_a_running_deploy_is_never_cancelled(self) -> None:
+        concurrency = self.deploy.split("concurrency:", 1)[1].split("steps:", 1)[0]
+        self.assertIn("cancel-in-progress: false", concurrency)
+
+
+class JobsParser(unittest.TestCase):
+    def test_the_jobs_section_stops_at_the_next_top_level_key(self) -> None:
+        text = "name: x\r\njobs:\r\n  a:\r\n    runs-on: x\r\n  b:\r\n    runs-on: y\r\nenv:\r\n  FOO: 1\r\n"
+        found = jobs(text)
+        self.assertEqual(list(found), ["a", "b"])
+        self.assertNotIn("FOO", found["b"])
+
+
+if __name__ == "__main__":
+    unittest.main()

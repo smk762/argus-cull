@@ -32,5 +32,7 @@ person accepts each one.
 | [0007](0007-track-curator-dev-at-one-recorded-commit.md) | Track argus-curator's `dev` at one recorded commit, and move everything that depends on it together | proposed | 2026-11-13 |
 | [0008](0008-import-curator-docs-through-a-fail-closed-opsec-gate.md) | Import curator's docs through a fail-closed opsec gate, and fix hits in curator | proposed | 2026-11-14 |
 | [0009](0009-keep-the-react-tooltip-and-skip-content-visibility.md) | Keep the React tooltip, and skip `content-visibility` on the grid | proposed | 2026-11-13 |
+| [0010](0010-publish-compose-ports-on-loopback-by-default.md) | Publish compose's ports on loopback by default, and keep delete-any off | proposed | 2026-12-07 |
+| [0011](0011-send-curator-writes-through-the-page-server-with-the-service-token.md) | Send curator writes through the page's server, which holds the service token | proposed | 2026-12-09 |
 
 `0000-template.md` is cortex's template, not a decision; its link to ADR-0001 points at cortex's record.

@@ -36,6 +36,9 @@ const FACET_GROUPS = {
   rule: "rule",
 } as const;
 
+/** The exposed facet for a selection with no labels, which would otherwise write nothing and read back as every label. */
+const NO_EXPOSED_LABELS = "none";
+
 function snap(value: number): number {
   return Math.round(value * 100) / 100;
 }
@@ -56,6 +59,13 @@ function readOptional(params: URLSearchParams, key: string): number | null {
   if (raw == null || raw === "") return null;
   const value = Number(raw);
   return Number.isFinite(value) ? snap(value) : null;
+}
+
+/** The NudeNet threshold a URL can hold: snapped to the hundredth and inside the slider's 0.2-1, else none. Both sides of the URL use it, so a written value reads back the same. */
+function urlThreshold(value: number | null): number | null {
+  if (value == null || !Number.isFinite(value)) return null;
+  const snapped = snap(value);
+  return snapped >= 0.2 && snapped <= 1 ? snapped : null;
 }
 
 function readFlag(params: URLSearchParams, key: string): boolean {
@@ -103,6 +113,10 @@ export function parseView(params: URLSearchParams): ViewState {
     const excluded = group === FACET_GROUPS.exclude ? take(term, GARMENTS) : null;
     if (excluded && !filter.excludeGarments.includes(excluded)) filter.excludeGarments.push(excluded);
     const exposed = group === FACET_GROUPS.exposed ? take(term, NUDENET_LABELS) : null;
+    if (group === FACET_GROUPS.exposed && term === NO_EXPOSED_LABELS && !exposedCustom) {
+      filter.nsfwExposedLabels = [];
+      exposedCustom = true;
+    }
     if (exposed) {
       if (!exposedCustom) {
         filter.nsfwExposedLabels = [];
@@ -122,8 +136,7 @@ export function parseView(params: URLSearchParams): ViewState {
   filter.minSceneConf = readNumber(params, "min_scene_conf", DEFAULT_FILTER.minSceneConf);
   filter.minGarmentConf = readNumber(params, "min_garment_conf", DEFAULT_FILTER.minGarmentConf);
   filter.garmentsUncropped = readFlag(params, "uncropped");
-  const nsfw = readOptional(params, "nsfw");
-  filter.nsfwThreshold = nsfw != null && nsfw >= 0.2 && nsfw <= 1 ? nsfw : null;
+  filter.nsfwThreshold = urlThreshold(readOptional(params, "nsfw"));
   filter.guardUnsafe = readFlag(params, "guard_unsafe");
 
   const page = readNumber(params, "page", 1);
@@ -187,7 +200,8 @@ export function clusterLabel(id: string, names: Record<string, string>): string 
 
 export function withFaceName(view: ViewState, clusterId: string, name: string): ViewState {
   const faceNames = { ...view.faceNames };
-  if (name) faceNames[clusterId] = name;
+  // A blank name is no name: the URL drops it, so the state does too, and the two never disagree.
+  if (name.trim()) faceNames[clusterId] = name;
   else delete faceNames[clusterId];
   return { ...view, faceNames };
 }
@@ -232,9 +246,12 @@ export function serializeView(view: ViewState): string {
     params.set("min_garment_conf", String(filter.minGarmentConf));
   }
   if (filter.garmentsUncropped) params.set("uncropped", "1");
-  if (filter.nsfwThreshold != null) params.set("nsfw", String(filter.nsfwThreshold));
+  const nsfw = urlThreshold(filter.nsfwThreshold);
+  if (nsfw != null) params.set("nsfw", String(nsfw));
   if (filter.guardUnsafe) params.set("guard_unsafe", "1");
-  if (!sameMembers(filter.nsfwExposedLabels, EXPOSED_LABELS)) appendFacet(params, "exposed", filter.nsfwExposedLabels);
+  if (!sameMembers(filter.nsfwExposedLabels, EXPOSED_LABELS)) {
+    appendFacet(params, "exposed", filter.nsfwExposedLabels.length > 0 ? filter.nsfwExposedLabels : [NO_EXPOSED_LABELS]);
+  }
   appendFacet(params, "rule", filter.guardRules);
   appendFacet(params, "cluster", filter.faceClusters);
   appendFacet(params, "pose", filter.facePoses);

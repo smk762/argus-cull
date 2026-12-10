@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { contentRatingAvailable, detectorGroups, policyAvailable } from "./detectors";
-import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, isSensitive, rateContent, ratingCounts, recordedGuardRules } from "./moderation";
+import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, isSensitive, rateContent, ratingCounts, recordedGuardRules, sameMembers } from "./moderation";
 import { defaultExportDest, exportedAbsPathList, exportBody, keptPathList, selectionJsonl } from "./paths";
 import { ageMissing, awaitingChecks, blurFromEnv, bodyAges, facesRan, filterByAge, filterByFaces, filterByKeep, folderLabel, isMinorExposed, mergeChunk, revealHeld, shouldBlur, shownAge, sortImages, usesSetAge, youngestAge } from "./chunks";
 import { evaluateSubset } from "./subset";
@@ -134,6 +134,21 @@ describe("url state", () => {
     expect(withFaceName({ ...DEFAULT_VIEW, faceNames: { face_1: "Ada" } }, "face_1", "").faceNames).toEqual({});
   });
 
+  it("drops a blank cluster name from the state as the URL does", () => {
+    const view = withFaceName({ ...DEFAULT_VIEW, faceNames: { face_1: "Ada" } }, "face_1", "   ");
+    expect(view.faceNames).toEqual({});
+    expect(parseView(new URLSearchParams(serializeView(view).slice(1))).faceNames).toEqual(view.faceNames);
+  });
+
+  it("writes only a NudeNet threshold the URL reads back", () => {
+    const roundTrip = (nsfwThreshold: number) => parseView(new URLSearchParams(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold } }).slice(1))).filter.nsfwThreshold;
+    expect(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold: 0.555 } })).toBe("?nsfw=0.56");
+    expect(roundTrip(0.555)).toBe(0.56);
+    expect(roundTrip(0.35)).toBe(0.35);
+    expect(serializeView({ ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwThreshold: 0.1 } })).toBe("");
+    expect(roundTrip(0.1)).toBeNull();
+  });
+
   it("keeps a space in a cluster name through the URL", () => {
     // Each keystroke writes the query string. Trimming would eat the space in "Mary Jane".
     const typing = parseView(new URLSearchParams(serializeView({ ...DEFAULT_VIEW, faceNames: { face_1: "Mary " } }).slice(1)));
@@ -153,6 +168,21 @@ describe("url state", () => {
     const view = parseView(new URLSearchParams("nsfw=0.5&f=exposed:BELLY_EXPOSED&f=exposed:FACE_FEMALE"));
     expect(view.filter.nsfwExposedLabels).toEqual(["BELLY_EXPOSED", "FACE_FEMALE"]);
     expect(serializeView(view)).toContain("f=exposed%3ABELLY_EXPOSED");
+  });
+
+  it("compares label lists as sets, so a repeated label never stands in for a missing one", () => {
+    expect(sameMembers(["a", "a"], ["a", "b"])).toBe(false);
+    expect(sameMembers(["b", "a"], ["a", "b"])).toBe(true);
+    expect(sameMembers(["a", "b", "b"], ["a", "b"])).toBe(true);
+    expect(sameMembers([], ["a"])).toBe(false);
+  });
+
+  it("keeps an empty exposed selection through the URL rather than reading it back as every label", () => {
+    const cleared = { ...DEFAULT_VIEW, filter: { ...DEFAULT_FILTER, nsfwExposedLabels: [] } };
+    const url = serializeView(cleared);
+    expect(url).toBe("?f=exposed%3Anone");
+    expect(parseView(new URLSearchParams(url.slice(1))).filter.nsfwExposedLabels).toEqual([]);
+    expect(isDefaultFilter(cleared.filter)).toBe(false);
   });
 
   it("ignores an exposed threshold NudeNet cannot report", () => {
@@ -328,6 +358,11 @@ describe("select body", () => {
     // Named even when it is the starting set: argus-cortex owns the default, and it may not be this copy.
     expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, true)).toEqual([...EXPOSED_LABELS]);
     expect(selectBody({ ...filter, nsfwExposedLabels: [...EXPOSED_LABELS] }, open).nsfw_exposed_labels).toEqual([...EXPOSED_LABELS]);
+    // An empty selection is named too: left out, the curator would filter on cortex's whole set. selectBody turns the threshold off instead.
+    expect(exposedLabelsForRequest({ ...filter, nsfwExposedLabels: [] }, true)).toEqual([]);
+    const none = selectBody({ ...filter, nsfwExposedLabels: [] }, open);
+    expect(none.nsfw_threshold).toBeNull();
+    expect(none.nsfw_exposed_labels).toBeUndefined();
   });
 
   it("sends content ratings only for a scan that ran NudeNet", () => {
@@ -593,6 +628,9 @@ describe("scan chunks", () => {
       ),
     ).toBe(true);
     expect(blurFromEnv({})).toEqual({ exposedScore: 0.25, policyBlur: true });
+    // A blank value, as an env file can leave it, is unset: only an off-value turns policy blur off.
+    expect(blurFromEnv({ ARGUS_CULL_POLICY_BLUR: "" }).policyBlur).toBe(true);
+    expect(blurFromEnv({ ARGUS_CULL_POLICY_BLUR: "  " }).policyBlur).toBe(true);
     expect(blurFromEnv({ ARGUS_CULL_BLUR_EXPOSED_SCORE: "0.4", ARGUS_CULL_POLICY_BLUR: "0" })).toEqual({
       exposedScore: 0.4,
       policyBlur: false,
@@ -682,6 +720,14 @@ describe("scan chunks", () => {
     const safe = { rel_path: "safe.jpg", guard: { safe: true, rules: [] } } as unknown as ImageResult;
     expect(sortImages([waiting, low, high], "nsfw").map((image) => image.rel_path)).toEqual(["high.jpg", "low.jpg", "wait.jpg"]);
     expect(sortImages([waiting, low, high], "nsfw", "asc").map((image) => image.rel_path)).toEqual(["low.jpg", "high.jpg", "wait.jpg"]);
+    // Ranked by the reading the blur uses, so an exposed class above exposed_score counts.
+    const byClass = { rel_path: "class.jpg", nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: 0.9 }, exposed_score: 0.05 } } as unknown as ImageResult;
+    expect(sortImages([low, high, byClass], "nsfw").map((image) => image.rel_path)).toEqual(["class.jpg", "high.jpg", "low.jpg"]);
+    // A record with nothing exposed scored is unscored, not a 0 reading: last both ways, never "least exposed".
+    const blank = { rel_path: "blank.jpg", nsfw: { detections: [], labels: {} } } as unknown as ImageResult;
+    const byLabelOnly = { rel_path: "label.jpg", nsfw: { detections: [], labels: { FEMALE_BREAST_EXPOSED: 0.3 } } } as unknown as ImageResult;
+    expect(sortImages([blank, low, high, byLabelOnly], "nsfw", "asc").map((image) => image.rel_path)).toEqual(["low.jpg", "label.jpg", "high.jpg", "blank.jpg"]);
+    expect(sortImages([blank, low, high], "nsfw").map((image) => image.rel_path)).toEqual(["high.jpg", "low.jpg", "blank.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy").map((image) => image.rel_path)).toEqual(["issue.jpg", "safe.jpg", "wait.jpg"]);
     expect(sortImages([waiting, safe, issue], "policy", "asc").map((image) => image.rel_path)).toEqual(["safe.jpg", "issue.jpg", "wait.jpg"]);
     const older = { rel_path: "older.jpg", primary_face_attributes: { age_years: 40, age_source: "mivolo" } } as unknown as ImageResult;

@@ -280,6 +280,19 @@ describe("run stats", () => {
     });
   });
 
+  it("leaves a NudeNet record without an exposed score out of the mean", () => {
+    const unscoredRecord = { detections: [], labels: {} } as unknown as NonNullable<ImageResult["nsfw"]>;
+    const result = runStats(
+      { ...SUMMARY, results: [image("a.jpg", { nsfw: { detections: [], labels: {}, exposed_score: 0.6 } }), image("b.jpg", { nsfw: unscoredRecord })] },
+      null,
+      new Map(),
+      new Map(),
+      NO_TAGS,
+      [],
+    );
+    expect(result.nudenet).toMatchObject({ scored: 1, mean_exposed: 0.6, bands: { low: 0, mid: 0, high: 1, unscored: 1 } });
+  });
+
   it("bands NudeNet and rates each policy", () => {
     expect(stats.nudenet).toMatchObject({ scored: 5, mean_exposed: 0.34, bands: { low: 2, mid: 1, high: 2, unscored: 0 } });
     expect(stats.nudenet.source).toEqual({ nudenet: 5, erax_filled: 0, erax_only: 0, unscored: 0 });

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { awaitingChecks, DEFAULT_BLUR, isMinorExposed, measuredAges, mergeChunk, shouldBlur, youngestAge } from "./chunks";
 import { autoTags, parseCohortConfig } from "./cohorts";
+import { rateContent } from "./moderation";
 import { availability, selectBody } from "./select";
 import { runStats } from "./runStats";
 import {
@@ -42,6 +43,15 @@ describe("the committed tape", () => {
     expect(Date.parse(tape.generated_at)).not.toBeNaN();
     expect(tape.provenance.curator).toHaveProperty("version");
     expect(tape.scan_config).toHaveProperty("guard_config");
+  });
+
+  it("rates every frame as the curator did, so the fallback for a record without content_rating agrees with it", () => {
+    // rateContent stands in only when a curator leaves content_rating out. This pins its floor and suggestive set to the
+    // curator's own ratings on the recorded scan: a curator that changes either fails here once the tape is re-recorded.
+    const rated = scan.results.filter((image) => image.content_rating !== undefined);
+    expect(rated.length).toBe(scan.results.length);
+    expect(new Set(rated.map((image) => image.content_rating))).toEqual(new Set(["safe", "suggestive", "explicit", null]));
+    for (const image of rated) expect(rateContent(image.nsfw), image.rel_path).toBe(image.content_rating);
   });
 
   it("has a thumbnail, a view and a detail file for every image", () => {

@@ -1,0 +1,160 @@
+"""docker-compose.yaml exposes nothing by default that has no login behind it.
+
+Neither the page nor the curator authenticates, so their ports stay on loopback unless .env names
+CULL_PUBLISH_IP; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
+file through a symlink; and SingGuard does not start with its admin routes open.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import compose_labels  # noqa: E402
+
+BLOCKS = compose_labels.services(compose_labels.COMPOSE.read_text())
+# The `ports:` key, a trailing comment allowed.
+PORTS_KEY = re.compile(r"^(\s*)ports:\s*(?:#.*)?$")
+# A short-syntax port mapping, double-quoted, single-quoted or bare, a trailing comment allowed.
+PORT = re.compile(r"""^\s*-\s*(?:"([^"]+)"|'([^']+)'|([^\s"'#]+))\s*(?:#.*)?$""")
+
+
+def published(block: str) -> list[str]:
+    """Every short-syntax mapping under each `ports:` key. Any other list item (the long syntax,
+    `- target: 80`) raises rather than ends the list early, so no published port is missed."""
+    lines = block.splitlines()
+    out: list[str] = []
+    for i, line in enumerate(lines):
+        key = PORTS_KEY.match(line)
+        if not key:
+            continue
+        for item in lines[i + 1 :]:
+            if not item.strip() or item.lstrip().startswith("#"):
+                continue
+            if len(item) - len(item.lstrip()) <= len(key.group(1)) and not item.lstrip().startswith("-"):
+                break  # The service's next key: the list is over.
+            found = PORT.match(item)
+            if not found:
+                raise ValueError(f"cannot read the port entry {item.strip()!r}; write it as a short-syntax string")
+            out.append(next(group for group in found.groups() if group))
+    return out
+
+
+def block_scalar(block: str, opener: str) -> str:
+    """The text of the `|` block scalar that follows the line *opener* (stripped) in *block*."""
+    lines = block.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == opener) + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    body = []
+    for line in lines[start:]:
+        if line.strip() and len(line) - len(line.lstrip()) < indent:
+            break
+        body.append(line[indent:])
+    return "\n".join(body).rstrip() + "\n"
+
+
+class Published(unittest.TestCase):
+    def test_reads_every_form_of_a_short_mapping(self) -> None:
+        block = """    ports:  # on the host
+      - "127.0.0.1:1:1"
+      - '127.0.0.1:2:2'
+      - 3:3
+      # a comment
+      - 127.0.0.1:4:4  # trailing
+    environment:
+      - X=1
+"""
+        self.assertEqual(published(block), ["127.0.0.1:1:1", "127.0.0.1:2:2", "3:3", "127.0.0.1:4:4"])
+
+    def test_a_long_syntax_entry_fails_loudly(self) -> None:
+        block = """    ports:
+      - "127.0.0.1:1:1"
+      - target: 80
+        published: 8080
+      - "0.0.0.0:2:2"
+"""
+        with self.assertRaises(ValueError):
+            published(block)
+
+
+class ComposeExposure(unittest.TestCase):
+    def test_every_published_port_binds_loopback_unless_env_opts_in(self) -> None:
+        ports = {name: published(block) for name, block in BLOCKS.items() if published(block)}
+        self.assertEqual(set(ports), {"argus-curator", "singguard", "web"})
+        for name, mappings in ports.items():
+            for mapping in mappings:
+                self.assertRegex(mapping, r"^(127\.0\.0\.1|\$\{CULL_PUBLISH_IP:-127\.0\.0\.1\}):", f"{name} publishes {mapping!r} on every interface")
+
+    def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
+        self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
+
+    def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
+        # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
+        self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))
+        self.assertIn(":/home/curator/.cache/argus_curator\n", BLOCKS["argus-curator"])
+
+    def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
+        self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
+
+    def labels_owner_script(self) -> str:
+        line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
+        # One flow sequence on one line; a multi-line command fails here rather than being half read.
+        command = json.loads(line.split("command:", 1)[1])
+        self.assertEqual(command[:2], ["sh", "-c"])
+        return command[2].replace("$$", "$")  # compose's escape for $
+
+    def run_labels_owner(self, uid: str, gid: str) -> tuple[int, list[str]]:
+        """The script under sh, with a find that records its arguments instead of running."""
+        with tempfile.TemporaryDirectory() as tmp:
+            stub, log = Path(tmp) / "find", Path(tmp) / "args"
+            stub.write_text(f'#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done > {log}\n')
+            stub.chmod(0o755)
+            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CULL_UID": uid, "CULL_GID": gid}
+            code = subprocess.run(["sh", "-c", self.labels_owner_script()], env=env, capture_output=True).returncode
+            return code, log.read_text().splitlines() if log.exists() else []
+
+    def test_the_labels_owner_never_follows_a_symlink(self) -> None:
+        # One find whose own predicates skip links and feed chown -h: nothing after it, no pipe or comment.
+        self.assertRegex(self.labels_owner_script(), r'; find /labels ! -type l(?: ![^;|&#]*?)? -exec chown -h "\$CULL_UID:\$CULL_GID" \{\} \+$')
+        self.assertEqual(self.run_labels_owner("1001", "1002"),
+                         (0, ["/labels", "!", "-type", "l", "!", "-user", "1001", "-exec", "chown", "-h", "1001:1002", "{}", "+"]))
+
+    def test_the_labels_owner_hands_the_folder_to_the_web_user(self) -> None:
+        # The same ids, defaulting to the image's node user, so a host uid other than 1000 keeps its files (#172).
+        self.assertIn("- CULL_UID=${CULL_UID:-1000}\n", BLOCKS["labels-owner"])
+        self.assertIn("- CULL_GID=${CULL_GID:-1000}\n", BLOCKS["labels-owner"])
+        self.assertIn('user: "${CULL_UID:-1000}:${CULL_GID:-1000}"\n', BLOCKS["web"])
+
+    def test_the_labels_owner_refuses_an_id_that_is_not_a_number(self) -> None:
+        for uid, gid in (("", "1000"), ("1000", ""), ("smk", "1000"), ("1000", "0 /etc"), ("1:2", "3"), ("-1", "1000"), ("1000", "$(id)")):
+            self.assertEqual(self.run_labels_owner(uid, gid), (1, []), (uid, gid))
+
+    def test_singguard_refuses_to_start_without_an_admin_token(self) -> None:
+        block = BLOCKS["singguard"]
+        # The entrypoint script as sh runs it ($$ is compose's escape for $), with a stand-in for the command.
+        script = block_scalar(block, "- |").replace("$$", "$")
+        env = {key: value for key, value in os.environ.items() if key != "ARGUS_ADMIN_TOKEN"}
+
+        def run(extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+            return subprocess.run(["sh", "-c", script, "singguard", "echo", "started"], env={**env, **extra}, capture_output=True, text=True)
+
+        refused = run({})
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertNotIn("started", refused.stdout)
+        self.assertNotIn("started", run({"ARGUS_ADMIN_TOKEN": ""}).stdout)
+        allowed = run({"ARGUS_ADMIN_TOKEN": "t"})
+        self.assertEqual((allowed.returncode, allowed.stdout), (0, "started\n"))
+        # Setting an entrypoint clears the image's CMD, so the command is named again.
+        self.assertIn('command: ["python", "-m", "uvicorn", "argus_retina.singguard:app"', block)
+
+
+if __name__ == "__main__":
+    unittest.main()

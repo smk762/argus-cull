@@ -1,0 +1,110 @@
+"""No tracked file silences semgrep's agpl-import rule (CI job `licence` runs this).
+
+The detectors are argus-retina's AGPL-3.0 images, reached over HTTP. suite-rules' agpl-import
+catches an import of nudenet or ultralytics; this catches a semgrep suppression comment that
+would hide one: a bare suppression (it silences every rule, agpl-import included) and one whose
+rule list names the agpl rule, whatever its prefix or position in the list. A suppression that
+names only other rules is allowed. (The marker itself is spelt out only in MARKER below.)
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Built from parts so this file's own source never holds the marker it looks for.
+ALIAS = "no" + "sem"  # semgrep takes this short form too
+MARKER = ALIAS + "grep"
+# The marker, long or short, not followed by a colon (a bare suppression), or followed by a rule list naming agpl.
+# The marker must end there, so the short one never matches inside the long one or another word.
+SUPPRESSION = re.compile(rf"\b{ALIAS}(?:grep)?\b(?:(?!\s*:)|\s*:[^\n]*agpl)", re.IGNORECASE)
+
+# The exact files that state the rule in prose, not suppress it. Whole trees are never skipped:
+# a suppression in code under docs/, web/vendor/ or the imported curator docs is still caught (#171).
+SKIP = frozenset({
+    "CLAUDE.md",
+    "docs/adr/0006-run-detectors-from-argus-retina-never-import-agpl-code.md",
+})
+
+
+def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
+    hits = []
+    for rel in paths:
+        if rel in SKIP:
+            continue
+        try:
+            data = (root / rel).read_bytes()
+        except (FileNotFoundError, IsADirectoryError):
+            continue
+        # The marker is ASCII, so a file that is not valid UTF-8 is still read, never skipped unseen.
+        text = data.decode("utf-8", errors="replace")
+        # On "\n" alone: splitlines() also breaks on form feeds, U+2028 and the like, so its numbers drift from grep -n.
+        for number, line in enumerate(text.split("\n"), 1):
+            if SUPPRESSION.search(line):
+                hits.append(f"{rel}:{number}: {line.strip()}")
+    return hits
+
+
+class AgplExemptionTest(unittest.TestCase):
+    def test_no_tracked_file_silences_agpl_import(self) -> None:
+        paths = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertTrue(paths, "git ls-files listed nothing")
+        self.assertEqual(suppressions(paths), [], "An agpl-import exemption is back. Use argus-retina's detector images instead.")
+
+    def test_the_pattern_catches_each_kind_of_suppression(self) -> None:
+        for line in (
+            f"import nudenet  # {MARKER}",
+            f"import nudenet  # {MARKER}  because",
+            f"import nudenet  # {MARKER}: agpl-import",
+            f"import nudenet  # {MARKER}:agpl-import",
+            f"import nudenet  # {MARKER}: python.agpl-import",
+            f"import nudenet  # {MARKER}: suite.agpl-import",
+            f"import nudenet  # {MARKER}: some-rule, agpl-import",
+            f"from ultralytics import YOLO  # {MARKER.upper()}: AGPL-IMPORT",
+            f"import nudenet  # {ALIAS}",
+            f"import nudenet  # {ALIAS}: agpl-import",
+        ):
+            self.assertTrue(SUPPRESSION.search(line), line)
+
+    def test_a_file_that_is_not_utf8_is_still_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "legacy.py").write_bytes(f"# caf\xe9\nimport nudenet  # {MARKER}\n".encode("latin-1"))
+            self.assertEqual(suppressions(["legacy.py"], Path(tmp)), [f"legacy.py:2: import nudenet  # {MARKER}"])
+
+    def test_line_numbers_match_grep(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # A form feed and a line separator inside lines: grep -n and editors count neither as a new line.
+            (Path(tmp) / "odd.py").write_text(f"x = 1  # \f page\ny = ' '\nimport nudenet  # {MARKER}\n", encoding="utf-8")
+            self.assertEqual(suppressions(["odd.py"], Path(tmp)), [f"odd.py:3: import nudenet  # {MARKER}"])
+
+    def test_only_the_named_files_are_skipped_not_their_trees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            line = f"import nudenet  # {MARKER}"
+            rels = ["CLAUDE.md", "docs/adr/0099-other.md", "web/vendor/dh/helper.js", "web/content/curator/x.md", "web/package-lock.json"]
+            for rel in rels:
+                (Path(tmp) / rel).parent.mkdir(parents=True, exist_ok=True)
+                (Path(tmp) / rel).write_text(line + "\n", encoding="utf-8")
+            self.assertEqual(suppressions(rels, Path(tmp)), [f"{rel}:1: {line}" for rel in rels[1:]])
+
+    def test_each_skipped_file_exists_and_still_names_the_rule(self) -> None:
+        # A skip that no longer matches anything would hide a later suppression in that file; drop it instead.
+        for rel in sorted(SKIP):
+            self.assertTrue(suppressions([rel], ROOT) == [] and SUPPRESSION.search((ROOT / rel).read_text(encoding="utf-8")), rel)
+
+    def test_a_suppression_of_another_rule_is_allowed(self) -> None:
+        for line in (
+            f"  web:  # {MARKER}: service-peer-label  UI only",
+            f"x = 1  # {MARKER}: some-rule, other-rule",
+            f"x = 1  # {ALIAS}: some-rule",
+            "nothing to see here",
+        ):
+            self.assertIsNone(SUPPRESSION.search(line), line)
+
+
+if __name__ == "__main__":
+    unittest.main()

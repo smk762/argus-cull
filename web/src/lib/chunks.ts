@@ -32,8 +32,9 @@ export function blurFromEnv(env: Record<string, string | undefined>): BlurPolicy
   const raw = env.ARGUS_CULL_BLUR_EXPOSED_SCORE;
   const parsed = raw == null || raw.trim() === "" ? DEFAULT_BLUR_EXPOSED_SCORE : Number(raw);
   const exposedScore = Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : DEFAULT_BLUR_EXPOSED_SCORE;
-  const policy = (env.ARGUS_CULL_POLICY_BLUR ?? "1").trim().toLowerCase();
-  const policyBlur = !["0", "false", "off", "no", ""].includes(policy);
+  // Only an explicit off-value turns policy blur off: unset or blank keeps the default.
+  const policy = (env.ARGUS_CULL_POLICY_BLUR ?? "").trim().toLowerCase();
+  const policyBlur = !["0", "false", "off", "no"].includes(policy);
   return { exposedScore, policyBlur };
 }
 
@@ -145,6 +146,14 @@ function exposedReading(image: AgeChecked): number {
   const labels = image.nsfw.labels;
   const fromLabels = EXPOSED_LABELS.reduce((max, label) => Math.max(max, labels?.[label] ?? 0), 0);
   return Math.max(fromLabels, image.nsfw.exposed_score ?? 0);
+}
+
+/** The exposed reading to sort by: null (sorted last) until NudeNet has scored something exposed. */
+export function exposedSortKey(image: AgeChecked): number | null {
+  if (image.nsfw == null) return null;
+  const labels = image.nsfw.labels;
+  const scored = image.nsfw.exposed_score != null || EXPOSED_LABELS.some((label) => labels?.[label] != null);
+  return scored ? exposedReading(image) : null;
 }
 
 /** Any face MiVOLO puts under 18, once an exposed class scores at least 0.2. */
@@ -262,7 +271,10 @@ export function shownAge(image: AgeChecked & { primary_face_attributes?: { age?:
   return bracket ? { text: bracket, title: "FairFace age bracket of the primary face" } : null;
 }
 
-/** Hide kept or left-out images. An unknown reason, or a missing selection, leaves the list unchanged. */
+/**
+ * Hide kept or left-out images. A missing selection leaves the list unchanged. Only a keep reason
+ * of "" is kept, so an image the selection has no row for (one the scan is still checking) shows as left out.
+ */
 export function filterByKeep(images: ImageResult[], reasons: ReadonlyMap<string, string> | null, view: KeepView): ImageResult[] {
   if (view === "all" || reasons == null) return images;
   return images.filter((image) => {
@@ -318,9 +330,10 @@ export function filterByAge(images: ImageResult[], minAge: number | null, maxAge
  * Order the gallery. Descending puts the highest value first: quality, NudeNet score,
  * policy issues, oldest ages, the largest face cluster, Z to A file names, and profile
  * before frontal. Ascending flips those. Images with no value (no face, a check still
- * running) stay last either way. As scanned flips the scan order.
+ * running) stay last either way. As scanned flips the scan order. Policy follows the verdict the
+ * blur does, so a frame's policy override (the one policy its label names) ranks it too.
  */
-export function sortImages(images: ImageResult[], sort: GridSort, direction: SortDirection = "desc"): ImageResult[] {
+export function sortImages(images: ImageResult[], sort: GridSort, direction: SortDirection = "desc", override: (relPath: string) => string | null = () => null): ImageResult[] {
   if (sort === "scanned") return direction === "desc" ? images : [...images].reverse();
   // A cluster's rank is its size, so the largest identity leads when descending.
   const clusterSize = new Map<string, number>();
@@ -340,10 +353,11 @@ export function sortImages(images: ImageResult[], sort: GridSort, direction: Sor
           by = compareScore(a.score, b.score, direction);
           break;
         case "nsfw":
-          by = compareScore(a.nsfw?.exposed_score, b.nsfw?.exposed_score, direction);
+          // The reading the blur uses: a class label can score above exposed_score, or arrive without it.
+          by = compareScore(exposedSortKey(a), exposedSortKey(b), direction);
           break;
         case "policy":
-          by = comparePolicy(a, b, direction);
+          by = comparePolicy(a, b, direction, override);
           break;
         case "pose":
           // Ascending runs frontal, three-quarter, profile; a frame with no face stays last.
@@ -384,9 +398,9 @@ function compareScore(left: number | null | undefined, right: number | null | un
   return direction === "desc" ? descending : -descending;
 }
 
-function comparePolicy(left: ImageResult, right: ImageResult, direction: SortDirection): number {
+function comparePolicy(left: ImageResult, right: ImageResult, direction: SortDirection, override: (relPath: string) => string | null): number {
   const rank = (image: ImageResult) => {
-    const unsafe = effectiveUnsafe(image);
+    const unsafe = effectiveUnsafe(image, override(image.rel_path));
     return unsafe == null ? null : unsafe ? 1 : 0;
   };
   return compareScore(rank(left), rank(right), direction);

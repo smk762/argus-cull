@@ -15,8 +15,8 @@ jobs:
       run:
         working-directory: web
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
@@ -25,9 +25,21 @@ jobs:
       - run: npm run lint
       # The imported curator docs: every file recorded in sync/argus-curator.json, the pin at its commit,
       # and the opsec gate (private IPs, home paths, emails, the private denylist). Hashes: the fixture job.
-      - run: npm run docs:check
+      # The denylist is required: an empty one fails the run. The exceptions are a fork's or Dependabot's pull
+      # request, where GitHub withholds Actions secrets; it warns, and the push to dev after a merge runs this
+      # again with the secret.
+      - run: |
+          if [ -z "$OPSEC_DENYLIST" ]; then
+            if [ "$NO_SECRETS" != "true" ]; then
+              echo "::error::OPSEC_DENYLIST is empty: the docs' opsec gate would skip the private deny-list. Set the repo secret."
+              exit 1
+            fi
+            echo "::warning::A fork's or Dependabot's pull request gets no secrets: the docs are checked against the built-in patterns only. The push to dev re-checks them."
+          fi
+          npm run docs:check
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
+          NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -43,8 +55,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: node web/vendor/dh/sync-shared.mjs --check . --against https://dragonhound.dev/brand/v1/manifest.json --allow-outdated
@@ -54,12 +66,16 @@ jobs:
   fixture:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Offline sync check
         run: python scripts/sync_check.py
+      # Compose exposure, the workflows' secret and token rules, the tape recorder. Stdlib only; the image tests
+      # skip without Pillow.
+      - name: The scripts' tests
+        run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Install curator at the recorded dev commit
         run: |
           commit=$(python -c "import json; print(json.load(open('sync/argus-curator.json'))['commit'])")
@@ -76,20 +92,19 @@ jobs:
 
   # The detectors are argus-retina's AGPL-3.0 images, reached over HTTP. Nothing here may
   # import nudenet or ultralytics: suite-rules' agpl-import catches the import, and this
-  # catches an exemption that would silence it.
+  # catches a suppression that would silence it: a bare one, or one naming agpl in any form.
   licence:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: No agpl-import exemptions
-        run: |
-          if git grep -n "nosemgrep: *agpl-import" -- ':!CLAUDE.md' ':!.github/workflows/ci.yml'; then
-            echo "::error::An agpl-import exemption is back. Use argus-retina's detector images instead."
-            exit 1
-          fi
+        run: python3 scripts/test_agpl_exemptions.py
+      # The ComfyUI runtime is voluptas's; argus-cull reaches GPU work only through argus-curator.
+      - name: No ComfyUI or voluptas coupling
+        run: python3 scripts/test_runtime_coupling.py
 
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
-    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@v1
+    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
