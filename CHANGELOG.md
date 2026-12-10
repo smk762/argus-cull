@@ -4,6 +4,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Fixed
+
+- **The labels folder goes to `CULL_UID`:`CULL_GID`, not always uid 1000** (#172). The web container runs as the same ids (default `1000:1000`, unchanged), so a host user with another uid sets theirs in `.env` and keeps their label files. `labels-owner` refuses an id that is not a number before it changes anything.
+
 ## [0.7.0] - 2026-12-10
 
 **Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.

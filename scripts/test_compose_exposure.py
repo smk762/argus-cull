@@ -12,6 +12,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -95,13 +96,38 @@ class ComposeExposure(unittest.TestCase):
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
         self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
 
-    def test_the_labels_owner_never_follows_a_symlink(self) -> None:
+    def labels_owner_script(self) -> str:
         line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
         # One flow sequence on one line; a multi-line command fails here rather than being half read.
         command = json.loads(line.split("command:", 1)[1])
         self.assertEqual(command[:2], ["sh", "-c"])
-        # One find whose own predicates skip links and feed chown -h: no second command, pipe or comment.
-        self.assertRegex(command[2], r"^find /labels ! -type l(?: ![^;|&#]*?)? -exec chown -h \d+:\d+ \{\} \+$")
+        return command[2].replace("$$", "$")  # compose's escape for $
+
+    def run_labels_owner(self, uid: str, gid: str) -> tuple[int, list[str]]:
+        """The script under sh, with a find that records its arguments instead of running."""
+        with tempfile.TemporaryDirectory() as tmp:
+            stub, log = Path(tmp) / "find", Path(tmp) / "args"
+            stub.write_text(f'#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done > {log}\n')
+            stub.chmod(0o755)
+            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CULL_UID": uid, "CULL_GID": gid}
+            code = subprocess.run(["sh", "-c", self.labels_owner_script()], env=env, capture_output=True).returncode
+            return code, log.read_text().splitlines() if log.exists() else []
+
+    def test_the_labels_owner_never_follows_a_symlink(self) -> None:
+        # One find whose own predicates skip links and feed chown -h: nothing after it, no pipe or comment.
+        self.assertRegex(self.labels_owner_script(), r'; find /labels ! -type l(?: ![^;|&#]*?)? -exec chown -h "\$CULL_UID:\$CULL_GID" \{\} \+$')
+        self.assertEqual(self.run_labels_owner("1001", "1002"),
+                         (0, ["/labels", "!", "-type", "l", "!", "-user", "1001", "-exec", "chown", "-h", "1001:1002", "{}", "+"]))
+
+    def test_the_labels_owner_hands_the_folder_to_the_web_user(self) -> None:
+        # The same ids, defaulting to the image's node user, so a host uid other than 1000 keeps its files (#172).
+        self.assertIn("- CULL_UID=${CULL_UID:-1000}\n", BLOCKS["labels-owner"])
+        self.assertIn("- CULL_GID=${CULL_GID:-1000}\n", BLOCKS["labels-owner"])
+        self.assertIn('user: "${CULL_UID:-1000}:${CULL_GID:-1000}"\n', BLOCKS["web"])
+
+    def test_the_labels_owner_refuses_an_id_that_is_not_a_number(self) -> None:
+        for uid, gid in (("", "1000"), ("1000", ""), ("smk", "1000"), ("1000", "0 /etc"), ("1:2", "3"), ("-1", "1000"), ("1000", "$(id)")):
+            self.assertEqual(self.run_labels_owner(uid, gid), (1, []), (uid, gid))
 
     def test_singguard_refuses_to_start_without_an_admin_token(self) -> None:
         block = BLOCKS["singguard"]

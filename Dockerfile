@@ -12,7 +12,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /app ./
 # The image's own node user: the app files stay root-owned and read-only to it. It writes only
-# the labels bind mount (/labels), which must be writable by uid 1000 (see README).
+# the labels bind mount (/labels). Compose may run it as another uid (CULL_UID, see README).
 USER node
 EXPOSE 3000
 CMD ["npm", "start"]
