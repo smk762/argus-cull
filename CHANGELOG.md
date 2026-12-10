@@ -7,6 +7,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 ### Fixed
 
 - **The labels folder goes to `CULL_UID`:`CULL_GID`, not always uid 1000** (#172). The web container runs as the same ids (default `1000:1000`, unchanged), so a host user with another uid sets theirs in `.env` and keeps their label files. `labels-owner` refuses an id that is not a number before it changes anything.
+- **The `licence` check skips only the two files that state the agpl-import rule** (`CLAUDE.md`, ADR 0006), not the whole `docs/adr/`, `web/content/curator/` and `web/vendor/` trees or the lockfile, so a suppression in code under them fails CI again (#171).
 
 ## [0.7.0] - 2026-12-10
 
