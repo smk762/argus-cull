@@ -91,15 +91,27 @@ class CuratorDrift(unittest.TestCase):
     def test_only_this_repos_old_sync_prs_are_closed(self) -> None:
         self.assertIn("(.isCrossRepository | not) and (.headRefName | startswith(\"sync/curator-\"))", self.blocks["publish"])
 
+    def test_a_patch_that_adds_a_symlink_is_refused_before_the_checks_read_it(self) -> None:
+        gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
+        check = gate.index("git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 '")
+        self.assertIn("exit 1", gate[check:].split("fi\n", 1)[0])
+        self.assertLess(check, gate.index("python3 scripts/sync_check.py"))
+
+    def test_a_failed_publish_step_still_opens_the_issue(self) -> None:
+        issue = self.blocks["publish"].rsplit("\n      - ", 1)[1]
+        self.assertIn("gh issue create", issue)
+        self.assertTrue(issue.startswith("if: always() && ("), issue.split("\n", 1)[0])
+
 
 class Ci(unittest.TestCase):
     web = jobs((WORKFLOWS / "ci.yml").read_text())["web"]
 
-    def test_an_empty_deny_list_fails_except_on_a_forks_pull_request(self) -> None:
+    def test_an_empty_deny_list_fails_except_on_a_forks_or_dependabots_pull_request(self) -> None:
         step = self.web.split("npm run docs:check", 1)[0].rsplit("\n      - ", 1)[1]
-        self.assertIn('if [ "$FORK" != "true" ]; then', step)
+        self.assertIn('if [ "$NO_SECRETS" != "true" ]; then', step)
         self.assertIn("exit 1", step)
-        self.assertIn("FORK: ${{ github.event.pull_request.head.repo.fork || false }}", self.web)
+        # GitHub withholds Actions secrets from both; the PR's author, not the run's actor, so a re-run keeps it.
+        self.assertIn("NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}", self.web)
         self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
 
 
