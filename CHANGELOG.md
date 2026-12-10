@@ -4,17 +4,31 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-10
+
+**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
+
 ### Security
 
-- **Compose publishes the page and the curator on loopback only.** Set `CULL_PUBLISH_IP` in `.env` (this host's LAN address, or `0.0.0.0`) to open them to other devices; neither has a login. A setup that opened the page from another device needs that line.
-- **`CURATOR_ALLOW_DELETE` is off by default**: Delete takes only under-18 frames with an exposed reading unless `.env` sets it to `1`.
-- The `labels-owner` one-shot skips symlinks and never follows one, so a link in the labels folder cannot re-own a host file outside it.
-- The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`: retina 0.2 leaves SingGuard's admin routes open when it is empty.
-- **Curator writes carry its service token, and the browser never holds it** (argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin, and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
+- **Curator writes carry its service token, and the browser never holds it** (#175, argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin, and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
+- **Compose exposes nothing without a login by default** (#162, ADR 0010):
+  - the page (3000) and the curator (8101) bind to `127.0.0.1` unless `CULL_PUBLISH_IP` names another address, and SingGuard's port is always loopback;
+  - delete-any is off unless `.env` turns it on;
+  - the labels one-shot skips symlinks and never follows one when it chowns (`! -type l`, `chown -h`), so a link in the folder cannot hand a host file to uid 1000;
+  - SingGuard's entrypoint refuses to start without `ARGUS_ADMIN_TOKEN`, which retina before 0.4 left open when empty.
+- The web container runs as the unprivileged `node` user (#157).
+- **Secrets and write tokens stay away from unreviewed code** (#163, #167):
+  - Curator drift is split in two. `record` installs and runs the new curator commit with a read-only token and no secret, and hands on a patch of the sync paths alone. `publish` never runs curator code: it applies that patch, refuses anything outside `SYNC_PATHS` (renames included), and only then runs the opsec gate with the private deny-list.
+  - A tag or dispatch deploys only a commit whose CI passed on a push to `dev` or `main`, and a dispatch runs only from `dev`, `main` or a `v*` tag.
+  - A running Pages deploy is never cancelled by a newer one.
+- **The private deny-list is required** (#166, #167): an empty `OPSEC_DENYLIST` fails CI's docs check, every deploy (staging included) and the drift sync's gate. A fork's or Dependabot's pull request, which GitHub gives no secrets, warns instead, and the push to `dev` re-checks it (#170).
+- Third-party actions are pinned to commit SHAs (#156), argus-ci to its v1.0.0 release by SHA, with Dependabot proposing each later release as a PR (#159); Dependabot waits 7 days before proposing a new release (#160).
+- `record_tape.py` opens only `http(s)` curators, redirects included, so a saved scan cannot pull in `file://` or `ftp://` (#156, #160). It honours `http_proxy` and `https_proxy`, and no other proxy scheme (#170).
+- The drift sync refuses a patch that adds a symlink, and files an issue even when a publish step fails (#170).
 
 ### Changed
 
-- **The GPU lock directory moves to `/run/argus-gpu`, `root:argus` mode `2770`** (argus-cortex
+- **The GPU lock directory moves to `/run/argus-gpu`, `root:argus` mode `2770`** (#174, argus-cortex
   [#294](https://github.com/smk762/argus-cortex/issues/294), [#316](https://github.com/smk762/argus-cortex/pull/316), ADR-0014).
   The compose default for `ARGUS_GPU_LOCK_DIR`, `.env.example` and the README change from `/tmp/argus-gpu`. The
   imported curator docs (`web/content/curator/docs/gpu.md`) still say `/tmp/argus-gpu` until the next
@@ -23,7 +37,27 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
   `/etc/tmpfiles.d/argus-gpu.conf`, then `sudo systemd-tmpfiles --create /etc/tmpfiles.d/argus-gpu.conf`. If `.env`
   sets `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu`, change it to `/run/argus-gpu`. Every GPU service on the host (curator,
   lens, forge, retina) must switch together, or they lock different files and stop excluding each other.
-- CI calls argus-ci at its `v1.0.0` release, pinned by commit SHA, instead of the moving `@v1` tag; Dependabot proposes each later argus-ci release as a PR.
+- **Curator moves to `dev` at 6060f5aaf** (`0.21.1.dev130+g6060f5aaf`), from c0eae757a (#149, #176). The fixture, its recorded scan, the compose build and the imported docs move with it.
+- After a delete or a move, the page takes the curator's own recount of the scan (totals, regrouped near-duplicates, identities), not one it worked out itself (#167). Until the curator answers, the counts are read off the rows left, and a slower, older recount never overwrites a newer one (#170).
+- The release workflow tags `latest` only for a final `vX.Y.Z` release (#164).
+- `CLAUDE.md` gives the setup commands (#169).
+
+### Fixed
+
+- The NudeNet sort ranks by the reading the blur uses (the highest exposed class, or the exposed score) (#156). A record with nothing exposed scored sorts last both ways, as unscored, not first as a 0 reading (#170).
+- Sort by policy follows a frame's policy override (#150). An empty exposed-label selection is named rather than left out (#150).
+- The keep set is read only for the scan on screen (#153).
+- The URL keeps face names and the NudeNet threshold across a reload (#161). The page fails fast on a bad blur score (#161), and the content rating comes from the curator (#161).
+- `record_tape.py`:
+  - swaps only absolute folder and root paths (#150);
+  - swaps re-derived veils in whole (#156);
+  - resolves `--images` itself, so a relative or symlinked folder works (#167);
+  - makes the veils folder's missing parents (#167).
+- The workflow, compose and licence tests check what they claim:
+  - compose ports in every short form, with a long-form entry failing loudly;
+  - SingGuard's entrypoint run under `sh`;
+  - the licence scan reads files that are not UTF-8 and numbers lines as `grep -n` does (#167, #169).
+- A test fails on any coupling to the GPU runtime another repo owns: cull reaches GPU work only through argus-curator (#152).
 
 ## [0.6.0] - 2026-12-03
 
