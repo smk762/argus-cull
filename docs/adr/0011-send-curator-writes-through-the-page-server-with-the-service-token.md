@@ -39,7 +39,8 @@ $ARGUS_CURATOR_API_TOKEN`. Inside its container the curator binds `0.0.0.0`, so 
 The browser sends the curator writes it makes (`POST /scan/folder/stream`, `/scan/{id}/cancel`, `/scan/{id}/delete`,
 `/scan/{id}/select`, `/scans/purge`, `/export/stream`, and `DELETE /scan/{id}`) to `/api/curator/...` on the page's
 server. The route takes only those, refuses a request whose `Origin` is not the page's host or whose `Sec-Fetch-Site`
-is not `same-origin`, and sends it on to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. The curator's reply, SSE
+is not `same-origin`, refuses a page opened by a DNS name that `CURATOR_CORS_ORIGINS` does not list (DNS rebinding),
+and sends it on to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. The curator's reply, SSE
 streams included, goes back as it arrives. The token follows cortex's `peers.peer_auth_headers` rule: it is withheld
 over plain http unless the host is loopback or listed in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Compose lists
 `argus-curator:8101`, passes the token to both services, and points the web service at `http://argus-curator:8101`.

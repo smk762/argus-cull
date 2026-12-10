@@ -96,6 +96,14 @@ class ComposeExposure(unittest.TestCase):
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
         self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
 
+    def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
+        # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
+        self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))
+        self.assertIn(":/home/curator/.cache/argus_curator\n", BLOCKS["argus-curator"])
+
+    def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
+        self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
+
     def labels_owner_script(self) -> str:
         line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
         # One flow sequence on one line; a multi-line command fails here rather than being half read.

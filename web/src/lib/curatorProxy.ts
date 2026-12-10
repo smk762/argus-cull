@@ -16,6 +16,8 @@ export const PLAIN_HTTP_KEY_HOSTS_VAR = "ARGUS_PLAIN_HTTP_KEY_HOSTS";
 /** Where this page's server reaches the curator: the suite-wide peer URL name (cortex `peers.peer_env`). */
 export const URL_VAR = "ARGUS_CURATOR_URL";
 export const DEFAULT_SERVER_URL = "http://localhost:8101";
+/** The page origins the curator takes calls from; a page opened by a DNS name must be in it to write. */
+export const ORIGINS_VAR = "CURATOR_CORS_ORIGINS";
 
 /** Request bodies are small JSON (a scan request, a filter, a list of paths). */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -112,20 +114,26 @@ export function curatorAuthHeaders(url: string, env: Env): { headers: Record<str
 }
 
 /** A browser write must come from this page. A cross-site form or `no-cors` fetch would otherwise borrow the token:
-the Origin header must name this host, and `Sec-Fetch-Site`, when sent, must say same-origin. */
-export function sameOrigin(headers: Headers): boolean {
+the Origin header must name this host, and `Sec-Fetch-Site`, when sent, must say same-origin.
+
+That alone passes DNS rebinding, where another site's name resolves here and is both Origin and Host. So, as the
+curator's own write guard does, a DNS name must also be listed, in CURATOR_CORS_ORIGINS (the curator refuses such a
+page's reads without it anyway). localhost and IP addresses cannot be rebound, and need no entry. */
+export function sameOrigin(headers: Headers, env: Env): boolean {
   const site = headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin") return false;
   const origin = headers.get("origin");
   if (!origin) return false;
-  let originHost: string;
+  let from: URL;
   try {
-    originHost = new URL(origin).host;
+    from = new URL(origin);
   } catch {
     return false;
   }
   const host = headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host");
-  return !!host && originHost.toLowerCase() === host.toLowerCase();
+  if (!host || from.host !== host.toLowerCase()) return false;
+  if (from.hostname === "localhost" || from.hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(from.hostname)) return true;
+  return (env[ORIGINS_VAR] ?? "").split(",").some((entry) => entry.trim().toLowerCase().replace(/\/$/, "") === from.origin);
 }
 
 export interface Upstream {
@@ -144,15 +152,40 @@ function refuse(detail: string, status: number): Response {
 
 const warned = new Set<string>();
 
+/** The request body, or null once it passes MAX_BODY_BYTES: a chunked one names no length to check first. */
+async function readBody(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body;
+}
+
 /** Forward one page write to the curator with the token, and hand its reply back as it streams. */
 export async function proxyCuratorWrite(request: Request, env: Env, send: Send): Promise<Response> {
   const path = new URL(request.url).pathname.slice(PROXY_PREFIX.length);
   if (!isProxiedWrite(request.method, path)) return refuse(`not a curator write this page makes: ${request.method} ${path}`, 404);
-  if (!sameOrigin(request.headers)) return refuse("curator writes are taken only from this page", 403);
+  if (!sameOrigin(request.headers, env)) return refuse(`curator writes are taken only from this page; opened by a host name, its origin must be in ${ORIGINS_VAR}`, 403);
   const length = Number(request.headers.get("content-length") ?? "0");
   if (length > MAX_BODY_BYTES) return refuse("request body too large", 413);
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.byteLength > MAX_BODY_BYTES) return refuse("request body too large", 413);
+  const body = await readBody(request);
+  if (!body) return refuse("request body too large", 413);
 
   const base = serverCuratorUrl(env);
   const url = `${base}${path}`;
@@ -168,8 +201,11 @@ export async function proxyCuratorWrite(request: Request, env: Env, send: Send):
   try {
     reply = await send(url, { method: request.method, headers, body: body.byteLength ? body : null, signal: request.signal });
   } catch (err: unknown) {
-    // The URL may be a LAN address: name the variable, not the value.
-    return refuse(`could not reach the curator (${URL_VAR}): ${err instanceof Error ? err.message : "request failed"}`, 502);
+    // The URL may be a LAN address, and node's message repeats it ("connect ECONNREFUSED 10.0.0.5:8101"): name the
+    // variable and the error code, and leave the message to the server's log.
+    console.warn("curator proxy:", err);
+    const code = err instanceof Error && "code" in err && typeof err.code === "string" ? err.code : "request failed";
+    return refuse(`could not reach the curator (${URL_VAR}): ${code}`, 502);
   }
   const out = new Headers();
   out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");

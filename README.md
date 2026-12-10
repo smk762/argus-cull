@@ -23,8 +23,12 @@ What this UI needs live, what its mock or recording stands in for, and the no-GP
 cp .env.example .env
 # The curator's service token: its writes answer 503 without one.
 echo "ARGUS_CURATOR_API_TOKEN=$(openssl rand -hex 32)" >> .env
+# The curator runs as uid 1000. Docker would make these as root, and it could not write them.
+mkdir -p out ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface
 docker compose up --build
 ```
+
+If your uid is not 1000, give those four folders to it: `sudo chown -R 1000:1000 out ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface`.
 
 The UI is http://localhost:3000 and the curator is http://localhost:8101. The first `up` builds the curator from its `dev` branch, so it takes a while. The curator image wants an NVIDIA GPU (see below for the CPU image). SingGuard is off until `ARGUS_CURATOR_SINGGUARD_URL` is set in `.env`. Curator version history for the features this page uses is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -97,7 +101,7 @@ For a folder that is one set of one person, *Set: one person* under the form's *
 
 The sidebar has two parts. *Display* changes only what the grid shows: *Unblur NSFW*, and *Hide rejected*, which hides every image outside the keep set. *Keep set* holds the filters that decide what is kept; *Clear all* beside its heading unticks them all and puts the sliders back to their defaults. The scene, environment, garment, pose, cluster and SingGuard rule lists show how many images match, and hide the options that match none. *Policies counted* lists every policy the scan ran with its flag count: unticking one drops its verdicts from the blur, the shields, the counts, the keep set and *Run stats* without another scan, so one run can be read under each policy alone. Ages show to one decimal, so 17.6 does not read as 18.
 
-The grid sorts by scan order, file name, quality, NudeNet score, policy verdict, youngest age, head pose or face cluster. *Delete* removes any selected image from disk when the curator allows it (`CURATOR_ALLOW_DELETE=1` in `.env`, off by default; `/health` says `delete_any`). The curator has no login, so turning it on lets any client that reaches its port delete source images. Otherwise it takes only under-18 frames with an exposed reading of 0.2 or more. After a delete, the counts and *Run stats* are recalculated on the page; face clusters, the set age and near-duplicate links stay as scanned until a rescan.
+The grid sorts by scan order, file name, quality, NudeNet score, policy verdict, youngest age, head pose or face cluster. *Delete* removes any selected image from disk when the curator allows it (`CURATOR_ALLOW_DELETE=1` in `.env`, off by default; `/health` says `delete_any`). The page has no login, so turning it on lets any client that reaches it delete source images. Otherwise it takes only under-18 frames with an exposed reading of 0.2 or more. After a delete, the page takes the curator's recount: totals, near-duplicate groups and identities.
 
 *Run stats* saves a JSON summary of the run for comparing runs: the versions and config, the keep-set filters, pass and reject counts with reasons, the ages read (face, body-only, set, and how many fall near 18), NudeNet and EraX bands, each policy's flag rate and rules, verdict agreement, labels, and what stayed blurred. A file saved with policies switched off is named `…-without-<policy>` and lists them.
 

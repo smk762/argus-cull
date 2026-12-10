@@ -197,8 +197,11 @@ class Curator:
         if urllib.parse.urlsplit(url).scheme not in ("http", "https"):
             raise SystemExit(f"refusing a non-http(s) URL: {url!r}")
         data = None if body is None else json.dumps(body).encode()
-        headers = {"Content-Type": "application/json", **auth_headers(url, os.environ)} if data else {}
-        request = urllib.request.Request(url, data=data, headers=headers)
+        request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
+        if data:
+            # Unredirected: urllib copies ordinary headers onto a redirect, to whatever host it names.
+            for name, value in auth_headers(url, os.environ).items():
+                request.add_unredirected_header(name, value)
         with HTTP_ONLY.open(request, timeout=120) as response:
             return response.read()
 

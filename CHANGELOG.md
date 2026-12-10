@@ -6,11 +6,11 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [0.7.0] - 2026-12-10
 
-**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
+**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. The curator container now runs as uid 1000, not root, with its caches at `/home/curator`: before the first `up`, run `sudo chown -R 1000:1000 ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface` and the same on the export folder (`CURATED_OUTPUT_ROOT_PATH`, `./out`), and change any `/root/...` curator path in your `compose.override.yaml`. The source folder must be writable by uid 1000 too for Move and Delete. If `NEXT_PUBLIC_CURATOR_URL` names another curator, or you run the web image without this compose file, set `ARGUS_CURATOR_URL` on the web container to that curator, or the page's writes go to `argus-curator:8101` (`localhost:8101` without compose) instead. See ADR 0010 and ADR 0011.
 
 ### Security
 
-- **Curator writes carry its service token, and the browser never holds it** (#175, argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin, and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
+- **Curator writes carry its service token, and the browser never holds it** (#175, argus-cortex ADR-0012, curator#287, ADR 0011). The page sends scan, select, export, delete, stop and purge to its own server, `/api/curator/...`, which takes only those writes and only from the page's origin (one opened by a DNS name must be listed in `CURATOR_CORS_ORIGINS`), and sends them to `ARGUS_CURATOR_URL` with `ARGUS_CURATOR_API_TOKEN`. Reads stay direct. Compose passes the token to the curator and the page, and lists `argus-curator:8101` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. **Set `ARGUS_CURATOR_API_TOKEN` in `.env`**: a curator with cortex 0.20 answers every write `503` without one. `scripts/record_tape.py` sends it on `POST /scan/{id}/select`. Over plain http the token goes only to loopback or a listed host.
 - **Compose exposes nothing without a login by default** (#162, ADR 0010):
   - the page (3000) and the curator (8101) bind to `127.0.0.1` unless `CULL_PUBLISH_IP` names another address, and SingGuard's port is always loopback;
   - delete-any is off unless `.env` turns it on;
@@ -30,9 +30,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 - **The GPU lock directory moves to `/run/argus-gpu`, `root:argus` mode `2770`** (#174, argus-cortex
   [#294](https://github.com/smk762/argus-cortex/issues/294), [#316](https://github.com/smk762/argus-cortex/pull/316), ADR-0014).
-  The compose default for `ARGUS_GPU_LOCK_DIR`, `.env.example` and the README change from `/tmp/argus-gpu`. The
-  imported curator docs (`web/content/curator/docs/gpu.md`) still say `/tmp/argus-gpu` until the next
-  `make sync-curator` pulls the curator commit that changes them.
+  The compose default for `ARGUS_GPU_LOCK_DIR`, `.env.example` and the README change from `/tmp/argus-gpu`.
   **Upgrading:** create the directory with the tmpfiles.d line `d /run/argus-gpu 2770 root argus -` in
   `/etc/tmpfiles.d/argus-gpu.conf`, then `sudo systemd-tmpfiles --create /etc/tmpfiles.d/argus-gpu.conf`. If `.env`
   sets `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu`, change it to `/run/argus-gpu`. Every GPU service on the host (curator,
@@ -49,6 +47,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - The NudeNet sort ranks by the reading the blur uses (the highest exposed class, or the exposed score) (#156). A record with nothing exposed scored sorts last both ways, as unscored, not first as a 0 reading (#170).
 - Sort by policy follows a frame's policy override (#150). An empty exposed-label selection is named rather than left out (#150).
 - The keep set is read only for the scan on screen (#153).
+- The curator's caches and models mount under `/home/curator`, where the uid-1000 curator image can reach them. Under `/root`, as in 0.6.0, the new curator could not start.
 - The URL keeps face names and the NudeNet threshold across a reload (#161). The page fails fast on a bad blur score (#161), and the content rating comes from the curator (#161).
 - `record_tape.py`:
   - swaps only absolute folder and root paths (#150);
@@ -59,6 +58,9 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
   - compose ports in every short form, with a long-form entry failing loudly;
   - SingGuard's entrypoint run under `sh`;
   - the licence scan reads files that are not UTF-8 and numbers lines as `grep -n` does (#167, #169).
+- The write proxy's `502` names the error code, not the curator's address, and it stops reading a chunked body at the size cap.
+- `record_tape.py` does not carry the curator's token onto a redirect.
+- The `licence` check catches semgrep's short suppression marker too, and CI runs all the scripts' tests.
 - A test fails on any coupling to the GPU runtime another repo owns: cull reaches GPU work only through argus-curator (#152).
 
 ## [0.6.0] - 2026-12-03

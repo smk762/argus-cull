@@ -45,11 +45,12 @@ services:
       - ARGUS_PLAIN_HTTP_KEY_HOSTS=${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
       - CURATOR_SOURCE_PATH=/data/images
       - CURATOR_EXPORT_PATH=/data/out
-      - CURATOR_CACHE_DIR=/root/.cache/argus_curator/scans
-      - HF_HOME=/root/.cache/huggingface
-      - ARGUS_CURATOR_MIVOLO_MODEL=/root/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
-      - ARGUS_CURATOR_PLACES365_MODEL=/root/.cache/argus_curator/models/places365_resnet18.onnx
-      - ARGUS_CURATOR_GARMENTS_MODEL=/root/.cache/argus_curator/models/yolos_fashionpedia.onnx
+      # The image runs as uid 1000 with HOME=/home/curator, so its caches are mounted there: it cannot enter /root.
+      - CURATOR_CACHE_DIR=/home/curator/.cache/argus_curator/scans
+      - HF_HOME=/home/curator/.cache/huggingface
+      - ARGUS_CURATOR_MIVOLO_MODEL=/home/curator/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
+      - ARGUS_CURATOR_PLACES365_MODEL=/home/curator/.cache/argus_curator/models/places365_resnet18.onnx
+      - ARGUS_CURATOR_GARMENTS_MODEL=/home/curator/.cache/argus_curator/models/yolos_fashionpedia.onnx
       # The detector servers. Each is curator's own variable if .env sets it,
       # else the suite-wide ARGUS_<PEER>_URL from .env or the shell (the names
       # every Argus service reads, argus-cortex's peer_url), else the service
@@ -96,8 +97,8 @@ services:
       - CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
-      # with an exposed reading, the rule before 0.12. The curator has no login, so
-      # 1 lets any client that reaches its port delete source images.
+      # with an exposed reading, the rule before 0.12. The page has no login, so 1
+      # lets any client that reaches it delete source images.
       - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
@@ -117,9 +118,9 @@ services:
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images
       # The curated output root (CURATED_OUTPUT_ROOT_PATH in .env).
       - ${CURATED_OUTPUT_ROOT_PATH:-./out}:/data/out
-      - ~/.cache/argus_curator:/root/.cache/argus_curator
-      - ~/.cache/huggingface:/root/.cache/huggingface
-      - ~/.insightface:/root/.insightface
+      - ~/.cache/argus_curator:/home/curator/.cache/argus_curator
+      - ~/.cache/huggingface:/home/curator/.cache/huggingface
+      - ~/.insightface:/home/curator/.insightface
       # The host-wide GPU lease's lock directory, shared with argus-lens and every
       # other GPU service on the host (argus-cortex docs/gpu.md, ADR-0014):
       # root:argus 2770, reached through the argus group (group_add below), made
@@ -363,6 +364,9 @@ services:
       # on the compose network unless .env names another (then the same curator NEXT_PUBLIC_CURATOR_URL names).
       - ARGUS_CURATOR_URL=${ARGUS_CURATOR_URL:-http://argus-curator:8101}
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
+      # A page opened by a DNS name may write only if its origin is in this list (the curator's own, above): under
+      # DNS rebinding another site's name is both Origin and Host. localhost and IP addresses need no entry.
+      - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
       # The token goes over plain http only to loopback or a host listed here; the bundled curator is on
       # this compose network, so it is listed. Anything .env adds is kept.
       - ARGUS_PLAIN_HTTP_KEY_HOSTS=argus-curator:8101,${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
