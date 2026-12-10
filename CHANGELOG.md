@@ -4,14 +4,9 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
-### Fixed
-
-- **The labels folder goes to `CULL_UID`:`CULL_GID`, not always uid 1000** (#172). The web container runs as the same ids (default `1000:1000`, unchanged), so a host user with another uid sets theirs in `.env` and keeps their label files. `labels-owner` refuses an id that is not a number before it changes anything.
-- **The `licence` check skips only the two files that state the agpl-import rule** (`CLAUDE.md`, ADR 0006), not the whole `docs/adr/`, `web/content/curator/` and `web/vendor/` trees or the lockfile, so a suppression in code under them fails CI again (#171).
-
 ## [0.7.0] - 2026-12-10
 
-**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as the `node` user (uid 1000), and a one-shot gives it the labels folder. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
+**Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. See ADR 0010 and ADR 0011.
 
 ### Security
 
@@ -49,6 +44,8 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Fixed
 
+- **The labels folder goes to `CULL_UID`:`CULL_GID`, not always uid 1000** (#172). The web container runs as the same ids (default `1000:1000`, unchanged), so a host user with another uid sets theirs in `.env` and keeps their label files. `labels-owner` refuses an id that is not a number before it changes anything.
+- **The `licence` check skips only the two files that state the agpl-import rule** (`CLAUDE.md`, ADR 0006), not the whole `docs/adr/`, `web/content/curator/` and `web/vendor/` trees or the lockfile, so a suppression in code under them fails CI again (#171).
 - The NudeNet sort ranks by the reading the blur uses (the highest exposed class, or the exposed score) (#156). A record with nothing exposed scored sorts last both ways, as unscored, not first as a 0 reading (#170).
 - Sort by policy follows a frame's policy override (#150). An empty exposed-label selection is named rather than left out (#150).
 - The keep set is read only for the scan on screen (#153).
