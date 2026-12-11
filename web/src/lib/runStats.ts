@@ -1,4 +1,4 @@
-import { bodyAges, DEFAULT_BLUR, isMinorExposed, measuredAges, mivoloAges, MINOR_AGE_YEARS, revealHeld, shouldBlur, usesSetAge, youngestAge, type BlurPolicy } from "./chunks";
+import { blurChecks, blurLine, bodyAges, DEFAULT_BLUR, exposedReading, isMinorExposed, measuredAges, mivoloAges, MINOR_AGE_YEARS, revealHeld, shouldBlur, usesSetAge, youngestAge, type BlurPolicy } from "./chunks";
 import { bandOf, cohortStats, type Band, type CohortConfig } from "./cohorts";
 import type { ImageLabel } from "./labels";
 import { ratingCounts } from "./moderation";
@@ -13,6 +13,8 @@ export interface RunContext {
   /** The request the keep set was selected with, as sent to the curator. */
   filters?: SelectRequest | null;
   blur?: BlurPolicy;
+  /** The checks the grid blurred on (`blurChecks`), so the counts match the screen. */
+  pending?: readonly string[];
   /** Names given to face clusters on this page. */
   faceNames?: Record<string, string>;
   /** Policies switched off in the sidebar; the summary passed in has already left them out. */
@@ -279,17 +281,18 @@ export function runStats(
   const cascade = cascadeCounts(images);
 
   const blur = context.blur ?? DEFAULT_BLUR;
+  const pending = context.pending ?? blurChecks([], summary, null);
   const blurReasons = { held_minor_or_pending: 0, nudenet_score: 0, erax_only: 0, policy: 0 };
   let blurred = 0;
   let withUnblur = 0;
   for (const image of images) {
     const policyOverride = override(image.rel_path);
-    if (shouldBlur(image, [], { ...blur, unblurNsfw: true }, policyOverride)) withUnblur += 1;
-    if (!shouldBlur(image, [], { ...blur, unblurNsfw: false }, policyOverride)) continue;
+    if (shouldBlur(image, pending, { ...blur, unblurNsfw: true }, policyOverride)) withUnblur += 1;
+    if (!shouldBlur(image, pending, { ...blur, unblurNsfw: false }, policyOverride)) continue;
     blurred += 1;
     // The same order shouldBlur tests in, so each blurred frame has one reason.
-    if (revealHeld(image, [])) blurReasons.held_minor_or_pending += 1;
-    else if ((image.nsfw?.exposed_score ?? -1) >= blur.exposedScore) blurReasons.nudenet_score += 1;
+    if (revealHeld(image, pending)) blurReasons.held_minor_or_pending += 1;
+    else if (image.nsfw != null && exposedReading(image) >= blurLine(image, blur)) blurReasons.nudenet_score += 1;
     else if (image.nudenet_failed && image.nsfw != null) blurReasons.erax_only += 1;
     else if (effectiveUnsafe(image, policyOverride) === true) blurReasons.policy += 1;
   }

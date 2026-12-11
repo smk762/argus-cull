@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BLUR, shouldBlur } from "./chunks";
+import { awaitingChecks, blurChecks, DEFAULT_BLUR, shouldBlur } from "./chunks";
 import { parseScan, parseTape, replaySteps, tapeFileUrl, tapeVeilUrl } from "./tape";
 import { mergeChunk } from "./chunks";
 import type { ImageResult, ScanSummary } from "./types";
@@ -96,6 +96,50 @@ describe("veilFor on the recorded scan", () => {
     const base = nudeFlag;
     const minor = { ...base, faces: base.faces!.map((face) => ({ ...face, attributes: { ...face.attributes!, age_years: 16 } })) };
     expect(veilFor(minor, [], { ...DEFAULT_BLUR, unblurNsfw: true })).toMatchObject({ kind: "minor", strength: "medium", unblur: false });
+  });
+
+  it("holds a frame NudeNet missed once nothing is pending, whatever the settings", () => {
+    const missed = { ...frame("A_cafe.jpg"), nsfw: null };
+    const on = { nsfw_config: { enabled: true } };
+    const off = { nsfw_config: { enabled: false } };
+    const scans: [string, Parameters<typeof blurChecks>][] = [
+      ["a finished scan whose NudeNet failed on it", [[], on, { nudenet: true }]],
+      ["the same, after the server lost NudeNet", [[], on, { nudenet: false }]],
+      ["a dropped stream or a scan that died: the summary says NudeNet did not run", [[], off, { nudenet: true }]],
+      ["a live scan past NudeNet, before its final summary", [["guard"], off, { nudenet: true }]],
+      ["a curator that cannot be asked", [[], off, null]],
+    ];
+    for (const [name, args] of scans) {
+      const pending = blurChecks(...args);
+      expect(shouldBlur(missed, pending, { exposedScore: 1, policyBlur: false, unblurNsfw: true }), name).toBe(true);
+      expect(veilFor(missed, pending, DEFAULT_BLUR), name).toMatchObject({ kind: "held", unblur: false, headline: "Held: not checked by NudeNet" });
+      // Not "scanning": nothing is coming.
+      expect(awaitingChecks(missed, pending), name).toBe(false);
+      // A scored frame is untouched.
+      expect(veilFor(frame("A_cafe.jpg"), pending, DEFAULT_BLUR), name).toBe(null);
+    }
+    // While NudeNet runs it still says scanning; with NudeNet off everywhere the frame shows as before.
+    expect(veilFor(missed, blurChecks(["nsfw"], off, { nudenet: true }), DEFAULT_BLUR)).toMatchObject({ kind: "scanning" });
+    expect(shouldBlur(missed, blurChecks([], off, { nudenet: false }))).toBe(false);
+  });
+
+  it("veils a frame with no age from 0.2, and the viewer may unblur it", () => {
+    const at = (exposed_score: number, more: object = {}) => ({ passed: true, nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: exposed_score }, exposed_score }, ...more }) as unknown as ImageResult;
+    const mivolo = (age_years: number) => ({ age_years, age_source: "mivolo" });
+    const veil = veilFor(at(0.2), [], DEFAULT_BLUR)!;
+    expect(veil).toMatchObject({ kind: "nudenet", unblur: true });
+    expect(veil.detail).toContain("Frames with no age at 0.20 or more");
+    expect(shouldBlur(at(0.2), [], { ...DEFAULT_BLUR, unblurNsfw: true })).toBe(false);
+    expect(shouldBlur(at(0.19), [])).toBe(false);
+    // A FairFace bracket is not an age; a raised blur score does not raise this line, and a lower one lowers it.
+    expect(shouldBlur(at(0.2, { primary_face_attributes: { age: "20-29", age_years: 25, age_source: "fairface" } }), [])).toBe(true);
+    expect(shouldBlur(at(0.2), [], { exposedScore: 0.6, policyBlur: false })).toBe(true);
+    expect(shouldBlur(at(0.1), [], { exposedScore: 0.05, policyBlur: false })).toBe(true);
+    // Any adult age, from a face, a body or the set, keeps the ordinary line.
+    for (const aged of [{ primary_face_attributes: mivolo(30) }, { people: [{ face_index: null, ...mivolo(30) }] }, { set_age: { years: 30 } }]) {
+      expect(shouldBlur(at(0.24, aged), [])).toBe(false);
+      expect(veilFor(at(0.25, aged), [], DEFAULT_BLUR)!.detail).toContain("Frames at 0.25 or more");
+    }
   });
 
   it("names the policy and rule that flagged", () => {

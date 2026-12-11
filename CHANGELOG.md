@@ -4,6 +4,15 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Security
+
+- **A frame NudeNet never scored stays blurred after the scan.** Once nothing was pending, a frame whose NudeNet check failed, one left over when the scan stream dropped, and one in a scan that died before NudeNet finished all showed unblurred. They now read *Held: not checked by NudeNet*, and no setting lifts it. The same holds a scan made without NudeNet when the server has it now: scan again to see its frames.
+- **A frame with no age blurs from an exposed reading of 0.2, not 0.25.** The under-18 hold needs an age, so a faceless frame between the two showed. The viewer may unblur it, as any NudeNet flag.
+
+### Fixed
+
+- A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
+
 ## [0.7.0] - 2026-12-10
 
 **Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. The curator container now runs as uid 1000, not root, with its caches at `/home/curator`: before the first `up`, run `sudo chown -R 1000:1000 ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface` and the same on the export folder (`CURATED_OUTPUT_ROOT_PATH`, `./out`), and change any `/root/...` curator path in your `compose.override.yaml`. The source folder must be writable by uid 1000 too for Move and Delete. If `NEXT_PUBLIC_CURATOR_URL` names another curator, or you run the web image without this compose file, set `ARGUS_CURATOR_URL` on the web container to that curator, or the page's writes go to `argus-curator:8101` (`localhost:8101` without compose) instead. See ADR 0010 and ADR 0011.

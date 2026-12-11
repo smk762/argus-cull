@@ -6,7 +6,7 @@ import { cancelScan, deleteImages, exportScan, getCaptions, getCohorts, getDetec
 import { LIGHTBOX_DEMO_URL, LIGHTBOX_REPO_URL, OFF, REPO_URL, staticDemo } from "@/lib/demo";
 import { loadTape } from "@/lib/staticApi";
 import type { Tape } from "@/lib/tape";
-import { ASCENDING_SORTS, DEFAULT_BLUR, facesRan, filterByAge, filterByFaces, filterByKeep, folderLabel, isMinorExposed, mergeChunk, sortImages, type BlurPolicy, type FaceView, type GridSort, type KeepView, type SortDirection } from "@/lib/chunks";
+import { ASCENDING_SORTS, blurChecks, DEFAULT_BLUR, facesRan, filterByAge, filterByFaces, filterByKeep, folderLabel, isMinorExposed, mergeChunk, sortImages, type BlurPolicy, type FaceView, type GridSort, type KeepView, type SortDirection } from "@/lib/chunks";
 import { autoTags, cohortStats, effectiveTags, EMPTY_COHORTS, filterByTag, type Caption, type CohortConfig } from "@/lib/cohorts";
 import { downloadText } from "@/lib/download";
 import { fetchMissingCaptions } from "@/lib/captionBatches";
@@ -61,6 +61,7 @@ import { ScanDialog } from "./ScanDialog";
 import { ScansTable } from "./ScansTable";
 
 /** The static demo build (make pages): data from the recorded tape, no curator, no API routes. */
+const NO_CHECKS: readonly string[] = [];
 const STATIC = staticDemo();
 const LIGHTBOX_URL = STATIC ? LIGHTBOX_DEMO_URL : LIGHTBOX_REPO_URL;
 
@@ -639,6 +640,10 @@ export function CullApp() {
   }
 
   /** The Run stats JSON for the scan on screen: the button's download, and the copy an export writes beside its manifest. */
+  const active = scanList?.active ?? null;
+  const running = scanning ? pendingChecks : active && active.scan_id === summary?.scan_id ? active.pending_checks : NO_CHECKS;
+  /** The checks each frame's blur waits on, with a hold on any frame NudeNet missed. */
+  const pending = useMemo(() => blurChecks(running, summary, detectors), [running, summary, detectors]);
   function currentRunStats() {
     if (!summary) return null;
     return runStats(summary, keepSet, labels, tags, cohorts, policyNames, new Date(), {
@@ -646,6 +651,7 @@ export function CullApp() {
       cullVersion: CULL_VERSION,
       filters: selectionRequest.current,
       blur,
+      pending,
       faceNames: view.faceNames,
       policiesOff: offPolicies,
     });
@@ -830,11 +836,6 @@ export function CullApp() {
     if ("tag" in patch) setTag(patch.tag ?? null);
     if (view.page !== 1) replaceView({ ...view, page: 1 });
   }
-  const pending = useMemo(() => {
-    if (scanning) return pendingChecks;
-    if (scanList?.active && scanList.active.scan_id === summary?.scan_id) return scanList.active.pending_checks;
-    return [];
-  }, [scanning, pendingChecks, scanList?.active, summary?.scan_id]);
   /** Why each veiled frame is veiled, for the People cards; the grid and detail view work it out per frame. */
   const veils = useMemo(() => {
     const veiled = new Map<string, Veil>();

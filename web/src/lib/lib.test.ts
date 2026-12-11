@@ -584,7 +584,8 @@ describe("scan chunks", () => {
   });
 
   it("lifts the blur under the NudeNet line and puts it back when policy flags the image", () => {
-    const low = { nsfw: { detections: [], labels: {}, exposed_score: 0.2 } };
+    // Aged 30: a frame with no age blurs from 0.2 (veil.test.ts "veils a frame with no age…").
+    const low = { nsfw: { detections: [], labels: {}, exposed_score: 0.2 }, primary_face_attributes: { age_years: 30, age_source: "mivolo" as const } };
     expect(shouldBlur({}, ["nsfw"])).toBe(true);
     // A rejected frame has no readings to clear it, and Unblur NSFW does not lift it.
     expect(shouldBlur({ passed: false }, [])).toBe(true);
@@ -937,7 +938,7 @@ describe("set age", () => {
 describe("EraX fill-in", () => {
   const blur = { exposedScore: 0.25, policyBlur: true };
   it("keeps a frame blurred when NudeNet failed and EraX alone scored it low", () => {
-    const eraxAlone = { nsfw: { labels: { FEMALE_BREAST_EXPOSED: 0.21 }, exposed_score: 0.21 }, erax_filled: true, nudenet_failed: true } as unknown as ImageResult;
+    const eraxAlone = { primary_face_attributes: { age_years: 30, age_source: "mivolo" }, nsfw: { labels: { FEMALE_BREAST_EXPOSED: 0.21 }, exposed_score: 0.21 }, erax_filled: true, nudenet_failed: true } as unknown as ImageResult;
     expect(shouldBlur(eraxAlone, [], blur)).toBe(true);
     // Unblur NSFW still reveals it: no under-18 age, so no hold.
     expect(shouldBlur(eraxAlone, [], { ...blur, unblurNsfw: true })).toBe(false);
