@@ -6,6 +6,7 @@ default port, or a ComfyUI API path (/prompt, /queue, /history, /object_info,
 /interrupt). If the page needs generation, it goes through argus-curator.
 """
 
+import os
 import re
 import subprocess
 import unittest
@@ -47,9 +48,9 @@ def offending_lines(paths: list[str]) -> list[str]:
 
 class RuntimeCouplingTest(unittest.TestCase):
     def test_no_tracked_file_couples_to_comfyui_or_voluptas(self) -> None:
-        paths = subprocess.run(
-            ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
-        ).stdout.splitlines()
+        # NUL-separated: without -z, git quotes a non-ASCII path into one that does not exist, and the scan skips it.
+        listed = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True).stdout
+        paths = [os.fsdecode(path) for path in listed.split(b"\0") if path]
         self.assertTrue(paths, "git ls-files listed nothing")
         self.assertEqual(offending_lines(paths), [])
 

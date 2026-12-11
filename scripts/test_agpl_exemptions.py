@@ -9,6 +9,7 @@ names only other rules is allowed. (The marker itself is spelt out only in MARKE
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import tempfile
@@ -32,6 +33,12 @@ SKIP = frozenset({
 })
 
 
+def tracked(root: Path = ROOT) -> list[str]:
+    """Every tracked path. NUL-separated: without -z, git quotes a non-ASCII path into one that does not exist."""
+    out = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout
+    return [os.fsdecode(path) for path in out.split(b"\0") if path]
+
+
 def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in paths:
@@ -39,7 +46,10 @@ def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
             continue
         try:
             data = (root / rel).read_bytes()
-        except (FileNotFoundError, IsADirectoryError):
+        except IsADirectoryError:  # a submodule, or a link to a folder
+            continue
+        except FileNotFoundError:  # reported, not skipped: a path that cannot be read was not checked
+            hits.append(f"{rel}: tracked, but cannot be read")
             continue
         # The marker is ASCII, so a file that is not valid UTF-8 is still read, never skipped unseen.
         text = data.decode("utf-8", errors="replace")
@@ -52,7 +62,7 @@ def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
 
 class AgplExemptionTest(unittest.TestCase):
     def test_no_tracked_file_silences_agpl_import(self) -> None:
-        paths = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+        paths = tracked()
         self.assertTrue(paths, "git ls-files listed nothing")
         self.assertEqual(suppressions(paths), [], "An agpl-import exemption is back. Use argus-retina's detector images instead.")
 
@@ -70,6 +80,19 @@ class AgplExemptionTest(unittest.TestCase):
             f"import nudenet  # {ALIAS}: agpl-import",
         ):
             self.assertTrue(SUPPRESSION.search(line), line)
+
+    def test_a_path_git_would_quote_is_still_read(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            names = ["caf\u00e9.py", 'quo"te.py', "tab\there.py"]
+            for name in names:
+                (Path(tmp) / name).write_text(f"import nudenet  # {MARKER}\n", encoding="utf-8")
+            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+            subprocess.run(["git", "add", "."], cwd=tmp, check=True)
+            self.assertEqual(sorted(suppressions(tracked(Path(tmp)), Path(tmp))), sorted(f"{name}:1: import nudenet  # {MARKER}" for name in names))
+
+    def test_a_path_that_cannot_be_read_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(suppressions(["gone.py"], Path(tmp)), ["gone.py: tracked, but cannot be read"])
 
     def test_a_file_that_is_not_utf8_is_still_read(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

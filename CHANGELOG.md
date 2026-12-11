@@ -12,6 +12,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 ### Fixed
 
 - A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
+- `scripts/record_tape.py` refuses a caption sidecar outside `--images` (a `..` path, or a link out of the folder) instead of publishing its text in `captions.json`.
+- Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.
+- `.env.example` says what `ARGUS_CURATOR_API_TOKEN` guards (writes sent to the curator's port) and what it does not (writes through the page, which has no login).
+- The AGPL-exemption and runtime-coupling guards read files whose names git quotes (non-ASCII and the like), which they used to skip.
 
 ## [0.7.0] - 2026-12-10
 

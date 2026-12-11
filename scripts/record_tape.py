@@ -241,9 +241,10 @@ def parse_xmp(xml: str) -> tuple[list[str], str]:
 
 def read_caption(images: Path, rel_path: str) -> dict | None:
     # The image's own suffix swapped, as web/src/lib/captionStore.ts does: portrait.v2.jpg -> portrait.v2.txt.
-    image = images / rel_path
-    txt = image.with_suffix(".txt")
-    xmp = image.with_suffix(".xmp")
+    # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
+    # would publish another file's text in captions.json.
+    inside(images, rel_path)
+    txt, xmp = (inside(images, str(Path(rel_path).with_suffix(suffix))) for suffix in (".txt", ".xmp"))
     text = txt.read_text(errors="replace")[:65536].strip() if txt.is_file() else ""
     keywords, description = parse_xmp(xmp.read_text(errors="replace")[:65536]) if xmp.is_file() else ([], "")
     if not txt.is_file() and not xmp.is_file():
