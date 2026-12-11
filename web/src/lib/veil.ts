@@ -12,7 +12,7 @@
  * across the long side. The name stays in the tape's file names
  * (veils/<id>-medium.webp) so a tape's veils say what they were cut at.
  */
-import { isMinorExposed, nsfwMissed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
+import { blurLine, exposedReading, isMinorExposed, nsfwMissed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
 import { policyVerdicts } from "./policies";
 import { EXPOSED_LABELS, type ImageResult } from "./types";
 import { nudeNetLabel, ruleLabelUnder } from "./moderation";
@@ -90,14 +90,16 @@ export function veilFor(image: Veiled, pending: readonly string[], blur: BlurPol
       unblur: false,
     };
   }
-  const score = image.nsfw?.exposed_score;
-  if (score != null && score >= blur.exposedScore) {
+  // The same reading and line shouldBlur takes.
+  const score = exposedReading(image);
+  const line = blurLine(image, blur);
+  if (image.nsfw != null && score >= line) {
     return {
       kind: "nudenet",
       strength: "medium",
       chip: "Veiled: NudeNet",
       headline: "Veiled: NudeNet",
-      detail: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}. Frames at ${blur.exposedScore.toFixed(2)} or more stay veiled until you unblur.`,
+      detail: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}. Frames ${line < blur.exposedScore ? "with no age " : ""}at ${line.toFixed(2)} or more stay veiled until you unblur.`,
       short: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}`,
       unblur: true,
     };

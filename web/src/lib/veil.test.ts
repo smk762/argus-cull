@@ -123,6 +123,25 @@ describe("veilFor on the recorded scan", () => {
     expect(shouldBlur(missed, blurChecks([], off, { nudenet: false }))).toBe(false);
   });
 
+  it("veils a frame with no age from 0.2, and the viewer may unblur it", () => {
+    const at = (exposed_score: number, more: object = {}) => ({ passed: true, nsfw: { detections: [], labels: { BUTTOCKS_EXPOSED: exposed_score }, exposed_score }, ...more }) as unknown as ImageResult;
+    const mivolo = (age_years: number) => ({ age_years, age_source: "mivolo" });
+    const veil = veilFor(at(0.2), [], DEFAULT_BLUR)!;
+    expect(veil).toMatchObject({ kind: "nudenet", unblur: true });
+    expect(veil.detail).toContain("Frames with no age at 0.20 or more");
+    expect(shouldBlur(at(0.2), [], { ...DEFAULT_BLUR, unblurNsfw: true })).toBe(false);
+    expect(shouldBlur(at(0.19), [])).toBe(false);
+    // A FairFace bracket is not an age; a raised blur score does not raise this line, and a lower one lowers it.
+    expect(shouldBlur(at(0.2, { primary_face_attributes: { age: "20-29", age_years: 25, age_source: "fairface" } }), [])).toBe(true);
+    expect(shouldBlur(at(0.2), [], { exposedScore: 0.6, policyBlur: false })).toBe(true);
+    expect(shouldBlur(at(0.1), [], { exposedScore: 0.05, policyBlur: false })).toBe(true);
+    // Any adult age, from a face, a body or the set, keeps the ordinary line.
+    for (const aged of [{ primary_face_attributes: mivolo(30) }, { people: [{ face_index: null, ...mivolo(30) }] }, { set_age: { years: 30 } }]) {
+      expect(shouldBlur(at(0.24, aged), [])).toBe(false);
+      expect(veilFor(at(0.25, aged), [], DEFAULT_BLUR)!.detail).toContain("Frames at 0.25 or more");
+    }
+  });
+
   it("names the policy and rule that flagged", () => {
     const image = frame("A_noir_detective.jpg");
     expect(policyLine(image)).toMatch(/^Adult and 2 more policies flagged rule B/);

@@ -1,4 +1,4 @@
-import { blurChecks, bodyAges, DEFAULT_BLUR, isMinorExposed, measuredAges, mivoloAges, MINOR_AGE_YEARS, revealHeld, shouldBlur, usesSetAge, youngestAge, type BlurPolicy } from "./chunks";
+import { blurChecks, blurLine, bodyAges, DEFAULT_BLUR, exposedReading, isMinorExposed, measuredAges, mivoloAges, MINOR_AGE_YEARS, revealHeld, shouldBlur, usesSetAge, youngestAge, type BlurPolicy } from "./chunks";
 import { bandOf, cohortStats, type Band, type CohortConfig } from "./cohorts";
 import type { ImageLabel } from "./labels";
 import { ratingCounts } from "./moderation";
@@ -292,7 +292,7 @@ export function runStats(
     blurred += 1;
     // The same order shouldBlur tests in, so each blurred frame has one reason.
     if (revealHeld(image, pending)) blurReasons.held_minor_or_pending += 1;
-    else if ((image.nsfw?.exposed_score ?? -1) >= blur.exposedScore) blurReasons.nudenet_score += 1;
+    else if (image.nsfw != null && exposedReading(image) >= blurLine(image, blur)) blurReasons.nudenet_score += 1;
     else if (image.nudenet_failed && image.nsfw != null) blurReasons.erax_only += 1;
     else if (effectiveUnsafe(image, policyOverride) === true) blurReasons.policy += 1;
   }

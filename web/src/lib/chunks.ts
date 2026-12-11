@@ -141,11 +141,21 @@ function hasMinorAge(image: AgeChecked): boolean {
 }
 
 /** The strongest exposed reading NudeNet gave: the highest exposed class or the exposed score. Zero before it reports. */
-function exposedReading(image: AgeChecked): number {
+export function exposedReading(image: AgeChecked): number {
   if (image.nsfw == null) return 0;
   const labels = image.nsfw.labels;
   const fromLabels = EXPOSED_LABELS.reduce((max, label) => Math.max(max, labels?.[label] ?? 0), 0);
   return Math.max(fromLabels, image.nsfw.exposed_score ?? 0);
+}
+
+/**
+ * The exposed reading a frame blurs at: the blur score, or 0.2 when that is
+ * lower and the frame has no age. With no age the under-18 rule cannot fire,
+ * so nothing else would hide a faceless under-18 frame reading 0.2 to 0.25.
+ * A FairFace bracket is not an age here.
+ */
+export function blurLine(image: AgeChecked, blur: BlurPolicy): number {
+  return mivoloAges(image).length === 0 ? Math.min(blur.exposedScore, MINOR_EXPOSED_SCORE) : blur.exposedScore;
 }
 
 /** The exposed reading to sort by: null (sorted last) until NudeNet has scored something exposed. */
@@ -234,7 +244,7 @@ export function revealHeld(image: AgeChecked, pending: readonly string[]): boole
 }
 
 /**
- * Blur until NudeNet reports. A score under the line lifts it immediately, even
+ * Blur until NudeNet reports. A score under the line (`blurLine`) lifts it immediately, even
  * while policy is still running. An unsafe policy verdict puts it back, unless
  * that re-blur is opted out; the verdict is the union of every policy the scan
  * ran, or the one policy an override names. An under-18 face with an exposed score stays blurred.
@@ -249,7 +259,7 @@ export function shouldBlur(image: AgeChecked, pending: readonly string[], blur: 
   if (revealHeld(image, pending)) return true;
   if (blur.unblurNsfw && !hasMinorAge(image)) return false;
   // The same reading the under-18 rule takes: an exposed class can score above exposed_score, or arrive without it.
-  if (image.nsfw != null && exposedReading(image) >= blur.exposedScore) return true;
+  if (image.nsfw != null && exposedReading(image) >= blurLine(image, blur)) return true;
   // NudeNet failed and EraX alone scored the frame: EraX has no buttocks class, so a low score lifts nothing.
   if (image.nudenet_failed && image.nsfw != null) return true;
   if (blur.policyBlur && effectiveUnsafe(image, policyOverride) === true) return true;

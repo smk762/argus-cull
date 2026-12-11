@@ -7,6 +7,11 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 ### Security
 
 - **A frame NudeNet never scored stays blurred after the scan.** Once nothing was pending, a frame whose NudeNet check failed, one left over when the scan stream dropped, and one in a scan that died before NudeNet finished all showed unblurred. They now read *Held: not checked by NudeNet*, and no setting lifts it. The same holds a scan made without NudeNet when the server has it now: scan again to see its frames.
+- **A frame with no age blurs from an exposed reading of 0.2, not 0.25.** The under-18 hold needs an age, so a faceless frame between the two showed. The viewer may unblur it, as any NudeNet flag.
+
+### Fixed
+
+- A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
 
 ## [0.7.0] - 2026-12-10
 
