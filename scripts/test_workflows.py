@@ -62,6 +62,20 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("secrets.OPSEC_DENYLIST", block)
         self.assertIn("SYNC_PATHS", block)
 
+    def test_the_write_token_reaches_only_the_steps_that_push_or_call_gh(self) -> None:
+        block = self.blocks["publish"]
+        head, *steps = block.split("\n      - ")
+        self.assertNotIn("github.token", head)
+        checkout = next(step for step in steps if "actions/checkout@" in step)
+        self.assertIn("persist-credentials: false", checkout)
+        holders = [step for step in steps if "github.token" in step]
+        self.assertEqual(len(holders), 2)
+        pr, issue = holders
+        self.assertTrue(pr.startswith("id: pr"), pr.split("\n", 1)[0])
+        # With no token in .git/config, the push needs gh as git's credential helper first.
+        self.assertLess(pr.index("gh auth setup-git"), pr.index("git push"))
+        self.assertIn("gh issue create", issue)
+
     def test_the_patch_is_refused_if_it_reaches_past_the_sync_paths(self) -> None:
         for name in ("record", "publish"):
             self.assertIn('others+=(":!$path")', self.blocks[name], name)
