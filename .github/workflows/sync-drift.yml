@@ -137,8 +137,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+    # No GH_TOKEN here: only the steps that push or call gh get it, never the gate, which reads the patch.
     env:
-      GH_TOKEN: ${{ github.token }}
       RECORDED: ${{ needs.record.outputs.recorded }}
       HEAD_SHA: ${{ needs.record.outputs.head }}
       BRANCH: ${{ needs.record.outputs.branch }}
@@ -146,6 +146,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
+          # The write token stays out of .git/config, where the gate's scripts could read it.
+          persist-credentials: false
       - if: needs.record.outputs.ok == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -193,7 +195,11 @@ jobs:
       - id: pr
         if: steps.gate.outcome == 'success'
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # The checkout kept no token: git asks gh for GH_TOKEN, in this step alone.
+          gh auth setup-git
           version=$(jq -r .version sync/argus-curator.json)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -224,6 +230,9 @@ jobs:
       # always(): a failed checkout or artifact download above must still leave an issue, not only a red run.
       - if: always() && (needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success')
         env:
+          GH_TOKEN: ${{ github.token }}
+          # gh reads the repo from here: a failed checkout leaves no git remote to take it from.
+          GH_REPO: ${{ github.repository }}
           WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
