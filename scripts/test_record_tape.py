@@ -57,6 +57,17 @@ class ReadCaptionTest(unittest.TestCase):
             (images / "portrait.txt").write_text("portrait.jpg's caption")
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
 
+    def test_a_sidecar_outside_the_images_folder_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"
+            images.mkdir()
+            (root / "secret.txt").write_text("not for the tape")
+            (images / "linked.txt").symlink_to(root / "secret.txt")
+            for rel in ("../secret.jpg", str(root / "secret.jpg"), "linked.jpg"):
+                with self.assertRaisesRegex(SystemExit, "leaves --images", msg=rel):
+                    record_tape.read_caption(images, rel)
+
 
 class CuratorTokenTest(unittest.TestCase):
     TOKEN = "made-up-token-value"

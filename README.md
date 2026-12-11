@@ -50,7 +50,7 @@ To build the sibling `../argus-curator` checkout instead of the recorded commit 
 docker compose -f docker-compose.yaml -f docker-compose.local-curator.yaml up --build
 ```
 
-`NEXT_PUBLIC_CURATOR_URL` is baked in at image build time and defaults to `http://localhost:8101`, which is the published port the browser can reach.
+`NEXT_PUBLIC_CURATOR_URL` is baked in at image build time and defaults to `http://localhost:<CURATOR_PORT>` (8101), which is the published port the browser can reach.
 
 The curator is the CUDA build (`gpus: all`), so the host needs the NVIDIA container runtime and a CUDA 13 driver. On a host without one, set `CURATOR_GPU=0` in `.env` and put `gpus: !reset []` under `argus-curator` in `compose.override.yaml`. The image is tagged `argus-curator:dev-<sha>`, so when the recorded commit moves, the next `docker compose up` builds the new one. The published `ghcr.io/smk762/argus-curator:latest-gpu` is the last release, behind `dev`. With `ARGUS_GPU_BROKER_URL` and its token set, the curator asks argus-iris for each GPU lease, and falls back to a lock file in `ARGUS_GPU_LOCK_DIR` (`/run/argus-gpu` on the host, `root:argus` mode `2770`, made at boot by the tmpfiles.d line `d /run/argus-gpu 2770 root argus -`; see argus-cortex's [GPU docs](https://github.com/smk762/argus-cortex/blob/dev/docs/gpu.md)) while iris is down; argus-lens must mount the same directory. With no broker the GPU is not gated, unless `ARGUS_GPU_COORDINATOR=lease` makes the curator take turns with lens on that lock file. The suite's [GPU host](https://docs.dragonhound.dev/setup/services/gpu-host/) page covers the driver, the runtime and the argus-iris broker.
 

@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import compose_labels  # noqa: E402
 
+ROOT = Path(__file__).resolve().parent.parent
 BLOCKS = compose_labels.services(compose_labels.COMPOSE.read_text())
 # The `ports:` key, a trailing comment allowed.
 PORTS_KEY = re.compile(r"^(\s*)ports:\s*(?:#.*)?$")
@@ -103,6 +104,24 @@ class ComposeExposure(unittest.TestCase):
 
     def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
         self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
+
+    def test_the_browsers_curator_url_follows_the_published_port(self) -> None:
+        self.assertIn("NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}\n", BLOCKS["web"])
+        # A value in .env wins over that default, so the example must leave it unset.
+        self.assertNotRegex((ROOT / ".env.example").read_text(), r"(?m)^NEXT_PUBLIC_CURATOR_URL=")
+
+    def test_a_missing_cohorts_file_stops_the_start_instead_of_becoming_a_folder(self) -> None:
+        block = BLOCKS["web"]
+        self.assertNotIn(":/config/cohorts.json", block)  # the short form creates a missing host path
+        mount = block.split("target: /config/cohorts.json\n", 1)[1].split("\n      #", 1)[0]
+        self.assertIn("create_host_path: false", mount)
+        self.assertIn("read_only: true", mount)
+
+    def test_the_example_env_says_what_the_token_guards_and_what_it_does_not(self) -> None:
+        text = " ".join(line.removeprefix("#").strip() for line in (ROOT / ".env.example").read_text().splitlines())
+        self.assertIn("The token guards the curator's port, not the page", text)
+        self.assertNotIn("Any client that reaches the curator's port can use it", text)
+        self.assertNotIn("Neither the page nor the curator has a login", text)
 
     def labels_owner_script(self) -> str:
         line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))

@@ -345,7 +345,9 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:8101}
+        # The curator's published port. The host follows the page (curatorUrl in web/src/lib/types.ts), so a page
+        # opened by CULL_PUBLISH_IP's address calls that address. Inlined at build: a change needs `up --build`.
+        NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}
     # The labels folder's owner; labels-owner hands the folder to the same ids.
     user: "${CULL_UID:-1000}:${CULL_GID:-1000}"
     # Loopback unless .env sets CULL_PUBLISH_IP. The page has no login: whoever reaches it can
@@ -376,7 +378,14 @@ services:
       # outlive the browser and the scan cache.
       - ${CULL_LABELS_PATH:-./labels}:/labels
       # Setting and wardrobe cohort rules. Edit the file and reload the page.
-      - ${CULL_COHORTS_PATH:-./cohorts.json}:/config/cohorts.json:ro
+      # A wrong CULL_COHORTS_PATH stops `up` with "bind source path does not exist"; the short form would make
+      # an empty folder there instead.
+      - type: bind
+        source: ${CULL_COHORTS_PATH:-./cohorts.json}
+        target: /config/cohorts.json
+        read_only: true
+        bind:
+          create_host_path: false
       # The curator's source folder, read-only and at the same path, so the
       # page can read argus-lens caption sidecars (<image>.txt, <image>.xmp).
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images:ro

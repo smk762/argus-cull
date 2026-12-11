@@ -4,6 +4,13 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Fixed
+
+- `scripts/record_tape.py` refuses a caption sidecar outside `--images` (a `..` path, or a link out of the folder) instead of publishing its text in `captions.json`.
+- Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.
+- `.env.example` says what `ARGUS_CURATOR_API_TOKEN` guards (writes sent to the curator's port) and what it does not (writes through the page, which has no login).
+- The AGPL-exemption and runtime-coupling guards read files whose names git quotes (non-ASCII and the like), which they used to skip.
+
 ## [0.7.0] - 2026-12-10
 
 **Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. The curator container now runs as uid 1000, not root, with its caches at `/home/curator`: before the first `up`, run `sudo chown -R 1000:1000 ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface` and the same on the export folder (`CURATED_OUTPUT_ROOT_PATH`, `./out`), and change any `/root/...` curator path in your `compose.override.yaml`. The source folder must be writable by uid 1000 too for Move and Delete. If `NEXT_PUBLIC_CURATOR_URL` names another curator, or you run the web image without this compose file, set `ARGUS_CURATOR_URL` on the web container to that curator, or the page's writes go to `argus-curator:8101` (`localhost:8101` without compose) instead. See ADR 0010 and ADR 0011.
