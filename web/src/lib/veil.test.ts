@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_BLUR, shouldBlur } from "./chunks";
+import { awaitingChecks, blurChecks, DEFAULT_BLUR, shouldBlur } from "./chunks";
 import { parseScan, parseTape, replaySteps, tapeFileUrl, tapeVeilUrl } from "./tape";
 import { mergeChunk } from "./chunks";
 import type { ImageResult, ScanSummary } from "./types";
@@ -96,6 +96,31 @@ describe("veilFor on the recorded scan", () => {
     const base = nudeFlag;
     const minor = { ...base, faces: base.faces!.map((face) => ({ ...face, attributes: { ...face.attributes!, age_years: 16 } })) };
     expect(veilFor(minor, [], { ...DEFAULT_BLUR, unblurNsfw: true })).toMatchObject({ kind: "minor", strength: "medium", unblur: false });
+  });
+
+  it("holds a frame NudeNet missed once nothing is pending, whatever the settings", () => {
+    const missed = { ...frame("A_cafe.jpg"), nsfw: null };
+    const on = { nsfw_config: { enabled: true } };
+    const off = { nsfw_config: { enabled: false } };
+    const scans: [string, Parameters<typeof blurChecks>][] = [
+      ["a finished scan whose NudeNet failed on it", [[], on, { nudenet: true }]],
+      ["the same, after the server lost NudeNet", [[], on, { nudenet: false }]],
+      ["a dropped stream or a scan that died: the summary says NudeNet did not run", [[], off, { nudenet: true }]],
+      ["a live scan past NudeNet, before its final summary", [["guard"], off, { nudenet: true }]],
+      ["a curator that cannot be asked", [[], off, null]],
+    ];
+    for (const [name, args] of scans) {
+      const pending = blurChecks(...args);
+      expect(shouldBlur(missed, pending, { exposedScore: 1, policyBlur: false, unblurNsfw: true }), name).toBe(true);
+      expect(veilFor(missed, pending, DEFAULT_BLUR), name).toMatchObject({ kind: "held", unblur: false, headline: "Held: not checked by NudeNet" });
+      // Not "scanning": nothing is coming.
+      expect(awaitingChecks(missed, pending), name).toBe(false);
+      // A scored frame is untouched.
+      expect(veilFor(frame("A_cafe.jpg"), pending, DEFAULT_BLUR), name).toBe(null);
+    }
+    // While NudeNet runs it still says scanning; with NudeNet off everywhere the frame shows as before.
+    expect(veilFor(missed, blurChecks(["nsfw"], off, { nudenet: true }), DEFAULT_BLUR)).toMatchObject({ kind: "scanning" });
+    expect(shouldBlur(missed, blurChecks([], off, { nudenet: false }))).toBe(false);
   });
 
   it("names the policy and rule that flagged", () => {

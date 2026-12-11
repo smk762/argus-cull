@@ -41,7 +41,8 @@ reading, so the under-18 rule could not fire on it, and a frame with no NudeNet 
 
 - it was rejected (`passed: false`) (#53);
 - a face, a body-only person or the set age reads under 18 and the exposed reading is 0.2 or more (#6; `CLAUDE.md`);
-- NudeNet is running and has not reported on it (#6);
+- NudeNet is running and has not reported on it (#6), or never did: its check failed or the scan ended first. Only
+  when NudeNet is off for both the scan and the server does an unscored frame show;
 - face detection is running, it has no age yet, and its exposed reading is 0.2 or more. Under 0.2 the under-18 rule
   cannot apply, so the age is not waited for (#6).
 

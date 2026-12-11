@@ -12,7 +12,7 @@
  * across the long side. The name stays in the tape's file names
  * (veils/<id>-medium.webp) so a tape's veils say what they were cut at.
  */
-import { isMinorExposed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
+import { isMinorExposed, nsfwMissed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
 import { policyVerdicts } from "./policies";
 import { EXPOSED_LABELS, type ImageResult } from "./types";
 import { nudeNetLabel, ruleLabelUnder } from "./moderation";
@@ -23,8 +23,8 @@ export type VeilStrength = "medium";
 export const VEIL_CELLS: Record<VeilStrength, number> = { medium: 28 };
 
 /**
- * Why a frame is veiled. `held`: rejected before the safety checks, so nothing
- * cleared it. `scanning`: a check it needs has not reported. `minor`: an
+ * Why a frame is veiled. `held`: rejected before the safety checks, or missed
+ * by NudeNet, so nothing cleared it. `scanning`: a check it needs has not reported. `minor`: an
  * under-18 reading with exposure. `nudenet` and `policy`: a check flagged it,
  * and the viewer may unblur.
  */
@@ -64,6 +64,17 @@ export function veilFor(image: Veiled, pending: readonly string[], blur: BlurPol
   if (image.passed === false) {
     const words = rejectWords(image.reject_reason ?? "");
     return { kind: "held", strength: "medium", chip: "Held", headline: words.headline, detail: words.detail, short: words.short, unblur: false };
+  }
+  if (nsfwMissed(image, pending)) {
+    return {
+      kind: "held",
+      strength: "medium",
+      chip: "Held",
+      headline: "Held: not checked by NudeNet",
+      detail: "NudeNet gave no score: its check failed, the scan stopped first, or the scan ran without it. Unchecked frames are never shown. Scan again to check it.",
+      short: "Not checked by NudeNet",
+      unblur: false,
+    };
   }
   if (revealHeld(image, pending)) {
     const nudeDone = image.nsfw != null;

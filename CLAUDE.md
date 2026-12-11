@@ -32,7 +32,7 @@ Read this before touching `shouldBlur`, `veilFor`, the static demo, the tape or 
 
 | Never | Enforced by |
 |---|---|
-| A frame is shown unblurred before NudeNet has reported on it | `web/src/lib/veil.test.ts` "holds an unscored frame while NudeNet runs…" |
+| A frame is shown unblurred before NudeNet has reported on it | `web/src/lib/veil.test.ts` "holds an unscored frame while NudeNet runs…", "holds a frame NudeNet missed…" |
 | An under-18 frame (face, body-only or set age) with exposure ≥ 0.2 is unblurred, by any setting including *Unblur NSFW* | `web/src/lib/lib.test.ts` "keeps blur on an under-18 face once an exposed class scores 0.2". Keeping and exporting it is refused by argus-curator, not here |
 | An uncertain frame (rejected, unscored, EraX-only after NudeNet failed) lifts its blur, or a body-only or set age lifts a hold | `web/src/lib/lib.test.ts` "keeps a frame blurred when NudeNet failed…", "only adds holds…" |
 | A veiled frame requests its thumbnail or full view | `web/src/lib/veil.test.ts` "frameSource: a veiled frame never requests its thumbnail or full view" |
