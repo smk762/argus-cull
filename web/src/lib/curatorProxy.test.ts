@@ -206,14 +206,17 @@ describe("proxyCuratorWrite", () => {
 
   it("stops reading a chunked body, which names no length, at the cap", async () => {
     const { send, calls } = recorder();
+    // 64 MiB in 1 MiB chunks: far past the 4 MiB cap, yet finite, so a proxy that buffers the whole body before
+    // checking it fails the `pulled` assertion instead of exhausting the test worker's memory.
     let pulled = 0;
-    const endless = new ReadableStream<Uint8Array>({
+    const oversized = new ReadableStream<Uint8Array>({
       pull(controller) {
         pulled += 1;
         controller.enqueue(new Uint8Array(1024 * 1024));
+        if (pulled === 64) controller.close();
       },
     });
-    const init = { method: "POST", body: endless, duplex: "half", headers: { host: "cull.test", origin: "http://cull.test" } } as RequestInit;
+    const init = { method: "POST", body: oversized, duplex: "half", headers: { host: "cull.test", origin: "http://cull.test" } } as RequestInit;
     expect((await proxyCuratorWrite(new Request("http://cull.test/api/curator/scan/abc/delete", init), env, send)).status).toBe(413);
     expect(calls).toHaveLength(0);
     expect(pulled).toBeLessThan(10);
