@@ -1,6 +1,6 @@
 import { effectiveUnsafe } from "./policies";
 import { formatYears } from "./years";
-import { EXPOSED_LABELS, type GuardResult, type GuardVariants, type ImageResult, type ScanChunk, type ScanSummary } from "./types";
+import { EXPOSED_LABELS, type Detectors, type GuardResult, type GuardVariants, type ImageResult, type ScanChunk, type ScanSummary } from "./types";
 
 /** MiVOLO ages under this, with any reported exposed detection, stay blurred and are never kept. */
 export const MINOR_AGE_YEARS = 18;
@@ -141,11 +141,21 @@ function hasMinorAge(image: AgeChecked): boolean {
 }
 
 /** The strongest exposed reading NudeNet gave: the highest exposed class or the exposed score. Zero before it reports. */
-function exposedReading(image: AgeChecked): number {
+export function exposedReading(image: AgeChecked): number {
   if (image.nsfw == null) return 0;
   const labels = image.nsfw.labels;
   const fromLabels = EXPOSED_LABELS.reduce((max, label) => Math.max(max, labels?.[label] ?? 0), 0);
   return Math.max(fromLabels, image.nsfw.exposed_score ?? 0);
+}
+
+/**
+ * The exposed reading a frame blurs at: the blur score, or 0.2 when that is
+ * lower and the frame has no age. With no age the under-18 rule cannot fire,
+ * so nothing else would hide a faceless under-18 frame reading 0.2 to 0.25.
+ * A FairFace bracket is not an age here.
+ */
+export function blurLine(image: AgeChecked, blur: BlurPolicy): number {
+  return mivoloAges(image).length === 0 ? Math.min(blur.exposedScore, MINOR_EXPOSED_SCORE) : blur.exposedScore;
 }
 
 /** The exposed reading to sort by: null (sorted last) until NudeNet has scored something exposed. */
@@ -192,24 +202,49 @@ export function awaitingChecks(image: AgeChecked, pending: readonly string[]): b
 }
 
 /**
+ * Added to the pending checks when a frame with no NudeNet score was missed,
+ * not one the scan went without: it holds such a frame once nothing is
+ * running. It is not a check's name, so nothing reads it as still scanning.
+ */
+export const NSFW_MISSED = "nsfw-missed";
+
+/**
+ * The checks a frame's blur waits on: the ones still running, plus
+ * `NSFW_MISSED` unless NudeNet is known to be off, for the scan and on the
+ * server. The scan's own "off" is not enough: a scan that died before NudeNet
+ * finished, and the batches of a live one, say the same. Scans started here
+ * run NudeNet whenever the server has it.
+ */
+export function blurChecks(pending: readonly string[], summary: Pick<ScanSummary, "nsfw_config"> | null, detectors: Pick<Detectors, "nudenet"> | null): readonly string[] {
+  const off = summary?.nsfw_config?.enabled !== true && detectors != null && !detectors.nudenet;
+  return off || pending.includes(NSFW_MISSED) ? pending : [...pending, NSFW_MISSED];
+}
+
+/** NudeNet never scored this frame and should have: its check failed, or the scan ended first. */
+export function nsfwMissed(image: Pick<AgeChecked, "nsfw">, pending: readonly string[]): boolean {
+  return image.nsfw == null && pending.includes(NSFW_MISSED) && !pending.includes("nsfw");
+}
+
+/**
  * The blur no setting or click lifts: an under-18 face with exposure, and the
  * frames whose under-18 status is not known yet. That is a frame NudeNet has
  * not reported on while it is running, and, while face detection is running,
  * a frame with no age yet whose exposed reading is 0.2 or more. Under 0.2
  * the under-18 rule cannot apply, so the age is not waited for. A rejected
  * frame is held too: the curator gives it no age or NudeNet reading, so
- * nothing could clear it.
+ * nothing could clear it. So is one NudeNet missed (`blurChecks`).
  */
 export function revealHeld(image: AgeChecked, pending: readonly string[]): boolean {
   if (image.passed === false) return true;
   if (isMinorExposed(image)) return true;
   if (minorAwaitingNude(image, pending)) return true;
   if (pending.includes("nsfw") && image.nsfw == null) return true;
+  if (nsfwMissed(image, pending)) return true;
   return ageStillComing(image, pending) && exposedReading(image) >= MINOR_EXPOSED_SCORE;
 }
 
 /**
- * Blur until NudeNet reports. A score under the line lifts it immediately, even
+ * Blur until NudeNet reports. A score under the line (`blurLine`) lifts it immediately, even
  * while policy is still running. An unsafe policy verdict puts it back, unless
  * that re-blur is opted out; the verdict is the union of every policy the scan
  * ran, or the one policy an override names. An under-18 face with an exposed score stays blurred.
@@ -224,7 +259,7 @@ export function shouldBlur(image: AgeChecked, pending: readonly string[], blur: 
   if (revealHeld(image, pending)) return true;
   if (blur.unblurNsfw && !hasMinorAge(image)) return false;
   // The same reading the under-18 rule takes: an exposed class can score above exposed_score, or arrive without it.
-  if (image.nsfw != null && exposedReading(image) >= blur.exposedScore) return true;
+  if (image.nsfw != null && exposedReading(image) >= blurLine(image, blur)) return true;
   // NudeNet failed and EraX alone scored the frame: EraX has no buttocks class, so a low score lifts nothing.
   if (image.nudenet_failed && image.nsfw != null) return true;
   if (blur.policyBlur && effectiveUnsafe(image, policyOverride) === true) return true;
