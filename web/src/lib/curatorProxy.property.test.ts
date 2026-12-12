@@ -9,7 +9,8 @@ import { fc } from "./pbt";
 const TOKEN = "s3cret-token";
 const octet = fc.integer({ min: 0, max: 255 });
 const port = fc.integer({ min: 1024, max: 65535 }).map(String);
-const label = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}[a-z0-9]$/);
+// A label with hyphens third and fourth (`xn--`) is punycode to `URL`, which refuses one that does not decode.
+const label = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}[a-z0-9]$/).filter((name) => !/^..--/.test(name));
 
 /**
  * Hosts that are this machine. An IPv4-mapped loopback (`[::ffff:127.0.0.1]`) is left out: `URL` rewrites it to
@@ -26,6 +27,10 @@ const remoteHost = fc.oneof(
   label.map((name) => `localhost.${name}.example`),
   label.map((name) => `127.0.0.1.${name}.example`),
   label.map((name) => `${name}.localhost.example`),
+  label.map((name) => `${name}.localhost`),
+  label.map((name) => `${name}localhost`),
+  // Addresses a loose loopback test could take for this machine: any-address, private and link-local ranges.
+  fc.constantFrom("0.0.0.0", "10.0.0.5", "172.16.0.1", "192.168.1.10", "169.254.169.254", "126.255.255.255", "128.0.0.1"),
   fc.tuple(fc.integer({ min: 1, max: 126 }), octet, octet, octet).map(([a, b, c, d]) => `${a}.${b}.${c}.${d}`),
   fc.tuple(fc.integer({ min: 128, max: 223 }), octet, octet, octet).map(([a, b, c, d]) => `${a}.${b}.${c}.${d}`),
   // IPv6 in the spelling `URL` gives back, which is the one an allow-list entry has to use.
@@ -36,6 +41,9 @@ const remoteHost = fc.oneof(
 const dress = (entry: string) => fc.constantFrom(entry, ` ${entry} `, entry.toUpperCase(), `${entry}.`).filter((dressed) => !dressed.includes("]."));
 
 const path = fc.constantFrom("", "/", "/scan/abc/select", "/scans/purge?x=1");
+
+/** Entries that look like *host* and are not it: a part of it, more than it, its parent zone, and wildcards. */
+const nearMisses = (host: string) => [host.slice(1), host.slice(0, -1), `x${host}`, `${host}x`, host.split(".").slice(1).join("."), `*.${host}`, "*", "http://*"];
 
 describe("curatorAuthHeaders: where the service token may go", () => {
   it("sends it over plain http to a loopback host, listed or not", () => {
@@ -61,13 +69,15 @@ describe("curatorAuthHeaders: where the service token may go", () => {
           const url = `http://${userinfo}${host}${at ? `:${at}` : ""}${rest}`;
           // Other hosts, the same host on another port, and the same host over https: none of them list this URL.
           const unrelated = others.filter((other) => other !== host);
-          const allow = [...unrelated, ...(wrongPort === (at ?? "80") ? [] : [`${host}:${wrongPort}`, `http://${host}:${wrongPort}`]), `https://${host}${at ? `:${at}` : ""}`].join(", ");
+          const allow = [...unrelated, ...nearMisses(host), ...(wrongPort === (at ?? "80") ? [] : [`${host}:${wrongPort}`, `http://${host}:${wrongPort}`]), `https://${host}${at ? `:${at}` : ""}`].join(", ");
           const sent = curatorAuthHeaders(url, { [TOKEN_VAR]: TOKEN, [PLAIN_HTTP_KEY_HOSTS_VAR]: allow });
           expect(sent.headers).toEqual({});
           expect(sent.withheld).toBe(`${host.toLowerCase()}:${at ?? "80"}`);
           expect(plaintextCredentialHost(url, allow)).toBe(sent.withheld);
         },
       ),
+      // Pinned, so no seed leaves them out: the addresses and names nearest to this machine's own.
+      { examples: ["0.0.0.0", "10.0.0.5", "172.16.0.1", "192.168.1.10", "169.254.169.254", "128.0.0.1", "a.localhost", "notlocalhost", "localhost.a.example", "[::2]"].map((host): [string, string | null, string, string[], string, string] => [host, null, "/scans/purge", [], "", "8101"]) },
     );
   });
 
@@ -157,7 +167,10 @@ describe("sameOrigin: a write must come from this page", () => {
         const headers = new Headers({ origin, host: `${host}:${at}` });
         if (withSite) headers.set("sec-fetch-site", "same-origin");
         const rebindable = host.endsWith(".example");
-        expect(sameOrigin(headers, listed ? listing("https://other.example", origin) : listing("https://other.example"))).toBe(!rebindable || listed);
+        // Entries that are not this origin: another site, this host under the other scheme or on another port, and a
+        // name this one only ends.
+        const others = ["https://other.example", `${via === "http" ? "https" : "http"}://${host}:${at}`, `${via}://${host}:${at === "1024" ? "1025" : "1024"}`, `${via}://x${host}:${at}`];
+        expect(sameOrigin(headers, listed ? listing(...others, origin) : listing(...others))).toBe(!rebindable || listed);
       }),
     );
   });
@@ -184,6 +197,19 @@ function listedRoute(verb: string, route: string): boolean {
 }
 
 describe("isProxiedWrite: not an open relay to the curator", () => {
+  it("takes no action on a scan but cancel, delete and select", () => {
+    const id = fc.stringMatching(/^[A-Za-z0-9_.-]{1,12}$/);
+    const action = fc.oneof(fc.constantFrom("export", "purge", "stream", "folder", "scan", "Cancel", "DELETE", "selects", "xselect", "cancel.json", "select%2F", ""), fc.string({ maxLength: 8 }));
+    fc.assert(
+      fc.property(id, action, (scan, word) => {
+        // POST /scan/folder/stream is a listed route of its own.
+        fc.pre(!["cancel", "delete", "select"].includes(word) && !(scan === "folder" && word === "stream"));
+        expect(isProxiedWrite("POST", `/scan/${scan}/${word}`)).toBe(false);
+        expect(isProxiedWrite("DELETE", `/scan/${scan}/${word}`)).toBe(false);
+      }),
+    );
+  });
+
   it("accepts only the listed route shapes", () => {
     fc.assert(
       fc.property(method, anyPath, (verb, route) => {
@@ -210,6 +236,7 @@ describe("isProxiedWrite: not an open relay to the curator", () => {
         expect(isProxiedWrite(verb, route)).toBe(true);
         expect(isProxiedWrite(verb === "POST" ? "DELETE" : "POST", route)).toBe(false);
         expect(isProxiedWrite("GET", route)).toBe(false);
+        expect(isProxiedWrite(verb.toLowerCase(), route)).toBe(false);
         expect(isProxiedWrite(verb, `${prefix}${route}`)).toBe(false);
         // A scan id is any run of characters but a slash, so only DELETE /scan/<id> takes a suffix without one, as a longer id.
         expect(isProxiedWrite(verb, `${route}${suffix}`)).toBe(verb === "DELETE" && !suffix.startsWith("/"));

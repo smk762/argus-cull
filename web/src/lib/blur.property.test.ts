@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 import { isMinorExposed, NSFW_MISSED, revealHeld, shouldBlur } from "./chunks";
-import { blurPolicy, fc, frame, override, pending, pickProfile, PROFILES, withMinorAge, type Frame } from "./pbt";
+import { blurPolicy, fc, frame, override, pending, pickProfile, PROFILES, score, withMinorAge, type Frame } from "./pbt";
 import { EXPOSED_LABELS } from "./types";
 import { veilFor } from "./veil";
 
@@ -12,6 +12,23 @@ const read = (image: Frame) => image as unknown as Veiled;
 
 /** The veils the viewer can never lift. */
 const HELD_KINDS = ["held", "scanning", "minor"];
+
+/** A value at a line or over it, the line itself as likely as all the rest. */
+const atLeast = (line: number) => fc.oneof(fc.constant(line), fc.double({ min: line, max: 1, noNaN: true }));
+
+/**
+ * A NudeNet result whose exposed reading is `line` or more, carried by an exposed class or by the exposed score.
+ * The other of the two is absent or any score at all, a lower one included: the reading is the higher of the two.
+ */
+const readingAtLeast = (line: number) =>
+  fc.tuple(atLeast(line), fc.constantFrom(...EXPOSED_LABELS), fc.boolean(), fc.option(score)).map(([value, label, byClass, other]) =>
+    byClass
+      ? { labels: { [label]: value } as Record<string, number>, ...(other == null ? {} : { exposed_score: other }), detections: [] }
+      : { labels: (other == null ? {} : { [label]: other }) as Record<string, number>, exposed_score: value, detections: [] },
+  );
+
+/** The frame with no age of its own: no reading from a face or from a body. The set's age stays as it was. */
+const unread = (image: Frame) => ({ ...image, primary_face_attributes: null, faces: [], people: [] });
 
 describe("the property-test profiles", () => {
   it("fall back to the default, with a warning, for a name that is not a profile", () => {
@@ -55,15 +72,71 @@ describe("shouldBlur, over generated frames", () => {
   });
 
   it("blurs and holds an under-18 reading once an exposed class or the exposed score reaches 0.2", () => {
-    const exposed = fc.oneof(fc.constant(0.2), fc.double({ min: 0.2, max: 1, noNaN: true }));
-    const reading = fc.tuple(exposed, fc.constantFrom(...EXPOSED_LABELS), fc.boolean()).map(([value, label, byClass]) => (byClass ? { labels: { [label]: value } as Record<string, number>, detections: [] } : { labels: {} as Record<string, number>, exposed_score: value, detections: [] }));
     fc.assert(
-      fc.property(frame.chain(withMinorAge), reading, pending, blurPolicy, override, (image, nsfw, checks, blur, policy) => {
+      fc.property(frame.chain(withMinorAge), readingAtLeast(0.2), pending, blurPolicy, override, (image, nsfw, checks, blur, policy) => {
         const minor = read({ ...image, nsfw });
         expect(isMinorExposed(minor)).toBe(true);
         expect(revealHeld(minor, checks)).toBe(true);
         expect(shouldBlur(minor, checks, { ...blur, unblurNsfw: true }, policy)).toBe(true);
         expect(veilFor(minor, checks, blur, policy)?.unblur).toBe(false);
+      }),
+    );
+  });
+
+  it("holds a scored frame with no age of its own while face detection runs, once its exposed reading reaches 0.2", () => {
+    fc.assert(
+      fc.property(frame, readingAtLeast(0.2), pending, blurPolicy, override, (image, nsfw, checks, blur, policy) => {
+        // Passed and scored, so nothing but the ages still coming holds it. A set age, adult or not, does not stand
+        // in for the frame's own reading while faces run.
+        const waiting = read({ ...unread(image), passed: true, nsfw });
+        const running = [...checks, "faces"];
+        expect(revealHeld(waiting, running)).toBe(true);
+        expect(shouldBlur(waiting, running, { ...blur, unblurNsfw: true }, policy)).toBe(true);
+        expect(veilFor(waiting, running, blur, policy)?.unblur).toBe(false);
+      }),
+    );
+  });
+
+  it("blurs a scored frame whose exposed reading is at the blur score or over it, while Unblur NSFW is off", () => {
+    fc.assert(
+      fc.property(
+        frame,
+        blurPolicy.chain((blur) => fc.tuple(fc.constant(blur), readingAtLeast(blur.exposedScore))),
+        pending,
+        override,
+        (image, [blur, nsfw], checks, policy) => {
+          expect(shouldBlur(read({ ...image, nsfw }), checks, { ...blur, unblurNsfw: false }, policy)).toBe(true);
+        },
+      ),
+    );
+  });
+
+  it("blurs a frame with no age at all from 0.2, however high the blur score is set, while Unblur NSFW is off", () => {
+    fc.assert(
+      fc.property(frame, readingAtLeast(0.2), pending, blurPolicy, override, (image, nsfw, checks, blur, policy) => {
+        // No age, so the under-18 rule cannot speak for it: the frame blurs at 0.2 even under a higher blur score.
+        const ageless = read({ ...unread(image), set_age: null, nsfw });
+        expect(shouldBlur(ageless, checks, { ...blur, unblurNsfw: false }, policy)).toBe(true);
+      }),
+    );
+  });
+
+  it("blurs a frame NudeNet failed on, whatever score EraX alone gave it, while Unblur NSFW is off", () => {
+    fc.assert(
+      fc.property(frame, pending, blurPolicy, override, (image, checks, blur, policy) => {
+        const eraxOnly = read({ ...image, nudenet_failed: true, nsfw: image.nsfw ?? { labels: {}, detections: [] } });
+        expect(shouldBlur(eraxOnly, checks, { ...blur, unblurNsfw: false }, policy)).toBe(true);
+      }),
+    );
+  });
+
+  it("blurs a frame its official policy flags, while policy blur is on and Unblur NSFW is off", () => {
+    fc.assert(
+      fc.property(frame, pending, blurPolicy, fc.constantFrom(null, "default", "not-run"), (image, checks, blur, policy) => {
+        // One verdict, unsafe and unnamed (so it reads as "default"): the override names it, names a policy with no
+        // verdict here, or is not set, and each of those follows this verdict.
+        const flagged = read({ ...image, guard: { safe: false, rules: ["B"] }, guard_variants: {} });
+        expect(shouldBlur(flagged, checks, { ...blur, policyBlur: true, unblurNsfw: false }, policy)).toBe(true);
       }),
     );
   });
