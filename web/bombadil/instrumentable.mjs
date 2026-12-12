@@ -10,6 +10,9 @@
 //   is refused, Next never hydrates and the page sits on "Loading the recorded scan…": the run would
 //   explore a page with nothing on it. The policy itself is checked where it is built:
 //   src/lib/csp.test.ts, and scripts/check-static.mjs, which has passed on this folder by now.
+// - The script keeps the page's whole list of requests: the browser keeps the first 250 of a page load
+//   and drops the rest, and the spec reads that list to say no held frame was fetched and nothing left
+//   the origin. Past 250 both would see nothing new.
 // - The script keeps the run off the network: a click on a link that leaves this origin does
 //   nothing. Bombadil picks a point, the page scrolls, and the click lands on whatever is there by
 //   then, such as the family strip's links to the live sites; the spec's own filter on link clicks
@@ -19,7 +22,7 @@ import { join } from "node:path";
 
 const out = process.argv[2] ?? "out";
 const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/g;
-const STAY = `<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&new URL(a.href,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
+const STAY = `<script>performance.setResourceTimingBufferSize(100000);document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&new URL(a.href,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
 let pages = 0;
 for (const entry of readdirSync(out, { withFileTypes: true, recursive: true })) {
   if (!entry.isFile() || !entry.name.endsWith(".html")) continue;

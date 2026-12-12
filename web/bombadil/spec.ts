@@ -3,7 +3,9 @@
 // `bombadil`): Bombadil drives a browser around out/ at random (clicks, typing, scrolling, back/reload)
 // for 3 minutes and checks every property below in each state it reaches.
 //
-// Locally, after `npm run build:pages`, serve out/ on :4173 and run:
+// Locally, after `npm run build:pages && node bombadil/instrumentable.mjs out` (without the second step the
+// page's CSP refuses Bombadil's rewritten scripts and it never leaves its loading line), serve out/ on :4173
+// and run:
 //
 //   docker run --rm --network host -v "$PWD":/w -w /w antithesishq/bombadil:0.7.10 \
 //     browser test --headless --no-sandbox --exit-on-violation --time-limit 3m \
@@ -22,9 +24,10 @@ import { actions, extract, registerCustomAction, weighted } from "@antithesishq/
 import { isAction } from "@antithesishq/bombadil/actions";
 import { defaultActions } from "@antithesishq/bombadil/browser/defaults";
 
-// Uncaught exceptions, unhandled rejections, console errors (which include CSP violation reports) and
-// HTTP 4xx/5xx: the static demo should produce none. A call the demo can't make rejects with
-// NotInDemo, so every such call must be caught and shown, never left unhandled.
+// Uncaught exceptions, unhandled rejections, console errors and HTTP 4xx/5xx: the static demo should
+// produce none. A call the demo can't make rejects with NotInDemo, so every such call must be caught
+// and shown, never left unhandled. The CSP is not in force in this run (instrumentable.mjs takes it
+// out), so a CSP violation is not among them: src/lib/csp.test.ts and scripts/check-static.mjs hold the policy.
 export {
   noConsoleErrors,
   noHttpErrorCodes,
@@ -156,7 +159,9 @@ export const selectedCountMatchesTicks = always(now(() => !selectionAgrees()).im
 // live, and the export form never opens.
 export const destructiveControlsOff = always(() => page.current.liveControls.length === 0 && !page.current.exportDialog);
 
-// Every page says it is a demo (the family strip). The app also says what kind of data it shows,
+// The page says it is a demo (the family strip). Only the app page is checked: its links into /docs
+// open a new tab, which the run does not follow, so the docs pages are never reached. The app also
+// says what kind of data it shows,
 // Recorded or Sample data, once the tape that says which has been read: the page holds a loading
 // line until then, so a missing badge fails only if it is still missing five seconds later.
 export const demoLabelPresent = always(() => page.current.demoLabel);
