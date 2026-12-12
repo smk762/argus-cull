@@ -156,7 +156,7 @@ services:
   # Each carries retina's discovery labels (argus.peer and the rest). The suite
   # directory builds a URL from a published port, and these publish none.
   nudenet:
-    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: nudenet
       argus.service: argus-retina
@@ -169,7 +169,7 @@ services:
   # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL=off to
   # stop the curator calling it (empty falls through to the default).
   erax:
-    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: erax
       argus.service: argus-retina
@@ -185,7 +185,7 @@ services:
   # detection while this is down. The image ships no weights (fancyfeast's
   # YOLO11x states no licence), so watermark-weights fetches them first.
   watermark:
-    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: watermark
       argus.service: argus-retina
@@ -272,7 +272,7 @@ services:
   # pinned Hub commit and checks every file's sha256; later starts reuse it.
   singguard:
     profiles: ["local-singguard"]
-    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: singguard
       argus.service: argus-retina
