@@ -1,0 +1,37 @@
+// Makes a built static demo safe and possible for Bombadil to explore. For the Bombadil run only:
+// never deploy a folder this has touched.
+//
+//   node bombadil/instrumentable.mjs [outDir]   (the Bombadil job's build-command, after `npm run build:pages`)
+//
+// In every page it swaps the CSP <meta> for one small script:
+//
+// - The CSP goes, because Bombadil rewrites each script it loads, inline ones included, to track
+//   coverage. The demo's CSP allows inline scripts by hash (scripts/csp.mjs), so every rewritten one
+//   is refused, Next never hydrates and the page sits on "Loading the recorded scan…": the run would
+//   explore a page with nothing on it. The policy itself is checked where it is built:
+//   src/lib/csp.test.ts, and scripts/check-static.mjs, which has passed on this folder by now.
+// - The script keeps the run off the network: a click on a link that leaves this origin does
+//   nothing. Bombadil picks a point, the page scrolls, and the click lands on whatever is there by
+//   then, such as the family strip's links to the live sites; the spec's own filter on link clicks
+//   cannot see that coming.
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const out = process.argv[2] ?? "out";
+const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/g;
+const STAY = `<script>document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&new URL(a.href,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
+let pages = 0;
+for (const entry of readdirSync(out, { withFileTypes: true, recursive: true })) {
+  if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
+  const file = join(entry.parentPath, entry.name);
+  const html = readFileSync(file, "utf8");
+  const stripped = html.replace(META, STAY);
+  if (stripped === html) continue;
+  writeFileSync(file, stripped);
+  pages += 1;
+}
+if (pages === 0) {
+  console.error(`instrumentable: no page under ${out} carries a CSP <meta>; has the build changed how it sets the policy?`);
+  process.exit(1);
+}
+console.log(`instrumentable: ${pages} page(s) under ${out} without the CSP <meta> and with off-origin links switched off, for the Bombadil run only`);

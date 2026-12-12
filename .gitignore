@@ -14,3 +14,6 @@ compose.override.yaml
 .wrangler/
 web/.wrangler/
 web/out/
+
+# Bombadil traces (web/bombadil/spec.ts runs)
+web/bombadil-output/
