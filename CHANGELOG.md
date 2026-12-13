@@ -16,6 +16,11 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.
 - `.env.example` says what `ARGUS_CURATOR_API_TOKEN` guards (writes sent to the curator's port) and what it does not (writes through the page, which has no login).
 - The AGPL-exemption and runtime-coupling guards read files whose names git quotes (non-ASCII and the like), which they used to skip.
+- A link with a blank `cropcut=` reads as no cut given (the default, 17%), not as the smallest cut, 1%.
+
+### Tests
+
+- Property tests (#192): fast-check over the blur and veil rules, the curator proxy's guards, the URL state, the demo keep set and the gallery sort (`web/src/lib/*.property.test.ts`, profiles in `web/src/lib/pbt.ts`), and a Bombadil job that explores the static demo against `web/bombadil/spec.ts`. Not required yet.
 
 ## [0.7.0] - 2026-12-10
 
