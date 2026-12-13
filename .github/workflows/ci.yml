@@ -111,7 +111,7 @@ jobs:
   # trips over and switches off links that leave the origin. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
   bombadil:
-    uses: smk762/argus-ci/.github/workflows/bombadil.yml@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@228c93a6f330f26e4f96ef218b03997186a502de # v1.2.0
     with:
       working-directory: web
       node-version: "22"
