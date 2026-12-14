@@ -286,21 +286,29 @@ export function watermarkBoxes(image: Pick<ImageResult, "reject_reason" | "water
  * What a frame's <img> (or canvas) shows. A veiled frame never names the
  * thumbnail or the full view as its source: in the static demo it is the
  * tape's veil file, and live it is a mosaic the page draws from the thumbnail
- * without showing it. Only a frame that is not veiled (or that the viewer
- * unblurred, where that is allowed) gets the real rendition.
+ * without showing it. A veiled frame with no veil file where no mosaic may be
+ * drawn (the static demo) is `blank`: it loads no image at all. Only a frame
+ * that is not veiled (or that the viewer unblurred, where that is allowed)
+ * gets the real rendition.
  */
-export type FrameSource = { kind: "veil"; url: string; cells: number } | { kind: "mosaic"; from: string; cells: number } | { kind: "image"; url: string };
+export type FrameSource =
+  | { kind: "veil"; url: string; cells: number }
+  | { kind: "mosaic"; from: string; cells: number }
+  | { kind: "blank"; cells: number }
+  | { kind: "image"; url: string };
 
 export function frameSource(
   veil: Pick<Veil, "strength"> | null,
-  urls: { veil: (strength: VeilStrength) => string | null; thumb: string; image: string },
+  /** `mosaic`: the page may draw a veil from the thumbnail (live only). Without it a missing veil file fails closed to `blank`. */
+  urls: { veil: (strength: VeilStrength) => string | null; thumb: string; image: string; mosaic: boolean },
   view: "tile" | "detail",
   cells: Record<VeilStrength, number> = VEIL_CELLS,
 ): FrameSource {
   if (veil) {
     const url = urls.veil(veil.strength);
     if (url) return { kind: "veil", url, cells: cells[veil.strength] };
-    return { kind: "mosaic", from: urls.thumb, cells: cells[veil.strength] };
+    if (urls.mosaic) return { kind: "mosaic", from: urls.thumb, cells: cells[veil.strength] };
+    return { kind: "blank", cells: cells[veil.strength] };
   }
   return { kind: "image", url: view === "tile" ? urls.thumb : urls.image };
 }
