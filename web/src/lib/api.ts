@@ -55,7 +55,7 @@ export function veilCells(): Record<VeilStrength, number> {
 
 /** What a frame shows in a tile or the detail view; see `frameSource`. A veiled frame never names the thumbnail or full view. */
 export function frameFor(scanId: string, relPath: string, veil: Pick<Veil, "strength"> | null, view: "tile" | "detail"): FrameSource {
-  return frameSource(veil, { veil: (strength) => veilUrl(relPath, strength), thumb: thumbUrl(scanId, relPath), image: imageUrl(scanId, relPath) }, view, veilCells());
+  return frameSource(veil, { veil: (strength) => veilUrl(relPath, strength), thumb: thumbUrl(scanId, relPath), image: imageUrl(scanId, relPath), mosaic: !staticDemo() }, view, veilCells());
 }
 
 export const getHealth = (): Promise<Health> => (staticDemo() ? demo.getHealth() : getJson("/health"));

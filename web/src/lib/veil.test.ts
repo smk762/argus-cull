@@ -165,7 +165,7 @@ describe("watermarkBoxes", () => {
 });
 
 describe("frameSource: a veiled frame never requests its thumbnail or full view", () => {
-  const urls = { veil: (strength: string) => `/v/${strength}.webp`, thumb: "/thumb.webp", image: "/image.webp" };
+  const urls = { veil: (strength: string) => `/v/${strength}.webp`, thumb: "/thumb.webp", image: "/image.webp", mosaic: false };
 
   it("uses the tape's veil when there is one", () => {
     for (const view of ["tile", "detail"] as const) {
@@ -174,10 +174,20 @@ describe("frameSource: a veiled frame never requests its thumbnail or full view"
   });
 
   it("live, draws the mosaic from the thumbnail and never names the full view", () => {
-    const live = { ...urls, veil: () => null };
+    const live = { ...urls, veil: () => null, mosaic: true };
     for (const view of ["tile", "detail"] as const) {
       const source = frameSource({ strength: "medium" }, live, view);
       expect(source.kind).toBe("mosaic");
+      expect(JSON.stringify(source)).not.toContain("/image.webp");
+    }
+  });
+
+  it("in the static demo, a veiled frame with no veil file loads nothing, never its thumbnail", () => {
+    const missing = { ...urls, veil: () => null, mosaic: false };
+    for (const view of ["tile", "detail"] as const) {
+      const source = frameSource({ strength: "medium" }, missing, view);
+      expect(source).toEqual({ kind: "blank", cells: VEIL_CELLS.medium });
+      expect(JSON.stringify(source)).not.toContain("/thumb.webp");
       expect(JSON.stringify(source)).not.toContain("/image.webp");
     }
   });
@@ -195,6 +205,7 @@ describe("frameSource: a veiled frame never requests its thumbnail or full view"
         veil: (strength: "medium") => tapeVeilUrl("", tape, image.rel_path, strength),
         thumb: tapeFileUrl("", tape, "thumbs", image.rel_path),
         image: tapeFileUrl("", tape, "images", image.rel_path),
+        mosaic: false,
       };
       for (const view of ["tile", "detail"] as const) {
         const source = frameSource(veil, tapeUrls, view, tape.veils!);
