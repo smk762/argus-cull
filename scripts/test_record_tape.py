@@ -129,13 +129,16 @@ class SelectFromScanTest(unittest.TestCase):
                 {"rel_path": "b.jpg", "abs_path": "/x/b.jpg", "keep_reason": "below-score"},
             ],
         }
-        self.assertEqual(record_tape.select_from_scan(summary)["kept"], 1)
+        select = record_tape.select_from_scan(summary)
+        self.assertEqual(select["kept"], 1)
+        self.assertEqual([row["kept"] for row in select["rows"]], [True, False])
 
     def test_a_missing_keep_reason_is_not_counted_as_kept(self) -> None:
         summary = {"scan_id": "s", "results": [{"rel_path": "a.jpg", "abs_path": "/x/a.jpg"}]}
         select = record_tape.select_from_scan(summary)
         self.assertEqual(select["kept"], 0)
         self.assertNotEqual(select["rows"][0]["keep_reason"], "")
+        self.assertIs(select["rows"][0]["kept"], False)
 
 
 class RecordTest(unittest.TestCase):

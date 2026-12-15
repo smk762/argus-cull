@@ -207,12 +207,8 @@ def main() -> None:
             {"name": "strict", "recorded": "strict", "source": "builtin", "text": wording, "error": None},
         ],
     }
-    select = {
-        "scan_id": SCAN_ID,
-        "total": len(results),
-        "kept": sum(1 for image in results if image["keep_reason"] == ""),
-        "rows": [{"rel_path": image["rel_path"], "abs_path": image["abs_path"], "keep_reason": image["keep_reason"]} for image in results],
-    }
+    rows = [{"rel_path": image["rel_path"], "abs_path": image["abs_path"], "kept": image["keep_reason"] == "", "keep_reason": image["keep_reason"]} for image in results]
+    select = {"scan_id": SCAN_ID, "total": len(results), "kept": sum(1 for row in rows if row["kept"]), "rows": rows}
     captions = {"garments/jacket.png": {"text": "A blue jacket over a backpack strap, drawn shapes on a light ground.", "keywords": ["jacket", "backpack"]}}
     labels = {
         "folder": FOLDER,

@@ -133,6 +133,10 @@ export function demoKeepReason(image: ImageResult, req: SelectRequest, recorded:
 /** The keep set for any sidebar filters, from the recorded scan and its recorded keep set. */
 export function demoSelection(scan: ScanSummary, request: SelectRequest, recorded: SelectResult): SelectResult {
   const recordedReasons = new Map(recorded.rows.map((row) => [row.rel_path, row.keep_reason]));
-  const rows = scan.results.map((image) => ({ rel_path: image.rel_path, abs_path: image.abs_path, keep_reason: demoKeepReason(image, request, recordedReasons.get(image.rel_path)) }));
-  return { scan_id: scan.scan_id, total: rows.length, kept: rows.filter((row) => row.keep_reason === "").length, rows };
+  // As curator does, `kept` is derived from the reason here, once, and read from the rows after.
+  const rows = scan.results.map((image) => {
+    const keep_reason = demoKeepReason(image, request, recordedReasons.get(image.rel_path));
+    return { rel_path: image.rel_path, abs_path: image.abs_path, kept: keep_reason === "", keep_reason };
+  });
+  return { scan_id: scan.scan_id, total: rows.length, kept: rows.filter((row) => row.kept).length, rows };
 }

@@ -24,6 +24,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
+- **The keep set reads curator's `kept` flag** (#199, argus-curator#307). Downloads, counts, Run stats, the grid's Keep chips and the subset all read whether a row is kept from `kept`, through one helper. A recorded or pre-0.27 response without it falls back to an empty `keep_reason`. *Selected paths (JSONL)* rows carry `kept`, and so do the demo's, the sample tape's and `record_tape.py`'s select rows.
 - The default detector images are argus-retina 0.4.0 (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`). A `.env` that already sets `RETINA_TAG` keeps that pin.
 
 ## [0.7.0] - 2026-12-10

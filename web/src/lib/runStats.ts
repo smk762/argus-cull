@@ -3,7 +3,7 @@ import { bandOf, cohortStats, type Band, type CohortConfig } from "./cohorts";
 import type { ImageLabel } from "./labels";
 import { ratingCounts } from "./moderation";
 import { dissentingPolicies, effectiveUnsafe, policyStats, rate, resolvedGuard, shieldState, verdictConflict } from "./policies";
-import { detectsWatermarks, facetCounts, keepSetFor } from "./select";
+import { detectsWatermarks, facetCounts, keepSetFor, leftOutReason, rowKept } from "./select";
 import type { ContentRating, GuardResult, ImageResult, PrefilterConfig, ScanSummary, SelectRequest, SelectResult } from "./types";
 
 /** What produced the numbers, from outside the scan record: versions, the keep-set filters, and the blur settings. */
@@ -335,9 +335,9 @@ export function runStats(
       rejected: summary.rejected,
       duplicates: summary.duplicates,
       reject_reasons: count(summary.results.filter((image) => image.reject_reason).map((image) => rejectKind(image.reject_reason as string))),
-      kept: rows ? rows.filter((row) => row.keep_reason === "").length : null,
-      left_out: rows ? rows.filter((row) => row.keep_reason !== "").length : null,
-      left_out_reasons: rows ? count(rows.filter((row) => row.keep_reason !== "").map((row) => reasonKind(row.keep_reason))) : null,
+      kept: rows ? rows.filter(rowKept).length : null,
+      left_out: rows ? rows.filter((row) => !rowKept(row)).length : null,
+      left_out_reasons: rows ? count(rows.filter((row) => !rowKept(row)).map((row) => reasonKind(leftOutReason(row)))) : null,
       prefiltered: count(summary.results.filter(isPrefiltered).map((image) => (image.reject_reason as string).slice("prefilter:".length))),
       cropped: count(summary.results.filter((image) => image.crop).map((image) => image.crop_source ?? "manual")),
       watermarked: summary.results.filter((image) => (image.watermarks?.length ?? 0) > 0).length,

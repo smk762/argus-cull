@@ -362,11 +362,16 @@ def run_stats(summary: dict, select: dict | None) -> dict:
 def select_from_scan(summary: dict) -> dict:
     """Without a curator to ask: the keep reasons the scan recorded, which are its default filters.
 
-    As in curator's SelectRow, an empty keep_reason means kept and a non-empty one is why the frame
-    was left out. A result with no keep_reason at all is left out ("unknown"), not counted as kept.
+    Each row carries ``kept``, as curator's SelectRow does, so the page reads the same field from a
+    recording as from a live select. A scan result's empty keep_reason means kept and a non-empty one
+    is why the frame was left out. A result with no keep_reason at all is left out ("unknown"), not
+    counted as kept: without curator's selection to say so, the tape does not keep it.
     """
-    rows = [{"rel_path": image["rel_path"], "abs_path": image["abs_path"], "keep_reason": image.get("keep_reason", "unknown")} for image in summary["results"]]
-    return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["keep_reason"] == ""), "rows": rows}
+    rows = []
+    for image in summary["results"]:
+        reason = image.get("keep_reason", "unknown")
+        rows.append({"rel_path": image["rel_path"], "abs_path": image["abs_path"], "kept": reason == "", "keep_reason": reason})
+    return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["kept"]), "rows": rows}
 
 
 def encode(data: bytes, longest: int, quality: int) -> bytes:

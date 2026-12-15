@@ -708,6 +708,9 @@ export interface SelectRequest {
 export interface SelectRow {
   rel_path: string;
   abs_path: string;
+  /** In the keep set (curator 0.27, argus-curator#307). Read it through `rowKept`: a recorded or older response has none. */
+  kept?: boolean;
+  /** Why the row was left out; empty when kept. Not whether it is kept: that is `kept`. */
   keep_reason: string;
 }
 

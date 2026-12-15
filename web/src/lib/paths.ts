@@ -1,3 +1,4 @@
+import { rowKept } from "./select";
 import { namedFaces } from "./urlState";
 import type { ExportMode, ExportResult, SelectRequest, SelectRow } from "./types";
 
@@ -6,16 +7,16 @@ export function lines(values: readonly string[]): string {
   return `${values.join("\n")}\n`;
 }
 
-/** Kept relative paths, one per line. Empty keep_reason means the filter kept the file. */
+/** Kept relative paths, one per line. */
 export function keptPathList(rows: readonly SelectRow[]): string {
-  return lines(rows.filter((row) => row.keep_reason === "").map((row) => row.rel_path));
+  return lines(rows.filter(rowKept).map((row) => row.rel_path));
 }
 
 /** Every row, including ones the filter dropped, so a script can see why. */
 export function selectionJsonl(rows: readonly SelectRow[]): string {
   if (rows.length === 0) return "";
   const body = rows
-    .map((row) => JSON.stringify({ rel_path: row.rel_path, abs_path: row.abs_path, keep_reason: row.keep_reason }))
+    .map((row) => JSON.stringify({ rel_path: row.rel_path, abs_path: row.abs_path, kept: rowKept(row), keep_reason: row.keep_reason }))
     .join("\n");
   return `${body}\n`;
 }

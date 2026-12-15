@@ -1,6 +1,6 @@
 import { exposedLabelsForRequest } from "./moderation";
 import { normalisePolicyChoice, policiesRun, type PolicyChoice } from "./policies";
-import type { CheckConfig, CropConfig, Detectors, FaceConfig, FilterState, GarmentConfig, GuardConfig, ImageResult, Prefilter, PrefilterConfig, ScanSummary, SceneConfig, SelectRequest, SelectResult } from "./types";
+import type { CheckConfig, CropConfig, Detectors, FaceConfig, FilterState, GarmentConfig, GuardConfig, ImageResult, Prefilter, PrefilterConfig, ScanSummary, SceneConfig, SelectRequest, SelectResult, SelectRow } from "./types";
 import { cropMaxCutPercent } from "./types";
 
 export interface FilterAvailability {
@@ -114,6 +114,27 @@ export interface ScanBody {
  */
 export function keepSetFor(selection: SelectResult | null, scanId: string | null | undefined): SelectResult | null {
   return selection != null && scanId != null && selection.scan_id === scanId ? selection : null;
+}
+
+/**
+ * Whether a select row is in the keep set: curator's `kept`. A recorded or pre-0.27 response has no
+ * `kept`, so for those an empty keep_reason, the rule curator derives `kept` from.
+ */
+export function rowKept(row: Pick<SelectRow, "kept" | "keep_reason">): boolean {
+  return row.kept ?? row.keep_reason === "";
+}
+
+/** The reason shown for a row curator left out without a keep_reason. */
+export const LEFT_OUT = "left-out";
+
+/** A row's reason for being left out, or "" when `rowKept` keeps it. */
+export function leftOutReason(row: Pick<SelectRow, "kept" | "keep_reason">): string {
+  return rowKept(row) ? "" : row.keep_reason || LEFT_OUT;
+}
+
+/** Each row's `leftOutReason` by rel path: the map the grid, counts and subset read, so "" means kept by `rowKept`. */
+export function keepReasons(rows: readonly SelectRow[]): Map<string, string> {
+  return new Map(rows.map((row) => [row.rel_path, leftOutReason(row)]));
 }
 
 /** The scan looked for watermarks itself (`crops.detect`). */

@@ -8,7 +8,7 @@ import { evaluateSubset } from "./subset";
 import { cascadePath, displayGuardExplanation, finalJudgment, splitGuardExplanation } from "./guardText";
 import { checkStage, mergeProgress, phaseLabel, progressRatio } from "./progress";
 import { withoutScan } from "./purge";
-import { availability, facetCounts, recordedScenes, scanBody, selectBody } from "./select";
+import { availability, facetCounts, keepReasons, LEFT_OUT, recordedScenes, rowKept, scanBody, selectBody } from "./select";
 import { parseSseFrames } from "./sse";
 import { curatorUrl, DEFAULT_FILTER, DEFAULT_VIEW, EXPOSED_LABELS, type Detectors, type FilterState, type ImageResult, type ScanSummary } from "./types";
 import { clearedFilter, clusterLabel, isDefaultFilter, namedFaces, parseView, serializeView, withFaceName } from "./urlState";
@@ -387,10 +387,27 @@ describe("path downloads", () => {
   it("lists kept paths and a jsonl row for every image", () => {
     expect(keptPathList(rows)).toBe("keep.png\n");
     expect(selectionJsonl(rows).trim().split("\n").map((line) => JSON.parse(line))).toEqual([
-      { rel_path: "keep.png", abs_path: "/data/keep.png", keep_reason: "" },
-      { rel_path: "drop.png", abs_path: "/data/drop.png", keep_reason: "below-score" },
+      { rel_path: "keep.png", abs_path: "/data/keep.png", kept: true, keep_reason: "" },
+      { rel_path: "drop.png", abs_path: "/data/drop.png", kept: false, keep_reason: "below-score" },
     ]);
     expect(keptPathList([])).toBe("");
+  });
+
+  it("reads curator's kept flag over keep_reason, and keep_reason only when kept is missing", () => {
+    const flagged = [
+      { rel_path: "a.png", abs_path: "/data/a.png", kept: false, keep_reason: "" },
+      { rel_path: "b.png", abs_path: "/data/b.png", kept: true, keep_reason: "" },
+      { rel_path: "c.png", abs_path: "/data/c.png", keep_reason: "" },
+      { rel_path: "d.png", abs_path: "/data/d.png", keep_reason: "below-score" },
+    ];
+    expect(flagged.map(rowKept)).toEqual([false, true, true, false]);
+    expect(keptPathList(flagged)).toBe("b.png\nc.png\n");
+    expect([...keepReasons(flagged)]).toEqual([
+      ["a.png", LEFT_OUT],
+      ["b.png", ""],
+      ["c.png", ""],
+      ["d.png", "below-score"],
+    ]);
   });
 
   it("exports absolute paths the server published, not a joined dest", () => {
