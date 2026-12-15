@@ -21,6 +21,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Tests
 
+- Component tests (#197): `jsdom` and `@testing-library/react` as dev dependencies. Vitest still runs in `node`; a component test opts in with `// @vitest-environment jsdom`. The first, `components/Tooltip.test.tsx`, checks the WCAG 1.4.13 behaviour CLAUDE.md relies on: Escape closes the tooltip without reaching its dialog, and the pointer can move onto it.
 - Property tests (#192): fast-check over the blur and veil rules, the curator proxy's guards, the URL state, the demo keep set and the gallery sort (`web/src/lib/*.property.test.ts`, profiles in `web/src/lib/pbt.ts`), and a Bombadil job that explores the static demo against `web/bombadil/spec.ts`. Not required yet.
 
 ### Changed
