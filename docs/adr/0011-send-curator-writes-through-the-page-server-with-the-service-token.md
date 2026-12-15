@@ -51,6 +51,9 @@ over plain http unless the host is loopback or listed in `ARGUS_PLAIN_HTTP_KEY_H
 - Good: the token stays server-side. The curator's port, when `CULL_PUBLISH_IP` opens it, no longer takes writes
   from anyone who reaches it.
 - Bad: the page itself still has no login, so whoever reaches the page can write through it, as before (ADR 0010).
+- Bad: `argus-curator:8101` is not loopback, so the allow-list sends the write token in cleartext on the compose
+  network. Anything that can see that network can read it. The entry is that compose DNS name only. TLS between the
+  page and the curator would remove the need for it.
 - Bad: the web server reads the token from its environment only, not the suite file, so an operator sets it in
   `.env`. A curator named by `NEXT_PUBLIC_CURATOR_URL` other than the bundled one needs `ARGUS_CURATOR_URL` set to
   match.

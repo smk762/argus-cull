@@ -39,6 +39,11 @@ def tracked(root: Path = ROOT) -> list[str]:
     return [os.fsdecode(path) for path in out.split(b"\0") if path]
 
 
+def decoded(path: Path) -> str:
+    """Same read as the scanner: a non-UTF-8 file is not a reason to skip the check."""
+    return path.read_bytes().decode("utf-8", errors="replace")
+
+
 def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
     hits = []
     for rel in paths:
@@ -46,7 +51,8 @@ def suppressions(paths: list[str], root: Path = ROOT) -> list[str]:
             continue
         try:
             data = (root / rel).read_bytes()
-        except IsADirectoryError:  # a submodule, or a link to a folder
+        except IsADirectoryError:  # a submodule, or a link to a folder: reported, so a marker inside it is not silent
+            hits.append(f"{rel}: tracked, but is a directory (submodule or link); not scanned")
             continue
         except FileNotFoundError:  # reported, not skipped: a path that cannot be read was not checked
             hits.append(f"{rel}: tracked, but cannot be read")
@@ -90,6 +96,11 @@ class AgplExemptionTest(unittest.TestCase):
             subprocess.run(["git", "add", "."], cwd=tmp, check=True)
             self.assertEqual(sorted(suppressions(tracked(Path(tmp)), Path(tmp))), sorted(f"{name}:1: import nudenet  # {MARKER}" for name in names))
 
+    def test_a_tracked_directory_is_reported_not_skipped(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "vendor").mkdir()
+            self.assertEqual(suppressions(["vendor"], Path(tmp)), ["vendor: tracked, but is a directory (submodule or link); not scanned"])
+
     def test_a_path_that_cannot_be_read_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(suppressions(["gone.py"], Path(tmp)), ["gone.py: tracked, but cannot be read"])
@@ -117,7 +128,13 @@ class AgplExemptionTest(unittest.TestCase):
     def test_each_skipped_file_exists_and_still_names_the_rule(self) -> None:
         # A skip that no longer matches anything would hide a later suppression in that file; drop it instead.
         for rel in sorted(SKIP):
-            self.assertTrue(suppressions([rel], ROOT) == [] and SUPPRESSION.search((ROOT / rel).read_text(encoding="utf-8")), rel)
+            self.assertTrue(suppressions([rel], ROOT) == [] and SUPPRESSION.search(decoded(ROOT / rel)), rel)
+
+    def test_the_skip_check_reads_a_file_that_is_not_utf8(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.md"
+            path.write_bytes(b"# caf\xe9\n")
+            self.assertIn("caf", decoded(path))
 
     def test_a_suppression_of_another_rule_is_allowed(self) -> None:
         for line in (

@@ -473,5 +473,25 @@ class CuratorUrlTest(unittest.TestCase):
         self.assertEqual(seen, {"url": "https://curator.example/health", "timeout": 120})
 
 
+class WithoutEndpointsTest(unittest.TestCase):
+    def test_an_endpoint_segment_is_dropped_and_a_word_that_only_contains_one_is_not(self) -> None:
+        health = {
+            "ok": True,
+            "nudenet_url": "http://nudenet:8000",
+            "security": "on",
+            "address_space": "local",
+            "ghost": 1,
+            "curiosity": "kept",
+            "detectors": {"host": "nudenet"},
+        }
+        out = record_tape.without_endpoints(health)
+        self.assertNotIn("nudenet_url", out)
+        self.assertNotIn("host", out["detectors"])
+        self.assertEqual(out["security"], "on")
+        self.assertEqual(out["address_space"], "local")
+        self.assertEqual(out["ghost"], 1)
+        self.assertEqual(out["curiosity"], "kept")
+
+
 if __name__ == "__main__":
     unittest.main()

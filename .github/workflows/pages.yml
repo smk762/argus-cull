@@ -108,6 +108,14 @@ jobs:
         run: make pages
 
       - if: steps.plan.outputs.go == 'true'
+        name: Refuse an instrumented build
+        run: |
+          if [ -e web/out/.bombadil-instrumented ]; then
+            echo "::error::web/out was instrumented for Bombadil (its CSP meta is gone). Refusing to deploy it."
+            exit 1
+          fi
+
+      - if: steps.plan.outputs.go == 'true'
         uses: smk762/argus-ci/.github/actions/pages-deploy@228c93a6f330f26e4f96ef218b03997186a502de # v1.2.0
         with:
           step: deploy
