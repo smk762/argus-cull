@@ -161,6 +161,11 @@ class DeployDemo(unittest.TestCase):
         self.assertIn("npm run docs:check", step)
         self.assertLess(self.deploy.index("Docs pass the opsec gate"), self.deploy.index("step: deploy"))
 
+    def test_an_instrumented_build_is_refused_before_deploy(self) -> None:
+        gate = self.deploy.split("step: deploy", 1)[0]
+        self.assertIn("web/out/.bombadil-instrumented", gate)
+        self.assertIn("exit 1", gate.split(".bombadil-instrumented", 1)[1])
+
     def test_a_running_deploy_is_never_cancelled(self) -> None:
         concurrency = self.deploy.split("concurrency:", 1)[1].split("steps:", 1)[0]
         self.assertIn("cancel-in-progress: false", concurrency)

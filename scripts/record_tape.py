@@ -288,7 +288,8 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
 
 
 # A key that names an endpoint, or a value that is one (a URL, or host:port).
-ENDPOINT_KEY = re.compile(r"url|host|addr|endpoint|uri", re.I)
+# A whole segment, so "security" (contains "uri") and "address_space" (contains "addr") stay.
+ENDPOINT_KEY = re.compile(r"(?:^|[^A-Za-z])(?:url|host|addr|endpoint|uri)(?:[^A-Za-z]|$)", re.I)
 ENDPOINT_VALUE = re.compile(
     r"""[a-z][a-z0-9+.-]*://                                 # a URL, anywhere in the string
       | ^\s*(?:\[[0-9a-f:]+\]                                # or the whole value is host:port: [ipv6]

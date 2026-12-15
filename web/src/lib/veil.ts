@@ -197,7 +197,7 @@ function filterWords(raw: string): string | null {
     "guard-unchecked": `No policy verdict${under}`,
     "guard-rule-unknown": `Unsafe, no rule named${under}`,
   };
-  if (code in fixed) return fixed[code];
+  if (Object.hasOwn(fixed, code)) return fixed[code];
   if (code === "content-rating") return `Rated ${policy ?? "otherwise"}`;
   const rule = /^guard-rule-([a-z0-9])(?:-|$)/.exec(code);
   if (rule) return `Policy rule ${rule[1].toUpperCase()} fired${under}`;

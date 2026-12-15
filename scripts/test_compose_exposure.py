@@ -105,6 +105,14 @@ class ComposeExposure(unittest.TestCase):
     def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
         self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
 
+    def test_the_readme_says_the_default_curator_url_is_only_for_this_host(self) -> None:
+        text = (ROOT / "README.md").read_text()
+        self.assertIn("works only in a browser on this host", text)
+        self.assertIn("not token-gated", text)
+        adr = (ROOT / "docs/adr/0011-send-curator-writes-through-the-page-server-with-the-service-token.md").read_text()
+        self.assertIn("cleartext", adr)
+        self.assertIn("argus-curator:8101", adr)
+
     def test_the_browsers_curator_url_follows_the_published_port(self) -> None:
         self.assertIn("NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}\n", BLOCKS["web"])
         # A value in .env wins over that default, so the example must leave it unset.

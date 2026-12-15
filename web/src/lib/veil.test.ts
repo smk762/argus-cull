@@ -241,6 +241,9 @@ describe("rejectWords: a sidebar filter's keep reason", () => {
     expect(rejectWords("scene-environment-excluded").short).toBe("Environment not ticked");
     expect(rejectWords("content-rating:suggestive").short).toBe("Rated suggestive");
     expect(rejectWords("face-age-out-of-range").detail).toBe("A sidebar filter left it out (face-age-out-of-range).");
+    // Object.prototype names are not keep-reason codes. `in` would treat them as present.
+    expect(rejectWords("constructor").short).toBe("constructor");
+    expect(rejectWords("toString").short).toBe("toString");
   });
 });
 

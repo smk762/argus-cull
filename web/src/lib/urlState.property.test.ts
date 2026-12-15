@@ -12,7 +12,7 @@ const FACETS = ["cluster", "pose", "gender", "age", "scene", "env", "garment", "
 /** Any UTF-16 string, lone surrogates included: what `location.search` can hold once decoded. */
 const anyText = fc.array(fc.integer({ min: 0, max: 0xffff }), { maxLength: 12 }).map((units) => String.fromCharCode(...units));
 /** Text a field can hold and a URL can carry back: well-formed, with the characters a query string gives meaning to. */
-const text = fc.oneof(fc.string({ unit: "binary", maxLength: 12 }), fc.string({ maxLength: 12 }), fc.constantFrom("a b", "a+b", "a&b=c", "100%", "%zz", "a:b", "#x", "?", "é", "none"));
+const text = fc.oneof(fc.string({ unit: "grapheme", maxLength: 12 }), fc.constantFrom("a b", "a+b", "a&b=c", "100%", "%zz", "a:b", "#x", "?", "é", "none"));
 const filled = text.filter((value) => value !== "");
 const hostileValue = fc.oneof(
   anyText,
@@ -94,6 +94,10 @@ function settled(state: ViewState): ViewState {
 const read = (search: string) => parseView(new URLSearchParams(search));
 
 describe("parseView and serializeView, over generated queries and views", () => {
+  it("draws only well-formed text into a view field", () => {
+    fc.assert(fc.property(text, (value) => value.isWellFormed()));
+  });
+
   it("reads any query string without throwing, into a view its own URL gives back", () => {
     fc.assert(
       fc.property(query, (search) => {

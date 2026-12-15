@@ -21,20 +21,31 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const out = process.argv[2] ?? "out";
-const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/g;
-const STAY = `<script>performance.setResourceTimingBufferSize(100000);document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(a&&new URL(a.href,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
+const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/;
+// getAttribute, not a.href: an SVG <a> exposes href as an SVGAnimatedString, and new URL() then throws
+// before preventDefault, so the browser follows the link.
+const STAY = `<script>performance.setResourceTimingBufferSize(100000);document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||!a.getAttribute)return;var raw=a.getAttribute("href");if(raw&&new URL(raw,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
+const MARKER = join(out, ".bombadil-instrumented");
 let pages = 0;
+const skipped = [];
 for (const entry of readdirSync(out, { withFileTypes: true, recursive: true })) {
   if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
   const file = join(entry.parentPath, entry.name);
   const html = readFileSync(file, "utf8");
-  const stripped = html.replace(META, STAY);
-  if (stripped === html) continue;
-  writeFileSync(file, stripped);
+  if (!META.test(html)) {
+    if (html.includes("Content-Security-Policy")) skipped.push(file);
+    continue;
+  }
+  writeFileSync(file, html.replace(new RegExp(META.source, "g"), STAY));
   pages += 1;
+}
+if (skipped.length > 0) {
+  console.error(`instrumentable: ${skipped.length} page(s) still carry a CSP <meta> the pattern did not match:\n${skipped.join("\n")}`);
+  process.exit(1);
 }
 if (pages === 0) {
   console.error(`instrumentable: no page under ${out} carries a CSP <meta>; has the build changed how it sets the policy?`);
   process.exit(1);
 }
+writeFileSync(MARKER, "CSP removed for a Bombadil run. Do not deploy this directory.\n");
 console.log(`instrumentable: ${pages} page(s) under ${out} without the CSP <meta> and with off-origin links switched off, for the Bombadil run only`);
