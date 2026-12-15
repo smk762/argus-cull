@@ -28,7 +28,8 @@ def jobs(text: str) -> dict[str, str]:
     body = text[section.end() :]
     after = re.search(r"^[^\s#]", body, re.MULTILINE)
     body = body[: after.start()] if after else body
-    found = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", body, re.MULTILINE))
+    # `[ \t]*` rather than `\s*` so a trailing comment cannot swallow the next line.
+    found = list(re.finditer(r"^  ([A-Za-z0-9_-]+):[ \t]*(?:#.*)?$", body, re.MULTILINE))
     return {m.group(1): body[m.end() : found[i + 1].start() if i + 1 < len(found) else len(body)] for i, m in enumerate(found)}
 
 
@@ -171,6 +172,14 @@ class JobsParser(unittest.TestCase):
         found = jobs(text)
         self.assertEqual(list(found), ["a", "b"])
         self.assertNotIn("FOO", found["b"])
+
+    def test_a_job_header_with_a_trailing_comment_is_its_own_job(self) -> None:
+        text = "name: x\njobs:  # top\n  first:\n    runs-on: ubuntu\n  second:  # runs on push\n    runs-on: ubuntu\n    steps: []\n"
+        found = jobs(text)
+        self.assertEqual(list(found), ["first", "second"])
+        self.assertNotIn("second", found["first"])
+        self.assertIn("steps: []", found["second"])
+        self.assertNotIn("steps: []", found["first"])
 
 
 if __name__ == "__main__":

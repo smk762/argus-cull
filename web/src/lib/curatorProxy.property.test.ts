@@ -13,12 +13,13 @@ const port = fc.integer({ min: 1024, max: 65535 }).map(String);
 const label = fc.stringMatching(/^[a-z][a-z0-9-]{0,8}[a-z0-9]$/).filter((name) => !/^..--/.test(name));
 
 /**
- * Hosts that are this machine. An IPv4-mapped loopback (`[::ffff:127.0.0.1]`) is left out: `URL` rewrites it to
- * `[::ffff:7f00:1]`, which the proxy reads as remote and keeps the token from. That errs toward withholding.
+ * Hosts that are this machine, including an IPv4-mapped loopback. `URL` rewrites `[::ffff:127.0.0.1]` to
+ * `[::ffff:7f00:1]`; that hex form is still 127.0.0.0/8 and still receives the token.
  */
 const loopbackHost = fc.oneof(
   fc.constantFrom("localhost", "LOCALHOST", "localhost.", "[::1]", "[0:0:0:0:0:0:0:1]"),
   fc.tuple(octet, octet, octet).map(([b, c, d]) => `127.${b}.${c}.${d}`),
+  fc.tuple(octet, octet, octet).map(([b, c, d]) => `[::ffff:127.${b}.${c}.${d}]`),
 );
 
 /** Hosts that are not, some of them dressed up to look like it. */

@@ -46,7 +46,9 @@ function isLoopback(host: string): boolean {
   if (h === "localhost") return true;
   if (/^127(?:\.\d{1,3}){3}$/.test(h)) return true;
   if (h === "::1" || /^(?:0{1,4}:){7}0{0,3}1$/.test(h)) return true;
-  return /^::ffff:127(?:\.\d{1,3}){3}$/.test(h);
+  // Dotted form, plus the hex form WHATWG URL normalisation produces: [::ffff:127.0.0.1] becomes ::ffff:7f00:1.
+  // Python's ipaddress treats both as loopback; the dotted pattern never matches a parsed URL.
+  return /^::ffff:127(?:\.\d{1,3}){3}$/.test(h) || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(h);
 }
 
 function listed(host: string, port: string, allow: string): boolean {
