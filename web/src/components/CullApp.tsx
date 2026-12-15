@@ -18,7 +18,7 @@ import { defaultExportDest, exportedAbsPathList, keptPathList, selectionJsonl } 
 import { filterByShield, pathsByShield, policiesRun, policyFlagCounts, policyStats, withOfficialNamed, withoutPolicies, type ShieldPick, type ShieldView } from "@/lib/policies";
 import { runStats, runStatsFilename } from "@/lib/runStats";
 import { templateFromSummary, templateFromView, viewWithTemplate, type ScanTemplate } from "@/lib/scanTemplate";
-import { availability, guardBody, keepSetFor, selectBody } from "@/lib/select";
+import { availability, guardBody, keepReasons, keepSetFor, selectBody } from "@/lib/select";
 import { evaluateSubset } from "@/lib/subset";
 import {
   PAGE_SIZE,
@@ -401,7 +401,7 @@ export function CullApp() {
 
   // `selection` outlives a change of scan until the new keep set lands; read it through `keepSet`.
   const keepSet = keepSetFor(selection, summary?.scan_id);
-  const reasons = useMemo(() => (keepSet ? new Map(keepSet.rows.map((row) => [row.rel_path, row.keep_reason])) : null), [keepSet]);
+  const reasons = useMemo(() => (keepSet ? keepReasons(keepSet.rows) : null), [keepSet]);
 
   const [sort, setSort] = useState<GridSort>("scanned");
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
