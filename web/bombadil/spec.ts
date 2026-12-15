@@ -40,7 +40,16 @@ const page = extract((state) => {
   const origin = state.window.location.origin;
   const path = state.window.location.pathname;
   const words = (node: Element | null | undefined) => (node?.textContent ?? "").replace(/\s+/g, " ").trim();
-  const frameId = (src: string | null, folder: string) => new RegExp(`/data-tape/${folder}/([0-9a-f]+)[-.]`).exec(src ?? "")?.[1] ?? null;
+  // Literal patterns only. A RegExp built from `folder` is a non-literal pattern (ReDoS audit);
+  // callers pass these three tape directories and nothing else.
+  const frameId = (src: string | null, folder: string) => {
+    const pattern =
+      folder === "thumbs" ? /\/data-tape\/thumbs\/([0-9a-f]+)[-.]/
+      : folder === "images" ? /\/data-tape\/images\/([0-9a-f]+)[-.]/
+      : folder === "veils" ? /\/data-tape\/veils\/([0-9a-f]+)[-.]/
+      : null;
+    return pattern?.exec(src ?? "")?.[1] ?? null;
+  };
   const isPhoto = (src: string | null) => frameId(src, "thumbs") !== null || frameId(src, "images") !== null;
 
   // Every veiled frame on screen: a grid tile, a People card or the photo dialog.
