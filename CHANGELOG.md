@@ -11,6 +11,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Fixed
 
+- **Compose trusts the curator's own service name** (#200). Curator 0.27 refuses every request whose `Host` is a DNS name it does not list in `CURATOR_TRUSTED_HOSTS`, reads included, so the page's server, which calls `http://argus-curator:8101`, would get `403 untrusted Host`. Compose now lists `argus-curator` and keeps what `.env` adds. **Upgrading:** if the page or `ARGUS_CURATOR_URL` reaches the curator by any other name (a LAN host name, a reverse proxy's `Host`), list that name, without a port, in `CURATOR_TRUSTED_HOSTS`. IP addresses and `localhost` need none.
 - A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
 - `scripts/record_tape.py` refuses a caption sidecar outside `--images` (a `..` path, or a link out of the folder) instead of publishing its text in `captions.json`.
 - Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.

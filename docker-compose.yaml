@@ -86,11 +86,13 @@ services:
       # Empty keeps the curator's localhost:3000 allow-list. A set value replaces
       # that list, so name every origin the page is opened as.
       - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
-      # Host names (no port) the curator is reached by, when a page served from
-      # the curator's own host:port writes to it (argus-cortex 0.6 refuses a
-      # same-host write by DNS name otherwise). Cull's page is another origin,
-      # so CURATOR_CORS_ORIGINS covers it; this is rarely needed.
-      - CURATOR_TRUSTED_HOSTS=${CURATOR_TRUSTED_HOSTS-}
+      # Host names (no port) the curator is reached by. Curator 0.27 refuses any
+      # request, reads included, whose Host is a DNS name not listed here (403
+      # "untrusted Host"); IP addresses and localhost need no entry. The page's
+      # server reaches it as argus-curator, so that is listed. Anything .env adds
+      # is kept: list every other name it is reached by (a host name the page is
+      # opened as, the Host a reverse proxy forwards, a name in ARGUS_CURATOR_URL).
+      - CURATOR_TRUSTED_HOSTS=argus-curator,${CURATOR_TRUSTED_HOSTS-}
       # Export's Move: each kept file (and its .txt / .xmp / .json sidecars)
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
