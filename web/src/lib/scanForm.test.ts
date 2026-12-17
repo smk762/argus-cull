@@ -473,3 +473,14 @@ describe("ago", () => {
     expect(ago("not a date", now)).toBe("not a date");
   });
 });
+
+describe("run stats: NudeNet source buckets", () => {
+  it("counts a record with no exposed_score as unscored in source, matching bands", () => {
+    // The scan record can carry null for a missing reading, which the type does not admit.
+    const blank = { ...SUMMARY, total: 2, passed: 2, rejected: 0, results: [image("a.jpg", { nsfw: { detections: [], labels: {}, exposed_score: null as unknown as number } }), image("b.jpg", { nsfw: { detections: [], labels: {}, exposed_score: 0.6 } })] } as ScanSummary;
+    const nudenet = runStats(blank, null, new Map(), new Map(), NO_TAGS, []).nudenet;
+    expect(nudenet.bands.unscored).toBe(1);
+    expect(nudenet.source).toEqual({ nudenet: 1, erax_filled: 0, erax_only: 0, unscored: 1 });
+    expect(Object.values(nudenet.source).reduce((a, b) => a + b, 0)).toBe(Object.values(nudenet.bands).reduce((a, b) => a + b, 0));
+  });
+});
