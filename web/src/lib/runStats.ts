@@ -260,7 +260,8 @@ export function runStats(
   const source = { nudenet: 0, erax_filled: 0, erax_only: 0, unscored: 0 };
   let minorOnErax = 0;
   for (const image of images) {
-    if (image.nsfw == null) source.unscored += 1;
+    // Same predicate as bandOf and `scored`: no exposed_score is unscored, whatever the record holds.
+    if (image.nsfw?.exposed_score == null) source.unscored += 1;
     else if (image.nudenet_failed) {
       source.erax_only += 1;
       if (isMinorExposed(image)) minorOnErax += 1;
