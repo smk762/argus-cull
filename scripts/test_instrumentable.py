@@ -25,6 +25,24 @@ class InstrumentableTest(unittest.TestCase):
             self.assertIn("odd.html", done.stderr)
             self.assertIn("Content-Security-Policy", (out / "odd.html").read_text())
 
+    def test_a_second_csp_meta_next_to_a_matching_one_is_caught(self) -> None:
+        # The first meta matches the pattern and is replaced; the second has content before http-equiv,
+        # so it does not match. The page must be reported, not counted as instrumented.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            page = (
+                "<!doctype html><html><head>"
+                f"{CSP}"
+                '<meta content="default-src \'none\'" http-equiv="Content-Security-Policy">'
+                "</head><body></body></html>\n"
+            )
+            (out / "double.html").write_text(page)
+            done = subprocess.run(["node", str(SCRIPT), str(out)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+            self.assertIn("double.html", done.stderr)
+            self.assertIn("Content-Security-Policy", (out / "double.html").read_text())
+            self.assertFalse((out / ".bombadil-instrumented").exists())
+
     def test_a_matching_page_loses_its_csp_and_writes_the_marker(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

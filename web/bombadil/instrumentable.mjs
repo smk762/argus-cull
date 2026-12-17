@@ -22,6 +22,8 @@ import { join } from "node:path";
 
 const out = process.argv[2] ?? "out";
 const META = /<meta http-equiv="Content-Security-Policy"[^>]*>/;
+// Any CSP meta still standing after the replace, whatever its attribute order or quoting.
+const LEFTOVER = /http-equiv=["']?Content-Security-Policy/i;
 // getAttribute, not a.href: an SVG <a> exposes href as an SVGAnimatedString, and new URL() then throws
 // before preventDefault, so the browser follows the link.
 const STAY = `<script>performance.setResourceTimingBufferSize(100000);document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||!a.getAttribute)return;var raw=a.getAttribute("href");if(raw&&new URL(raw,location.href).origin!==location.origin)e.preventDefault()},true)</script>`;
@@ -36,7 +38,14 @@ for (const entry of readdirSync(out, { withFileTypes: true, recursive: true })) 
     if (html.includes("Content-Security-Policy")) skipped.push(file);
     continue;
   }
-  writeFileSync(file, html.replace(new RegExp(META.source, "g"), STAY));
+  const rewritten = html.replace(new RegExp(META.source, "g"), STAY);
+  // A second CSP meta the pattern did not match (say, content before http-equiv) survives the replace:
+  // the page would still block the rewritten scripts, so it is reported and left as it was.
+  if (LEFTOVER.test(rewritten)) {
+    skipped.push(file);
+    continue;
+  }
+  writeFileSync(file, rewritten);
   pages += 1;
 }
 if (skipped.length > 0) {
