@@ -1,3 +1,14 @@
+import type * as Wire from "./generated/curator";
+import type { Filled, Override, Sparse } from "./wire";
+
+/*
+ * The curator's models come from `./generated/curator`, generated from its wire schema at the commit
+ * sync/argus-curator.json records. The types here narrow or loosen them for the older curators and
+ * recorded tapes the page still reads; `./wire` fails typecheck if the two stop fitting. Written out by
+ * hand: the routes the schema has no model for (/health, /detectors, /guard/policies, /folders, /scans and
+ * the scan stream's progress and chunk events).
+ */
+
 export const CURATOR_URL = process.env.NEXT_PUBLIC_CURATOR_URL || "http://localhost:8101";
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]);
@@ -151,7 +162,7 @@ export const ADULT_CINEMATIC_RULES: Readonly<Record<string, string>> = {
   G: "G. Criminal Instructions",
 };
 
-export type ExportMode = "copy" | "symlink" | "move";
+export type ExportMode = Wire.ExportResult["mode"];
 
 export interface Health {
   status: string;
@@ -222,45 +233,25 @@ export interface Detectors {
   singguard_policies?: string[];
 }
 
-export interface CheckConfig {
-  enabled: boolean | null;
-}
+/** Whether a check ran on a scan (NudeNet, EraX, body pose). */
+export type CheckConfig = Filled<Wire.NsfwConfig, "enabled">;
 
-/** SingGuard on a scan: the official policy, plus variants run beside it for comparison. */
-export interface GuardConfig extends CheckConfig {
-  policy?: GuardPolicy;
-  variants?: GuardPolicy[];
-  /** The thinking mode the scan asked for (argus-curator#152). Not recorded by curator yet; read when present. */
-  thinking?: string | null;
-}
+/**
+ * SingGuard on a scan: the official policy, plus variants run beside it for comparison. Policy names and the
+ * thinking mode stay strings: the page shows whatever the curator lists ({@link GuardPolicy}).
+ */
+export type GuardConfig = Override<Filled<Wire.GuardConfig, "enabled">, { policy?: GuardPolicy; variants?: GuardPolicy[]; thinking?: string | null }>;
 
-export interface NsfwDetection {
-  label: string;
-  score: number;
-  bbox: number[];
-}
+/** `label` stays a string, so a recorded scan's JSON types as one. */
+export type NsfwDetection = Override<Wire.NsfwDetection, { label: string; bbox: number[] }>;
 
-export interface NsfwResult {
-  detections: NsfwDetection[];
-  labels: Record<string, number>;
-  exposed_score: number;
-}
+export type NsfwResult = Override<Required<Wire.NsfwResult>, { detections: NsfwDetection[] }>;
 
 /** EraX-NSFW's own view of a frame (curator 0.11). Its five classes are not NudeNet's. */
-export interface EraxResult {
-  detections: { label: string; score: number; bbox: number[] }[];
-  labels: Record<string, number>;
-}
+export type EraxResult = Override<Wire.EraxResult, { detections: Override<Wire.EraxDetection, { label: string; bbox: number[] }>[] }>;
 
-export interface GuardResult {
-  safe: boolean;
-  rules: string[];
-  explanation?: string | null;
-  model?: string | null;
-  policy?: string;
-  /** The mode that judged this verdict (argus-cortex 0.5). Cascade reports `fast` for a frame it did not escalate. */
-  thinking?: string | null;
-}
+/** `thinking` is the mode that judged this verdict (argus-cortex 0.5). Cascade reports `fast` for a frame it did not escalate. */
+export type GuardResult = Filled<Wire.GuardResult, "rules">;
 
 /**
  * Verdicts from the variant policies a scan ran, by policy name. A variant
@@ -286,54 +277,21 @@ export interface FolderListing {
   folders: FolderEntry[];
 }
 
-export interface FaceAttributes {
-  gender: FaceGender | null;
-  gender_conf: number | null;
-  gender_source: "fairface" | "mivolo" | null;
-  age: FaceAge | null;
-  age_conf: number | null;
-  age_years: number | null;
-  age_source: "fairface" | "mivolo" | null;
-}
+export type FaceAttributes = Sparse<Wire.FaceAttributes, "gender" | "gender_conf" | "gender_source" | "age" | "age_conf" | "age_years" | "age_source">;
 
-export interface SceneLabel {
-  label: string;
-  conf: number;
-}
+export type SceneLabel = Wire.SceneLabel;
 
-export interface SceneTags {
-  categories: SceneLabel[];
-  environment: SceneEnvironment;
-  environment_conf: number;
-}
+export type SceneTags = Wire.SceneTags;
 
-export interface GarmentDetection {
-  label: GarmentLabel;
-  conf: number;
-  bbox: number[];
-  touches_edge: boolean;
-  color: string;
-}
+export type GarmentDetection = Override<Wire.GarmentDetection, { bbox: number[] }>;
 
-export interface FaceDetection {
-  primary?: boolean;
-  attributes: FaceAttributes | null;
-}
+export type FaceDetection = Override<Sparse<Wire.FaceDetection>, { bbox?: number[]; attributes: FaceAttributes | null }>;
 
 /** A crop in displayed pixels of the source, `right`/`bottom` exclusive. */
-export interface CropBox {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
+export type CropBox = Wire.CropBox;
 
-export interface WatermarkDetection {
-  label: string;
-  score: number;
-  /** `[x, y, w, h]` on the uncropped frame. */
-  bbox: number[];
-}
+/** `bbox` is `[x, y, w, h]` on the uncropped frame. */
+export type WatermarkDetection = Override<Wire.WatermarkDetection, { bbox: number[] }>;
 
 /**
  * The form's `max_cut`, in percent, and the whole percents the curator accepts (above 0, below 50).
@@ -355,141 +313,79 @@ export function cropMaxCutFromFraction(value: unknown): number {
 }
 
 /** What a scan crops before every check. Cull sends `enabled`, `detect` and `max_cut`. */
-export interface CropConfig {
-  enabled: boolean;
-  detect?: boolean;
-  min_conf?: number;
-  max_cut?: number;
-  reject_overlay?: boolean;
-}
+export type CropConfig = Filled<Wire.CropConfig, "enabled">;
 
-export interface ImageResult {
-  rel_path: string;
-  abs_path: string;
-  score: number;
-  passed: boolean;
-  reject_reason: string | null;
-  /** The crop every check saw; the image's size and boxes are of the cropped frame. */
-  crop?: CropBox | null;
-  crop_source?: "manual" | "detected" | null;
-  /** Watermarks the detector found on the uncropped frame; null when it did not check. */
-  watermarks?: WatermarkDetection[] | null;
-  similar_group: number;
-  group_size: number;
-  is_representative: boolean;
-  is_duplicate: boolean;
-  duplicate_of: string | null;
-  keep_reason: string;
-  sharpness: number;
-  artifact_score?: number;
-  /** Weighted parts of `score`: sharpness, resolution, artifact, target_bonus, face_penalty. */
-  score_breakdown?: Record<string, number>;
-  width: number;
-  height: number;
-  face_count: number;
-  faces?: FaceDetection[];
-  primary_face_cluster: string | null;
-  primary_face_pose: FacePose | null;
-  primary_face_attributes: FaceAttributes | null;
-  /** Only on a passing frame with no face, when the scan asked for `faces.set_age` and found one subject. */
-  set_age?: SetAge | null;
-  scene: SceneTags | null;
-  garments: GarmentDetection[] | null;
-  nsfw?: NsfwResult | null;
-  /** Curator #18: derived from NudeNet. Missing on an older server; null when NudeNet did not check the image. */
-  content_rating?: ContentRating | null;
-  guard?: GuardResult | null;
-  guard_variants?: GuardVariants;
-  /** Curator 0.11: EraX's own result, when the fill-in ran. */
-  erax?: EraxResult | null;
-  /** `nsfw` was filled from EraX because NudeNet scored nothing exposed. */
-  erax_filled?: boolean;
-  /** NudeNet's check failed and `nsfw` holds EraX's hits alone. EraX has no buttocks class, so a low score is not a clean bill. */
-  nudenet_failed?: boolean;
-  /** Curator 0.10, when the scan asked for `faces.mivolo_body`: one entry per person box. */
-  people?: PersonDetection[];
-  /** How the person check went. Null when it was not asked for; an empty `people` means "none found" only when it is `ok`. */
-  people_check?: PeopleCheck | null;
-  people_error?: string | null;
-  /** Curator dev (#221), body pose on argus-puppet. How the check went; null or absent: not checked. */
-  pose_check?: PoseCheck | null;
-  /** The primary person's body-pose labels; null without a person or a reading. Each may be "unknown". */
-  pose_labels?: BodyPoseLabels | null;
-  /** The scan-level body-pose cluster, 0 the largest; null when unusable, not posed or the scan was not clustered. */
-  pose_cluster?: number | null;
-}
+/**
+ * One scanned image. Required: what every curator the page reads sends. Read with care:
+ * - `crop` is what every check saw: the image's size and boxes are of the cropped frame. `watermarks` are on the
+ *   uncropped one, and null when the detector did not check.
+ * - `set_age` is only on a passing frame with no face, when the scan asked for `faces.set_age` and found one subject.
+ * - `content_rating` is null when NudeNet did not check the image.
+ * - `erax_filled`: `nsfw` was filled from EraX because NudeNet scored nothing exposed. `nudenet_failed`: NudeNet's check
+ *   failed and `nsfw` holds EraX's hits alone. EraX has no buttocks class, so a low score is not a clean bill.
+ * - `people_check` is null when it was not asked for; an empty `people` means "none found" only when it is `ok`.
+ * - `pose_check` is null when not checked. `pose_cluster` 0 is the largest; null when unusable, not posed or not clustered.
+ */
+export type ImageResult = Override<
+  Sparse<
+    Wire.ImageResult,
+    | "rel_path"
+    | "abs_path"
+    | "score"
+    | "passed"
+    | "reject_reason"
+    | "similar_group"
+    | "group_size"
+    | "is_representative"
+    | "is_duplicate"
+    | "duplicate_of"
+    | "keep_reason"
+    | "sharpness"
+    | "width"
+    | "height"
+    | "face_count"
+    | "primary_face_cluster"
+    | "primary_face_pose"
+    | "scene"
+  >,
+  {
+    watermarks?: WatermarkDetection[] | null;
+    faces?: FaceDetection[];
+    primary_face_attributes: FaceAttributes | null;
+    garments: GarmentDetection[] | null;
+    nsfw?: NsfwResult | null;
+    guard?: GuardResult | null;
+    guard_variants?: GuardVariants | null;
+    erax?: EraxResult | null;
+    people?: PersonDetection[];
+  }
+>;
 
 /** How the body-pose check went: `unusable` is a person with too few confident joints to cluster. */
-export type PoseCheck = "ok" | "unusable" | "no_person" | "failed";
+export type PoseCheck = NonNullable<Wire.ImageResult["pose_check"]>;
 
 /** argus-puppet's geometry-rule labels. `unknown` is a real reading: the joints a rule needs were not confident. */
-export interface BodyPoseLabels {
-  stance: "standing" | "jumping" | "crouching" | "seated" | "lying" | "unknown";
-  arms: "up" | "out" | "down" | "mixed" | "unknown";
-  /** The subject's facing as the camera sees it. */
-  facing: "front" | "back" | "left" | "right" | "unknown";
-}
+export type BodyPoseLabels = Wire.BodyPoseLabels;
 
 /** One scan-level body-pose cluster (average linkage over the whole scan). */
-export interface PoseCluster {
-  id: number;
-  size: number;
-  /** size / PoseSummary.usable. */
-  share: number;
-  /** The frame whose pose is most central to the cluster; null once that row was dropped. */
-  medoid_rel_path: string | null;
-}
+export type PoseCluster = Wire.PoseCluster;
 
 /** What the body-pose stage found over the whole scan. Null on the summary when the stage did not run. */
-export interface PoseSummary {
-  puppet_version: string | null;
-  posed: number;
-  no_person: number;
-  failed: number;
-  /** Why the scan was not clustered, else null. */
-  skipped: string | null;
-  usable: number | null;
-  comparable_share: number | null;
-  diversity: number | null;
-  largest_cluster_share: number | null;
-  clusters: PoseCluster[];
-  /** Rows were dropped since: sizes and shares are recounted, diversity is as measured. */
-  stale: boolean;
-}
+export type PoseSummary = Wire.PoseSummary;
 
-export type PeopleCheck = "ok" | "detection_failed" | "body_ages_failed";
+export type PeopleCheck = NonNullable<Wire.ImageResult["people_check"]>;
 
 /**
  * A person box from the curator's body detector. `face_index` is the face it
  * was matched to; null is a person with no visible face, whose `age_years` is
  * MiVOLO reading the body alone.
  */
-export interface PersonDetection {
-  bbox: number[];
-  det_score: number;
-  face_index?: number | null;
-  age_years?: number | null;
-  age_source?: "mivolo" | "fairface" | null;
-  age_body?: boolean | null;
-}
+export type PersonDetection = Override<Sparse<Wire.PersonDetection, "det_score">, { bbox: number[] }>;
 
-export interface FaceCluster {
-  cluster_id: string;
-  size: number;
-  representative_rel_path: string;
-  representative_bbox: number[] | null;
-  attributes: FaceAttributes | null;
-}
+export type FaceCluster = Override<Wire.FaceCluster, { representative_bbox: number[] | null; attributes: FaceAttributes | null }>;
 
-export interface FaceConfig {
-  enabled: boolean;
-  fairface: boolean;
-  mivolo: boolean;
-  /** Curator 0.7: give frames with no face the set's age when one identity holds the scan. */
-  set_age?: boolean;
-  /** Curator 0.10: MiVOLO reads each person's body too, and a person with no face gets a body-only age. */
-  mivolo_body?: boolean;
-}
+/** `set_age` (curator 0.7) and `mivolo_body` (0.10) are absent from older scans. */
+export type FaceConfig = Filled<Wire.FaceConfig, "enabled" | "fairface" | "mivolo">;
 
 /**
  * An age for a frame with no face, read off the set it belongs to: the median
@@ -497,21 +393,11 @@ export interface FaceConfig {
  * a reading of the frame; shown as such, and counted where a wrong age would
  * be the costlier mistake (the under-18 hold and the delete mark).
  */
-export interface SetAge {
-  years: number;
-  cluster_id: string;
-  faces: number;
-  share: number;
-}
+export type SetAge = Wire.SetAge;
 
-export interface SceneConfig {
-  enabled: boolean;
-}
+export type SceneConfig = Filled<Wire.SceneConfig, "enabled">;
 
-export interface GarmentConfig {
-  enabled: boolean;
-  min_conf: number;
-}
+export type GarmentConfig = Filled<Wire.GarmentConfig, "enabled" | "min_conf">;
 
 /**
  * The scan's target profile as the curator sends it. argus-cortex owns the taxonomy
@@ -519,59 +405,45 @@ export interface GarmentConfig {
  * so a category cortex adds (as it did `concept`) passes through, and code that
  * reads one compares it with the names it knows.
  */
-export interface TargetProfile {
-  target_style?: string;
-  target_backend?: string | null;
-  target_category?: string;
-}
+export type TargetProfile = Override<Wire.TargetProfile, { target_style?: string; target_category?: string }>;
 
 /** What a scan prefilters out before the slow checks. A dropped image stays as a reject named `prefilter:<kind>`. */
 export const PREFILTERS = ["nsfw", "no-face", "no-age"] as const;
 export type Prefilter = (typeof PREFILTERS)[number];
 
-export interface PrefilterConfig {
-  /** An exposed reading of 0.2 or more. An image NudeNet and EraX could not score goes on. */
-  drop_nsfw: boolean;
-  /** No face detected. */
-  drop_no_face: boolean;
-  /** No MiVOLO age from a face or a body, and no set age. */
-  drop_no_age: boolean;
-}
+/**
+ * `drop_nsfw`: an exposed reading of 0.2 or more; an image NudeNet and EraX could not score goes on.
+ * `drop_no_age`: no MiVOLO age from a face or a body, and no set age.
+ */
+export type PrefilterConfig = Filled<Wire.PrefilterConfig, "drop_nsfw" | "drop_no_face" | "drop_no_age">;
 
-export interface ScanSummary {
-  scan_id: string;
-  folder: string;
-  /** Curator 0.12: what the scan prefiltered. Absent on older scans. */
-  prefilter_config?: PrefilterConfig;
-  /** What the scan cropped before every check. Absent on older scans. */
-  crop_config?: CropConfig;
-  target_profile?: TargetProfile;
-  faces_config: FaceConfig;
-  scenes_config: SceneConfig;
-  garments_config: GarmentConfig;
-  /** Present on curator 0.4 scans. `enabled` is whether that check actually ran. */
-  nsfw_config?: CheckConfig;
-  /** Curator 0.11: whether the EraX fill-in ran on this scan. */
-  erax_config?: { enabled: boolean | null };
-  guard_config?: GuardConfig;
-  /** Curator dev (#221): whether the body-pose stage ran. Absent on older scans. */
-  pose_config?: CheckConfig;
-  pose?: PoseSummary | null;
-  total: number;
-  passed: number;
-  rejected: number;
-  duplicates: number;
-  face_clusters: FaceCluster[];
-  /** When `faces.set_age` was asked: the set age given to the faceless frames, or why none was. */
-  set_age?: SetAge | null;
-  set_age_skipped?: string | null;
+/**
+ * An image scan. Absent on older scans: `prefilter_config` (before curator 0.12), `erax_config` (0.11), `nsfw_config` and
+ * `guard_config` (0.4), `crop_config`, and `pose_config` and `pose` (#221). A check's `enabled` is whether it actually ran.
+ */
+export type ScanSummary = Override<
+  Sparse<Wire.ScanSummary, "scan_id" | "folder" | "total" | "passed" | "rejected" | "duplicates">,
+  {
+    prefilter_config?: PrefilterConfig;
+    crop_config?: CropConfig;
+    target_profile?: TargetProfile;
+    faces_config: FaceConfig;
+    scenes_config: SceneConfig;
+    garments_config: GarmentConfig;
+    nsfw_config?: CheckConfig;
+    erax_config?: CheckConfig;
+    guard_config?: GuardConfig;
+    pose_config?: CheckConfig;
+    face_clusters: FaceCluster[];
+    results: ImageResult[];
+  }
+> & {
   /**
    * Page-side only, never from the curator: the policies left switched on in
    * the sidebar, set by `withoutPolicies`. Absent when every policy counts.
    */
   policy_subset?: string[];
-  results: ImageResult[];
-}
+};
 
 export interface Progress {
   phase: string;
@@ -676,70 +548,56 @@ export interface ViewState {
   filter: FilterState;
 }
 
-export interface SelectRequest {
-  min_score: number;
-  keep_similar: boolean;
-  face_clusters: string[] | null;
-  face_poses: FacePose[] | null;
-  face_genders: FaceGender[] | null;
-  face_ages: FaceAge[] | null;
-  min_age_years: number | null;
-  max_age_years: number | null;
-  min_attribute_conf: number;
-  scenes: string[] | null;
-  scene_environments: SceneEnvironment[] | null;
-  min_scene_conf: number;
-  garments: GarmentLabel[] | null;
-  exclude_garments: GarmentLabel[] | null;
-  min_garment_conf: number;
-  garments_uncropped: boolean;
-  nsfw_threshold: number | null;
-  nsfw_label_thresholds: Record<string, number> | null;
+/** The keep set's filters, as the page sends them: it names every one it has, so the curator's defaults decide nothing. */
+export type SelectRequest = Required<
+  Pick<
+    Wire.SelectRequest,
+    | "min_score"
+    | "keep_similar"
+    | "face_clusters"
+    | "face_poses"
+    | "face_genders"
+    | "face_ages"
+    | "min_age_years"
+    | "max_age_years"
+    | "min_attribute_conf"
+    | "scenes"
+    | "scene_environments"
+    | "min_scene_conf"
+    | "garments"
+    | "exclude_garments"
+    | "min_garment_conf"
+    | "garments_uncropped"
+    | "nsfw_threshold"
+    | "nsfw_label_thresholds"
+    | "guard_unsafe"
+    | "guard_rules"
+  >
+> & {
   /** The exposed set, sent whenever nsfw_threshold is; omitted (the server's default set) only without one. */
   nsfw_exposed_labels?: NudeNetLabel[];
   /** Keep only these ratings. Omitted or null leaves the rating unused. Unchecked images are excluded once this is set. */
   content_ratings?: ContentRating[] | null;
-  guard_unsafe: boolean;
-  guard_rules: string[] | null;
   /** Policies the unsafe and rule filters read. Omitted means the official verdict only; listed means any of them. */
-  guard_policies?: string[];
-}
+  guard_policies?: GuardPolicy[];
+};
 
-export interface SelectRow {
-  rel_path: string;
-  abs_path: string;
-  /** In the keep set (curator 0.27, argus-curator#307). Read it through `rowKept`: a recorded or older response has none. */
-  kept?: boolean;
-  /** Why the row was left out; empty when kept. Not whether it is kept: that is `kept`. */
-  keep_reason: string;
-}
+/**
+ * `kept`: in the keep set (curator 0.27, argus-curator#307). Read it through `rowKept`: a recorded or older response has
+ * none. `keep_reason` is why the row was left out, empty when kept; not whether it is kept.
+ */
+export type SelectRow = Sparse<Wire.SelectRow, "rel_path" | "abs_path" | "keep_reason">;
 
-export interface SelectResult {
-  scan_id: string;
-  total: number;
-  kept: number;
-  rows: SelectRow[];
-}
+export type SelectResult = Override<Sparse<Wire.SelectResult, "scan_id" | "total" | "kept">, { rows: SelectRow[] }>;
 
-export interface ExportResult {
-  manifest_version: string;
-  manifest_path: string | null;
-  copied: number;
-  skipped: number;
-  dest: string;
-  mode: string;
-  selected_rel_paths: string[];
-  exported_paths: Record<string, string>;
-  exported_abs_paths: Record<string, string>;
-  /** Sidecars written beside exported files (`write_xmp`). Absent on an older curator. */
-  xmp_written?: number;
-  /** `.txt` / `.xmp` / `.json` files carried beside the exported images (`carry_sidecars`, curator 0.13). */
-  sidecars_carried?: number;
-  /** Sidecars that could not be carried; each image still landed. */
-  sidecars_failed?: number;
-  /** Where `run_stats` was written (`<dest>/run_stats.json`, curator 0.13). */
-  run_stats_path?: string | null;
-}
+/** `xmp_written`, and the sidecar counts and `run_stats_path` (curator 0.13), are absent on an older curator. */
+export type ExportResult = Override<
+  Sparse<
+    Wire.ExportResult,
+    "manifest_version" | "manifest_path" | "copied" | "skipped" | "dest" | "selected_rel_paths" | "exported_paths" | "exported_abs_paths"
+  >,
+  { mode: string }
+>;
 
 export const DEFAULT_FILTER: FilterState = {
   minScore: 0.6,

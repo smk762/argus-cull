@@ -20,6 +20,14 @@ describe("curator docs import", () => {
     expect(relativeImages(md)).toEqual(["img/flow.png", "img/f.svg"]);
   });
 
+  it("holds the wire schema to the sync record", async () => {
+    const record = JSON.parse(readFileSync(join(repoRoot, "sync", "argus-curator.json"), "utf8"));
+    expect(record.docs).toHaveProperty(["web/schema/curator-wire.schema.json"]);
+    delete record.docs["web/schema/curator-wire.schema.json"];
+    const problems: string[] = await check(record);
+    expect(problems.some((problem) => problem.startsWith("web/schema/curator-wire.schema.json is not in the sync record"))).toBe(true);
+  });
+
   it("runs the opsec gate over a committed SVG in --check", async () => {
     const imagesDir = join(web, "public", "docs", "curator");
     // Remove what the test made: the topmost folder it had to create, else just the file.

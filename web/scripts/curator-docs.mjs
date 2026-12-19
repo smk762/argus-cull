@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// argus-curator's docs, imported at the commit sync/argus-curator.json records.
+// argus-curator's docs and wire schema, imported at the commit sync/argus-curator.json records.
 //
 //   node scripts/curator-docs.mjs --pull [--source <git url or path>]   network: write the docs at the recorded commit
 //   node scripts/curator-docs.mjs --check                               offline: the committed copies match the record
@@ -8,7 +8,8 @@
 // version with the fixture; `make sync-curator` then runs --pull), so the docs, the fixture and
 // the curator compose builds are always one commit. Files land in web/content/curator/ (docs) and
 // web/public/docs/curator/ (images they reference), each with a sha256 in the record's `docs`,
-// which scripts/sync_check.py also checks. web/content/curator/pin.json repeats the record's
+// which scripts/sync_check.py also checks. curator's wire schema lands in web/schema/ the same way, and
+// scripts/wire-types.mjs generates src/lib/generated/curator.ts from it. web/content/curator/pin.json repeats the record's
 // commit and version inside web/, which is all the web image is built from.
 //
 // Every fetched file goes through the opsec gate (scripts/opsec.mjs) first. It fails closed: a
@@ -28,6 +29,9 @@ const recordPath = join(repoRoot, "sync", "argus-curator.json");
 const docsDir = join(web, "content", "curator");
 const imagesDir = join(web, "public", "docs", "curator");
 const pinPath = join(docsDir, "pin.json");
+const schemaPath = join(web, "schema", "curator-wire.schema.json");
+/** The models curator sends and takes, in its repo. Pulled with the docs, so the one commit covers both. */
+const WIRE_SCHEMA = "schema/curator-wire.schema.json";
 
 /**
  * The allowlist: curator's README and the docs/ pages Cull links to. Agent and planning files
@@ -100,6 +104,8 @@ async function pull(record, source) {
     // Gate everything first, so a refusal writes nothing.
     const docs = Object.fromEntries(DOCS.map((path) => [path, show(path).toString()]));
     for (const [path, text] of Object.entries(docs)) gateOrThrow(path, text);
+    const schema = show(WIRE_SCHEMA).toString();
+    gateOrThrow(WIRE_SCHEMA, schema);
     const images = {};
     for (const [path, text] of Object.entries(docs)) {
       for (const src of relativeImages(text)) {
@@ -123,6 +129,9 @@ async function pull(record, source) {
         hashes[rel(out)] = sha256(data);
       }
     }
+    await mkdir(dirname(schemaPath), { recursive: true });
+    await writeFile(schemaPath, schema);
+    hashes[rel(schemaPath)] = sha256(schema);
     await writeFile(pinPath, `${JSON.stringify(pinOf(record), null, 2)}\n`);
     return Object.fromEntries(Object.entries(hashes).sort(([a], [b]) => a.localeCompare(b)));
   } finally {
@@ -149,10 +158,11 @@ export async function check(record) {
   for (const path of DOCS) {
     if (!(rel(join(docsDir, path)) in listed)) problems.push(`${path} is on the allowlist but not in the sync record; run \`npm run docs:pull\``);
   }
-  for (const file of [...(await listFiles(docsDir)), ...(await listFiles(imagesDir))]) {
+  if (!(rel(schemaPath) in listed)) problems.push(`${rel(schemaPath)} is not in the sync record; run \`npm run docs:pull\``);
+  for (const file of [...(await listFiles(docsDir)), ...(await listFiles(imagesDir)), ...(await listFiles(dirname(schemaPath)))]) {
     if (file === pinPath) continue;
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
-    else if (file.endsWith(".md") || isTextImage(file)) {
+    else if (file.endsWith(".md") || file.endsWith(".json") || isTextImage(file)) {
       for (const hit of opsecHits(await readFile(file, "utf8"), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }

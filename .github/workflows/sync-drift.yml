@@ -5,7 +5,9 @@ name: Curator drift
 # fixture, move the curator docker-compose.yaml builds, and open a PR into dev
 # with the new record. If the PR cannot be
 # opened (or the fixture check fails, or the docs fail the opsec gate), open an
-# issue instead. The same PR re-imports curator's docs at the new commit.
+# issue instead. The same PR re-imports curator's docs and wire schema at the new commit
+# and regenerates the page's wire types from it. A PR opened with the job's token runs no CI,
+# so the typecheck runs here: a schema change the page doesn't fit opens the issue, not a PR.
 #
 # Two jobs, so curator's code never runs beside a secret or a write token. `record`
 # installs and runs the new curator commit with a read-only token and no secrets,
@@ -33,8 +35,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Everything a sync may change: the records, the compose pin, and curator's docs and their images.
-  SYNC_PATHS: sync docker-compose.yaml web/content/curator web/public/docs/curator
+  # Everything a sync may change: the records, the compose pin, curator's docs and their images,
+  # and its wire schema with the types generated from it.
+  SYNC_PATHS: sync docker-compose.yaml web/content/curator web/public/docs/curator web/schema web/src/lib/generated
 
 jobs:
   record:
@@ -104,6 +107,10 @@ jobs:
           python scripts/record_fixture.py --commit "$HEAD_SHA"
           node web/scripts/curator-docs.mjs --pull
           python scripts/sync_check.py
+          cd web
+          npm ci
+          npm run wire:types
+          npm run typecheck
       # The patch holds SYNC_PATHS alone. Anything else the steps above changed or left behind
       # (outside .gitignore) fails the run rather than riding along into the PR.
       - id: collect
@@ -233,7 +240,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # gh reads the repo from here: a failed checkout leaves no git remote to take it from.
           GH_REPO: ${{ github.repository }}
-          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check or re-record failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
+          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check, the re-record or the typecheck against the new wire schema failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"

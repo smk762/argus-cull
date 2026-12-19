@@ -40,6 +40,9 @@ jobs:
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
           NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}
+      # The types in src/lib/generated are what curator's recorded wire schema generates; typecheck then holds
+      # the page's own types to them (src/lib/wire.ts).
+      - run: npm run wire:check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

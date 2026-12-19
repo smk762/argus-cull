@@ -86,7 +86,7 @@ type AgeChecked = {
   nsfw?: { labels?: Record<string, number>; exposed_score?: number; detections?: unknown } | null;
   nudenet_failed?: boolean;
   guard?: GuardResult | null;
-  guard_variants?: GuardVariants;
+  guard_variants?: GuardVariants | null;
   primary_face_attributes?: AgedFace;
   faces?: { primary?: boolean; attributes?: AgedFace }[] | null;
   set_age?: { years: number } | null;

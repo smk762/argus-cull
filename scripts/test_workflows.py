@@ -63,6 +63,16 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("secrets.OPSEC_DENYLIST", block)
         self.assertIn("SYNC_PATHS", block)
 
+    def test_the_wire_types_move_with_the_schema_and_must_typecheck_before_a_pr(self) -> None:
+        paths = re.search(r"^  SYNC_PATHS: (.+)$", self.text, re.MULTILINE)
+        assert paths is not None
+        for path in ("web/schema", "web/src/lib/generated"):
+            self.assertIn(path, paths.group(1).split())
+        # The sync PR runs no CI (the job's own token opens it), so this job is the only check before a merge.
+        step = self.blocks["record"].split("id: record", 1)[1].split("\n      - ", 1)[0]
+        order = [step.index(cmd) for cmd in ("curator-docs.mjs --pull", "npm ci", "npm run wire:types", "npm run typecheck")]
+        self.assertEqual(order, sorted(order))
+
     def test_the_write_token_reaches_only_the_steps_that_push_or_call_gh(self) -> None:
         block = self.blocks["publish"]
         head, *steps = block.split("\n      - ")
@@ -128,6 +138,10 @@ class Ci(unittest.TestCase):
         # GitHub withholds Actions secrets from both; the PR's author, not the run's actor, so a re-run keeps it.
         self.assertIn("NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}", self.web)
         self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
+
+
+    def test_the_generated_wire_types_are_checked(self) -> None:
+        self.assertLess(self.web.index("npm run wire:check"), self.web.index("npm run typecheck"))
 
 
 class DeployDemo(unittest.TestCase):
