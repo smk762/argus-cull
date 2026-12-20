@@ -1,4 +1,4 @@
-// Generated from smk762/argus-curator@f6e96c088 (0.21.1.dev157+gf6e96c088) schema/curator-wire.schema.json.
+// Generated from smk762/argus-curator@212824f5c (0.21.1.dev174+g212824f5c) schema/curator-wire.schema.json.
 // Do not edit: `make sync-curator` moves the pin, `npm run wire:types` regenerates.
 
 export interface CuratorWire {
@@ -159,7 +159,7 @@ export interface ClipResult {
   stt_transcript: string | null;
   trailing_silence_s: number | null;
   transcript: string | null;
-  transcript_source: ("sidecar" | "ljspeech" | "common_voice") | null;
+  transcript_source: ("sidecar" | "ljspeech" | "common_voice" | "blizzard") | null;
   vad: ("energy" | "silero") | null;
   vad_error: string | null;
 }
@@ -1088,11 +1088,11 @@ export interface Provenance {
   /**
    * Whether the source may be shown beyond the user's own screens: a demo, a release, anything public.
    */
-  cleared: boolean;
+  cleared?: boolean;
   /**
    * Whether a cleared face may go in the hosted demo: needs a recorded look-alike check (argus-mask#176).
    */
-  demo_ready: boolean;
+  demo_ready?: boolean;
   generator?: Generator | null;
   kind: "personal" | "stock" | "synthetic" | "consented" | "curated";
   license?: string;
@@ -1282,7 +1282,7 @@ export interface SpeechConfig {
   speaker_device?: string;
   speaker_threshold?: number;
   speakers?: boolean;
-  transcripts?: "auto" | "sidecar" | "ljspeech" | "common_voice";
+  transcripts?: "auto" | "sidecar" | "ljspeech" | "common_voice" | "blizzard";
   vad?: "energy" | "silero";
   weight_mos?: number;
   weight_snr?: number;
