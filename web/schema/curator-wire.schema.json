@@ -1,0 +1,6710 @@
+{
+  "$defs": {
+    "BodyPoseLabels": {
+      "description": "The primary person's body-pose labels, as argus-puppet derived them. Keypoints are never stored.",
+      "properties": {
+        "arms": {
+          "enum": [
+            "up",
+            "out",
+            "down",
+            "mixed",
+            "unknown"
+          ],
+          "title": "Arms",
+          "type": "string"
+        },
+        "facing": {
+          "enum": [
+            "front",
+            "back",
+            "left",
+            "right",
+            "unknown"
+          ],
+          "title": "Facing",
+          "type": "string"
+        },
+        "stance": {
+          "enum": [
+            "standing",
+            "jumping",
+            "crouching",
+            "seated",
+            "lying",
+            "unknown"
+          ],
+          "title": "Stance",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stance",
+        "arms",
+        "facing"
+      ],
+      "title": "BodyPoseLabels",
+      "type": "object"
+    },
+    "ClipResult": {
+      "description": "Per-clip record of a speech scan, keyed by ``rel_path`` like :class:`ImageResult`.\n\nA measurement is ``None`` when the scan never got to it (the clip could not\nbe decoded, or the check was not asked for). The corpus labels\n(``speaker``, ``accent``, ``language``, ``age``) are copied verbatim from\nthe corpus metadata, never estimated.",
+      "properties": {
+        "abs_path": {
+          "title": "Abs Path",
+          "type": "string"
+        },
+        "accent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accent"
+        },
+        "age": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "cer": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cer"
+        },
+        "channels": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Channels"
+        },
+        "chars_per_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chars Per S"
+        },
+        "clipping_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clipping Ratio"
+        },
+        "duplicate_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duplicate Of"
+        },
+        "duration_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration S"
+        },
+        "failed_checks": {
+          "items": {
+            "enum": [
+              "unreadable",
+              "corpus_under_18",
+              "duration",
+              "sample_rate",
+              "channels",
+              "silent",
+              "clipping",
+              "leading_silence",
+              "trailing_silence",
+              "transcript",
+              "speaking_rate",
+              "snr",
+              "speech_ratio",
+              "mos",
+              "cer",
+              "language"
+            ],
+            "type": "string"
+          },
+          "title": "Failed Checks",
+          "type": "array"
+        },
+        "fingerprint": {
+          "default": "",
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "gender": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender"
+        },
+        "group_size": {
+          "default": 1,
+          "title": "Group Size",
+          "type": "integer"
+        },
+        "is_duplicate": {
+          "default": false,
+          "title": "Is Duplicate",
+          "type": "boolean"
+        },
+        "is_representative": {
+          "default": true,
+          "title": "Is Representative",
+          "type": "boolean"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "language_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language Confidence"
+        },
+        "language_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language Error"
+        },
+        "language_label_confidence": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language Label Confidence"
+        },
+        "language_mismatch": {
+          "default": false,
+          "title": "Language Mismatch",
+          "type": "boolean"
+        },
+        "language_predicted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language Predicted"
+        },
+        "leading_silence_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Leading Silence S"
+        },
+        "mos": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechMos"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mos_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mos Error"
+        },
+        "passed": {
+          "default": false,
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "reject_detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reject Detail"
+        },
+        "reject_reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "unreadable",
+                "corpus_under_18",
+                "duration",
+                "sample_rate",
+                "channels",
+                "silent",
+                "clipping",
+                "leading_silence",
+                "trailing_silence",
+                "transcript",
+                "speaking_rate",
+                "snr",
+                "speech_ratio",
+                "mos",
+                "cer",
+                "language"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reject Reason"
+        },
+        "rel_path": {
+          "title": "Rel Path",
+          "type": "string"
+        },
+        "sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Rate"
+        },
+        "score": {
+          "default": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "score_breakdown": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Score Breakdown",
+          "type": "object"
+        },
+        "second_voice_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Voice Error"
+        },
+        "similar_group": {
+          "default": 0,
+          "title": "Similar Group",
+          "type": "integer"
+        },
+        "snr_db": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Snr Db"
+        },
+        "speaker": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker"
+        },
+        "speaker_cluster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Cluster"
+        },
+        "speaker_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Distance"
+        },
+        "speaker_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Error"
+        },
+        "speaker_mismatch": {
+          "default": false,
+          "title": "Speaker Mismatch",
+          "type": "boolean"
+        },
+        "speech_ratio": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speech Ratio"
+        },
+        "stt_transcript": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stt Transcript"
+        },
+        "trailing_silence_s": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Trailing Silence S"
+        },
+        "transcript": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transcript"
+        },
+        "transcript_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "sidecar",
+                "ljspeech",
+                "common_voice"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Transcript Source"
+        },
+        "vad": {
+          "anyOf": [
+            {
+              "enum": [
+                "energy",
+                "silero"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vad"
+        },
+        "vad_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Vad Error"
+        }
+      },
+      "required": [
+        "rel_path",
+        "abs_path",
+        "score",
+        "passed",
+        "reject_reason",
+        "failed_checks",
+        "reject_detail",
+        "similar_group",
+        "group_size",
+        "is_representative",
+        "is_duplicate",
+        "duplicate_of",
+        "duration_s",
+        "sample_rate",
+        "channels",
+        "clipping_ratio",
+        "leading_silence_s",
+        "trailing_silence_s",
+        "snr_db",
+        "speech_ratio",
+        "vad",
+        "vad_error",
+        "transcript",
+        "transcript_source",
+        "chars_per_s",
+        "mos",
+        "mos_error",
+        "stt_transcript",
+        "cer",
+        "speaker",
+        "accent",
+        "language",
+        "age",
+        "gender",
+        "speaker_cluster",
+        "speaker_distance",
+        "speaker_mismatch",
+        "speaker_error",
+        "second_voice_error",
+        "language_predicted",
+        "language_confidence",
+        "language_label_confidence",
+        "language_mismatch",
+        "language_error",
+        "fingerprint",
+        "score_breakdown"
+      ],
+      "title": "ClipResult",
+      "type": "object"
+    },
+    "ConsentBinding": {
+      "description": "Whether one image is bound to the scan's consent record (ImageResult.consent).",
+      "properties": {
+        "bound": {
+          "title": "Bound",
+          "type": "boolean"
+        },
+        "distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Distance"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "not-consented",
+                "provenance",
+                "unchecked",
+                "no-face",
+                "bystander",
+                "mismatch"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "bound",
+        "distance",
+        "reason"
+      ],
+      "title": "ConsentBinding",
+      "type": "object"
+    },
+    "ConsentCheck": {
+      "description": "What the scan made of its consent record (ScanSummary.consent).\n\nNever the record: a record names a person, so the scan keeps only the\nverdict, the record's hashes and which images are the references. It is\npart of the scan, so deleting or purging the scan removes it.",
+      "properties": {
+        "checked_at": {
+          "format": "date-time",
+          "title": "Checked At",
+          "type": "string"
+        },
+        "detail": {
+          "default": "",
+          "title": "Detail",
+          "type": "string"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "max_distance": {
+          "title": "Max Distance",
+          "type": "number"
+        },
+        "missing_references": {
+          "default": 0,
+          "title": "Missing References",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "missing",
+                "invalid",
+                "no-reference-image",
+                "no-reference-face"
+              ],
+              "type": "string"
+            },
+            {
+              "enum": [
+                "revoked",
+                "not-yet-signed",
+                "expired",
+                "likeness-not-covered",
+                "use-not-covered",
+                "delivery-not-covered"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "record": {
+          "title": "Record",
+          "type": "string"
+        },
+        "record_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record Sha256"
+        },
+        "references": {
+          "items": {
+            "type": "string"
+          },
+          "title": "References",
+          "type": "array"
+        },
+        "release_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Sha256"
+        }
+      },
+      "required": [
+        "record",
+        "eligible",
+        "reason",
+        "detail",
+        "release_sha256",
+        "record_sha256",
+        "checked_at",
+        "max_distance",
+        "references",
+        "missing_references"
+      ],
+      "title": "ConsentCheck",
+      "type": "object"
+    },
+    "ConsentConfig": {
+      "description": "Bind a real person's face set to their consent record (#133; see consent.py).\n\n``record`` is the :class:`argus_cortex.consent.ConsentRecord` file, a path\nrelative to the scanned folder (the server refuses one that resolves\noutside it). None = no consent check. With a record the scan reads it,\nchecks it for the ``avatar`` use of the subject's face, builds the identity\nreference from the record's reference images (found in the scan by their\nsha256), and binds each image: its primary face within ``max_distance`` of\nthat reference, and no one else in the frame. Turning it on turns on face\ndetection, MiVOLO and the set age, which the export gate needs.",
+      "properties": {
+        "max_distance": {
+          "default": 0.4,
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "title": "Max Distance",
+          "type": "number"
+        },
+        "record": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Record"
+        }
+      },
+      "title": "ConsentConfig",
+      "type": "object"
+    },
+    "CropBox": {
+      "description": "A crop in pixels of the image as displayed: after its EXIF orientation, ``right``/``bottom`` exclusive.\n\nRecorded beside a source as ``<image>.crop.json`` (``{\"left\": .., \"top\": ..,\n\"right\": .., \"bottom\": ..}``) or passed inline in :class:`CropConfig`. A box\nmust lie inside the frame and be non-empty; one that does not makes the\nimage a ``crop:`` reject rather than letting it through uncropped.",
+      "properties": {
+        "bottom": {
+          "exclusiveMinimum": 0,
+          "title": "Bottom",
+          "type": "integer"
+        },
+        "left": {
+          "minimum": 0,
+          "title": "Left",
+          "type": "integer"
+        },
+        "right": {
+          "exclusiveMinimum": 0,
+          "title": "Right",
+          "type": "integer"
+        },
+        "top": {
+          "minimum": 0,
+          "title": "Top",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ],
+      "title": "CropBox",
+      "type": "object"
+    },
+    "CropConfig": {
+      "description": "Opt-in crops (watermarks, borders) applied to the bytes in memory, never to the source.\n\nWith ``enabled``, an image with a box is cropped once after it is read, and\nevery check (scoring, faces, NudeNet, SingGuard ...) sees the cropped frame;\nface boxes and sizes are in its pixels. Export writes the cropped image, so\na cropped scan exports only by ``mode=\"copy\"``.\n\nA box is given by hand (``boxes``, keyed by rel_path, wins over a\n``<image>.crop.json`` sidecar; ``sidecars`` False reads none) or, with\n``detect``, found: every image without a box by hand goes to the watermark\ndetector (``ARGUS_CURATOR_WATERMARK_URL``), and the hits of at least\n``min_conf`` are cut away along the frame's edges. Each edge may lose at\nmost ``max_cut`` of the frame's side; ``margin`` (pixels) is cut beyond a\nhit's edge. A hit that no such cut removes is an overlay: with\n``reject_overlay`` the image is a ``crop:overlay`` reject, else it is kept\nuncropped with its hits recorded. An image the detector could not check is\na ``crop:unchecked`` reject. An image with no box is scanned as it is.",
+      "properties": {
+        "boxes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CropBox"
+          },
+          "title": "Boxes",
+          "type": "object"
+        },
+        "detect": {
+          "default": false,
+          "title": "Detect",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "margin": {
+          "default": 4,
+          "minimum": 0,
+          "title": "Margin",
+          "type": "integer"
+        },
+        "max_cut": {
+          "default": 0.15,
+          "exclusiveMaximum": 0.5,
+          "exclusiveMinimum": 0.0,
+          "title": "Max Cut",
+          "type": "number"
+        },
+        "min_conf": {
+          "default": 0.4,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Conf",
+          "type": "number"
+        },
+        "reject_overlay": {
+          "default": true,
+          "title": "Reject Overlay",
+          "type": "boolean"
+        },
+        "sidecars": {
+          "default": true,
+          "title": "Sidecars",
+          "type": "boolean"
+        }
+      },
+      "title": "CropConfig",
+      "type": "object"
+    },
+    "EmbeddingConfig": {
+      "description": "Semantic image embeddings of whole images, a CLIP image tower (see embeddings.py).\n\nThe vectors are held in memory for the scan only, never written, and are\ngone once the scan is deleted or the server restarts. The model (and so the\nembedding space) is process configuration (ARGUS_CURATOR_EMBEDDINGS_MODEL,\n``embeddings.EMBEDDING_SPACE``), deliberately not a field here.",
+      "properties": {
+        "device": {
+          "default": "auto",
+          "title": "Device",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "reference_embedding": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Embedding"
+        },
+        "reference_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reference Paths",
+          "type": "array"
+        }
+      },
+      "title": "EmbeddingConfig",
+      "type": "object"
+    },
+    "EraxConfig": {
+      "description": "Optional EraX-NSFW fill-in via a remote server (see erax.py).\n\nThe URL (ARGUS_CURATOR_ERAX_URL) is process configuration, like NudeNet.\nA finished scan records whether the check ran as True or False.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        }
+      },
+      "required": [
+        "enabled"
+      ],
+      "title": "EraxConfig",
+      "type": "object"
+    },
+    "EraxDetection": {
+      "description": "One EraX-NSFW detection. ``bbox`` is ``[x, y, w, h]`` in source pixels.",
+      "properties": {
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "label": {
+          "enum": [
+            "anus",
+            "make_love",
+            "nipple",
+            "penis",
+            "vagina"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "score",
+        "bbox"
+      ],
+      "title": "EraxDetection",
+      "type": "object"
+    },
+    "EraxResult": {
+      "description": "EraX-NSFW's view of one image. Classes are EraX's own, not NudeNet's.",
+      "properties": {
+        "detections": {
+          "items": {
+            "$ref": "#/$defs/EraxDetection"
+          },
+          "title": "Detections",
+          "type": "array"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "anus",
+              "make_love",
+              "nipple",
+              "penis",
+              "vagina"
+            ]
+          },
+          "title": "Labels",
+          "type": "object"
+        }
+      },
+      "required": [
+        "detections",
+        "labels"
+      ],
+      "title": "EraxResult",
+      "type": "object"
+    },
+    "ExportRequest": {
+      "properties": {
+        "caption_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caption Url"
+        },
+        "carry_sidecars": {
+          "default": false,
+          "title": "Carry Sidecars",
+          "type": "boolean"
+        },
+        "content_ratings": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "safe",
+                  "suggestive",
+                  "explicit"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Ratings"
+        },
+        "dest": {
+          "title": "Dest",
+          "type": "string"
+        },
+        "diversify_outfits": {
+          "default": false,
+          "title": "Diversify Outfits",
+          "type": "boolean"
+        },
+        "diversify_scenes": {
+          "default": false,
+          "title": "Diversify Scenes",
+          "type": "boolean"
+        },
+        "diversify_semantic": {
+          "default": false,
+          "title": "Diversify Semantic",
+          "type": "boolean"
+        },
+        "diversity_weight": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diversity Weight"
+        },
+        "exclude_garments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "shirt_blouse",
+                  "top_tshirt_sweatshirt",
+                  "sweater",
+                  "cardigan",
+                  "jacket",
+                  "vest",
+                  "pants",
+                  "shorts",
+                  "skirt",
+                  "coat",
+                  "dress",
+                  "jumpsuit",
+                  "cape",
+                  "glasses",
+                  "hat",
+                  "headband_hair_accessory",
+                  "tie",
+                  "glove",
+                  "watch",
+                  "belt",
+                  "leg_warmer",
+                  "tights_stockings",
+                  "sock",
+                  "shoe",
+                  "bag_wallet",
+                  "scarf",
+                  "umbrella"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclude Garments"
+        },
+        "exclude_references": {
+          "default": false,
+          "title": "Exclude References",
+          "type": "boolean"
+        },
+        "face_ages": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "0-2",
+                  "3-9",
+                  "10-19",
+                  "20-29",
+                  "30-39",
+                  "40-49",
+                  "50-59",
+                  "60-69",
+                  "70+"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Ages"
+        },
+        "face_clusters": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Clusters"
+        },
+        "face_genders": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "male",
+                  "female"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Genders"
+        },
+        "face_names": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Names"
+        },
+        "face_poses": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "frontal",
+                  "three_quarter",
+                  "profile"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Poses"
+        },
+        "face_races": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "white",
+                  "black",
+                  "latino_hispanic",
+                  "east_asian",
+                  "southeast_asian",
+                  "indian",
+                  "middle_eastern"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Races"
+        },
+        "face_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceSourceFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "garments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "shirt_blouse",
+                  "top_tshirt_sweatshirt",
+                  "sweater",
+                  "cardigan",
+                  "jacket",
+                  "vest",
+                  "pants",
+                  "shorts",
+                  "skirt",
+                  "coat",
+                  "dress",
+                  "jumpsuit",
+                  "cape",
+                  "glasses",
+                  "hat",
+                  "headband_hair_accessory",
+                  "tie",
+                  "glove",
+                  "watch",
+                  "belt",
+                  "leg_warmer",
+                  "tights_stockings",
+                  "sock",
+                  "shoe",
+                  "bag_wallet",
+                  "scarf",
+                  "umbrella"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Garments"
+        },
+        "garments_uncropped": {
+          "default": false,
+          "title": "Garments Uncropped",
+          "type": "boolean"
+        },
+        "guard_policies": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "default",
+                  "adult",
+                  "adult-granular",
+                  "adult-cautious",
+                  "adult-cinematic"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guard Policies"
+        },
+        "guard_rules": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guard Rules"
+        },
+        "guard_unsafe": {
+          "default": false,
+          "title": "Guard Unsafe",
+          "type": "boolean"
+        },
+        "include_rejected": {
+          "default": false,
+          "description": "Ignored: a rejected image is never kept. Accepted so older clients still validate.",
+          "title": "Include Rejected",
+          "type": "boolean"
+        },
+        "keep_similar": {
+          "default": false,
+          "title": "Keep Similar",
+          "type": "boolean"
+        },
+        "landmarks": {
+          "default": false,
+          "title": "Landmarks",
+          "type": "boolean"
+        },
+        "max_age_years": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Age Years"
+        },
+        "max_keep": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Keep"
+        },
+        "max_likeness_distance": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Likeness Distance"
+        },
+        "min_age_years": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Age Years"
+        },
+        "min_attribute_conf": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Attribute Conf",
+          "type": "number"
+        },
+        "min_garment_conf": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Garment Conf",
+          "type": "number"
+        },
+        "min_scene_conf": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Scene Conf",
+          "type": "number"
+        },
+        "min_score": {
+          "default": 0.6,
+          "title": "Min Score",
+          "type": "number"
+        },
+        "mode": {
+          "default": "copy",
+          "enum": [
+            "copy",
+            "symlink",
+            "move"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "nsfw_exposed_labels": {
+          "items": {
+            "enum": [
+              "FEMALE_GENITALIA_COVERED",
+              "FACE_FEMALE",
+              "BUTTOCKS_EXPOSED",
+              "FEMALE_BREAST_EXPOSED",
+              "FEMALE_GENITALIA_EXPOSED",
+              "MALE_BREAST_EXPOSED",
+              "ANUS_EXPOSED",
+              "FEET_EXPOSED",
+              "BELLY_COVERED",
+              "FEET_COVERED",
+              "ARMPITS_COVERED",
+              "ARMPITS_EXPOSED",
+              "FACE_MALE",
+              "BELLY_EXPOSED",
+              "MALE_GENITALIA_EXPOSED",
+              "ANUS_COVERED",
+              "FEMALE_BREAST_COVERED",
+              "BUTTOCKS_COVERED"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Nsfw Exposed Labels",
+          "type": "array"
+        },
+        "nsfw_label_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "propertyNames": {
+                "enum": [
+                  "FEMALE_GENITALIA_COVERED",
+                  "FACE_FEMALE",
+                  "BUTTOCKS_EXPOSED",
+                  "FEMALE_BREAST_EXPOSED",
+                  "FEMALE_GENITALIA_EXPOSED",
+                  "MALE_BREAST_EXPOSED",
+                  "ANUS_EXPOSED",
+                  "FEET_EXPOSED",
+                  "BELLY_COVERED",
+                  "FEET_COVERED",
+                  "ARMPITS_COVERED",
+                  "ARMPITS_EXPOSED",
+                  "FACE_MALE",
+                  "BELLY_EXPOSED",
+                  "MALE_GENITALIA_EXPOSED",
+                  "ANUS_COVERED",
+                  "FEMALE_BREAST_COVERED",
+                  "BUTTOCKS_COVERED"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nsfw Label Thresholds"
+        },
+        "nsfw_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nsfw Threshold"
+        },
+        "preserve_structure": {
+          "default": true,
+          "title": "Preserve Structure",
+          "type": "boolean"
+        },
+        "rank": {
+          "default": "score",
+          "enum": [
+            "score",
+            "identity",
+            "likeness"
+          ],
+          "title": "Rank",
+          "type": "string"
+        },
+        "run_stats": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Stats"
+        },
+        "scan_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scan Id"
+        },
+        "scene_environments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "indoor",
+                  "outdoor"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scene Environments"
+        },
+        "scenes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenes"
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Selection"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechSelection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "split_part": {
+          "default": "train",
+          "enum": [
+            "train",
+            "held_out"
+          ],
+          "title": "Split Part",
+          "type": "string"
+        },
+        "write_manifest": {
+          "default": true,
+          "title": "Write Manifest",
+          "type": "boolean"
+        },
+        "write_xmp": {
+          "default": false,
+          "title": "Write Xmp",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "dest"
+      ],
+      "title": "ExportRequest",
+      "type": "object"
+    },
+    "ExportResult": {
+      "properties": {
+        "captioned": {
+          "default": false,
+          "title": "Captioned",
+          "type": "boolean"
+        },
+        "copied": {
+          "title": "Copied",
+          "type": "integer"
+        },
+        "cropped": {
+          "default": 0,
+          "title": "Cropped",
+          "type": "integer"
+        },
+        "dest": {
+          "title": "Dest",
+          "type": "string"
+        },
+        "exported_abs_paths": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Exported Abs Paths",
+          "type": "object"
+        },
+        "exported_paths": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Exported Paths",
+          "type": "object"
+        },
+        "manifest_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Manifest Path"
+        },
+        "manifest_version": {
+          "default": "2.8",
+          "title": "Manifest Version",
+          "type": "string"
+        },
+        "modality": {
+          "default": "image",
+          "enum": [
+            "image",
+            "speech"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "mode": {
+          "enum": [
+            "copy",
+            "symlink",
+            "move"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "run_stats_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run Stats Path"
+        },
+        "selected_rel_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Selected Rel Paths",
+          "type": "array"
+        },
+        "sidecars_carried": {
+          "default": 0,
+          "title": "Sidecars Carried",
+          "type": "integer"
+        },
+        "sidecars_failed": {
+          "default": 0,
+          "title": "Sidecars Failed",
+          "type": "integer"
+        },
+        "skipped": {
+          "title": "Skipped",
+          "type": "integer"
+        },
+        "speech_manifest_version": {
+          "default": "1.1",
+          "title": "Speech Manifest Version",
+          "type": "string"
+        },
+        "transcripts_written": {
+          "default": 0,
+          "title": "Transcripts Written",
+          "type": "integer"
+        },
+        "xmp_written": {
+          "default": 0,
+          "title": "Xmp Written",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "manifest_version",
+        "manifest_path",
+        "copied",
+        "skipped",
+        "dest",
+        "mode",
+        "selected_rel_paths",
+        "exported_paths",
+        "exported_abs_paths",
+        "captioned",
+        "xmp_written",
+        "sidecars_carried",
+        "sidecars_failed",
+        "cropped",
+        "run_stats_path",
+        "modality",
+        "speech_manifest_version",
+        "transcripts_written"
+      ],
+      "title": "ExportResult",
+      "type": "object"
+    },
+    "FaceAttributes": {
+      "description": "Predicted attributes of one face (or a cluster's pooled prediction).\n\nEach ``*_conf`` is the softmax probability of the chosen label, so a low\nvalue means the model was torn between labels. ``race`` comes only from\nFairFace. Gender and age come from MiVOLO when it ran, else FairFace (see\n``*_source``); a MiVOLO age is a regression, so ``age_years`` is set,\n``age`` is its derived bracket, and ``age_conf`` is ``None``.",
+      "properties": {
+        "age": {
+          "anyOf": [
+            {
+              "enum": [
+                "0-2",
+                "3-9",
+                "10-19",
+                "20-29",
+                "30-39",
+                "40-49",
+                "50-59",
+                "60-69",
+                "70+"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "age_body": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Body"
+        },
+        "age_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Conf"
+        },
+        "age_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "fairface",
+                "mivolo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Source"
+        },
+        "age_years": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Years"
+        },
+        "gender": {
+          "anyOf": [
+            {
+              "enum": [
+                "male",
+                "female"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender"
+        },
+        "gender_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender Conf"
+        },
+        "gender_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "fairface",
+                "mivolo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender Source"
+        },
+        "race": {
+          "anyOf": [
+            {
+              "enum": [
+                "white",
+                "black",
+                "latino_hispanic",
+                "east_asian",
+                "southeast_asian",
+                "indian",
+                "middle_eastern"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Race"
+        },
+        "race_conf": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Race Conf"
+        }
+      },
+      "required": [
+        "race",
+        "race_conf",
+        "gender",
+        "gender_conf",
+        "gender_source",
+        "age",
+        "age_conf",
+        "age_years",
+        "age_source",
+        "age_body"
+      ],
+      "title": "FaceAttributes",
+      "type": "object"
+    },
+    "FaceCluster": {
+      "description": "A clustered identity across the scanned dataset.",
+      "properties": {
+        "attributes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceAttributes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "representative_bbox": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[x, y, w, h]",
+          "title": "Representative Bbox"
+        },
+        "representative_rel_path": {
+          "title": "Representative Rel Path",
+          "type": "string"
+        },
+        "size": {
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cluster_id",
+        "size",
+        "representative_rel_path",
+        "representative_bbox",
+        "attributes"
+      ],
+      "title": "FaceCluster",
+      "type": "object"
+    },
+    "FaceConfig": {
+      "description": "InsightFace detection + identity-clustering configuration (M2).",
+      "properties": {
+        "body_face_match": {
+          "default": 0.0001,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Body Face Match",
+          "type": "number"
+        },
+        "body_min_score": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Body Min Score",
+          "type": "number"
+        },
+        "body_min_size": {
+          "default": 50,
+          "minimum": 1,
+          "title": "Body Min Size",
+          "type": "integer"
+        },
+        "body_min_visible": {
+          "default": 0.4,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Body Min Visible",
+          "type": "number"
+        },
+        "body_model": {
+          "default": "cheetah_l",
+          "title": "Body Model",
+          "type": "string"
+        },
+        "cluster_eps": {
+          "default": 0.5,
+          "title": "Cluster Eps",
+          "type": "number"
+        },
+        "device": {
+          "default": "auto",
+          "title": "Device",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "fairface": {
+          "default": false,
+          "title": "Fairface",
+          "type": "boolean"
+        },
+        "frontal_max_yaw": {
+          "default": 15.0,
+          "title": "Frontal Max Yaw",
+          "type": "number"
+        },
+        "min_det_score": {
+          "default": 0.5,
+          "title": "Min Det Score",
+          "type": "number"
+        },
+        "mivolo": {
+          "default": false,
+          "title": "Mivolo",
+          "type": "boolean"
+        },
+        "mivolo_body": {
+          "default": false,
+          "title": "Mivolo Body",
+          "type": "boolean"
+        },
+        "model": {
+          "default": "buffalo_l",
+          "title": "Model",
+          "type": "string"
+        },
+        "profile_min_yaw": {
+          "default": 45.0,
+          "title": "Profile Min Yaw",
+          "type": "number"
+        },
+        "reference_embedding": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Embedding"
+        },
+        "reference_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Reference Paths",
+          "type": "array"
+        },
+        "set_age": {
+          "default": false,
+          "title": "Set Age",
+          "type": "boolean"
+        },
+        "set_age_min_faces": {
+          "default": 5,
+          "minimum": 1,
+          "title": "Set Age Min Faces",
+          "type": "integer"
+        },
+        "set_age_min_share": {
+          "default": 0.9,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Set Age Min Share",
+          "type": "number"
+        }
+      },
+      "title": "FaceConfig",
+      "type": "object"
+    },
+    "FaceDetection": {
+      "description": "One detected face within an image.",
+      "properties": {
+        "attributes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceAttributes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "cluster_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Distance"
+        },
+        "cluster_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Id"
+        },
+        "det_score": {
+          "title": "Det Score",
+          "type": "number"
+        },
+        "exposed_score": {
+          "default": 0.0,
+          "title": "Exposed Score",
+          "type": "number"
+        },
+        "eye_open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eye Open"
+        },
+        "mouth_open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mouth Open"
+        },
+        "nsfw_labels": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "FEMALE_GENITALIA_COVERED",
+              "FACE_FEMALE",
+              "BUTTOCKS_EXPOSED",
+              "FEMALE_BREAST_EXPOSED",
+              "FEMALE_GENITALIA_EXPOSED",
+              "MALE_BREAST_EXPOSED",
+              "ANUS_EXPOSED",
+              "FEET_EXPOSED",
+              "BELLY_COVERED",
+              "FEET_COVERED",
+              "ARMPITS_COVERED",
+              "ARMPITS_EXPOSED",
+              "FACE_MALE",
+              "BELLY_EXPOSED",
+              "MALE_GENITALIA_EXPOSED",
+              "ANUS_COVERED",
+              "FEMALE_BREAST_COVERED",
+              "BUTTOCKS_COVERED"
+            ]
+          },
+          "title": "Nsfw Labels",
+          "type": "object"
+        },
+        "person_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Person Index"
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch"
+        },
+        "pose": {
+          "anyOf": [
+            {
+              "enum": [
+                "frontal",
+                "three_quarter",
+                "profile"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pose"
+        },
+        "primary": {
+          "default": false,
+          "title": "Primary",
+          "type": "boolean"
+        },
+        "reference_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Distance"
+        },
+        "roll": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roll"
+        },
+        "sharpness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sharpness"
+        },
+        "yaw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Yaw"
+        }
+      },
+      "required": [
+        "bbox",
+        "det_score",
+        "cluster_id",
+        "primary",
+        "yaw",
+        "pitch",
+        "roll",
+        "pose",
+        "sharpness",
+        "eye_open",
+        "mouth_open",
+        "cluster_distance",
+        "reference_distance",
+        "attributes",
+        "person_index",
+        "nsfw_labels",
+        "exposed_score"
+      ],
+      "title": "FaceDetection",
+      "type": "object"
+    },
+    "FaceLandmarks": {
+      "description": "InsightFace's landmarks for one face, in the image's pixels.\n\n``kps`` are the detector's 5 keypoints (eyes, nose tip, mouth corners) as\n``[x, y]``; ``landmark_3d_68`` the 68 iBUG points as ``[x, y, z]``. Kept in\nthe scan cache only, and written to a manifest when an export asks\n(``ExportRequest.landmarks``): they are the largest per-face payload.",
+      "properties": {
+        "kps": {
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kps"
+        },
+        "landmark_3d_68": {
+          "anyOf": [
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Landmark 3D 68"
+        }
+      },
+      "required": [
+        "kps",
+        "landmark_3d_68"
+      ],
+      "title": "FaceLandmarks",
+      "type": "object"
+    },
+    "FaceSourceFilter": {
+      "description": "The face-source preset: images a head can be built from (argus-mask).\n\nEvery check reads the primary face; ``None`` turns a check off. The\ndefaults are the preset, so ``{}`` asks for all of it: one identity, one\nface, frontal and level, large and sharp, eyes open, mouth closed, close\nto the identity, and an adult age. An image that fails is kept out with\n``face-source:<check>`` as its keep reason, and the kept images are ranked\nbest first.",
+      "properties": {
+        "cluster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster"
+        },
+        "consent": {
+          "default": false,
+          "title": "Consent",
+          "type": "boolean"
+        },
+        "max_identity_distance": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.4,
+          "title": "Max Identity Distance"
+        },
+        "max_mouth_open": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.1,
+          "title": "Max Mouth Open"
+        },
+        "max_pitch": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 15.0,
+          "title": "Max Pitch"
+        },
+        "max_roll": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 10.0,
+          "title": "Max Roll"
+        },
+        "max_yaw": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 15.0,
+          "title": "Max Yaw"
+        },
+        "min_eye_open": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.18,
+          "title": "Min Eye Open"
+        },
+        "min_face_px": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 256,
+          "title": "Min Face Px"
+        },
+        "min_face_sharpness": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 100.0,
+          "title": "Min Face Sharpness"
+        },
+        "require_adult": {
+          "default": true,
+          "title": "Require Adult",
+          "type": "boolean"
+        },
+        "single_face": {
+          "default": true,
+          "title": "Single Face",
+          "type": "boolean"
+        }
+      },
+      "title": "FaceSourceFilter",
+      "type": "object"
+    },
+    "GarmentConfig": {
+      "description": "Fashionpedia garment detection on whole images (see garments.py).\n\nThe model file is process configuration (ARGUS_CURATOR_GARMENTS_MODEL),\ndeliberately not a field here.",
+      "properties": {
+        "device": {
+          "default": "auto",
+          "title": "Device",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "min_conf": {
+          "default": 0.3,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Conf",
+          "type": "number"
+        }
+      },
+      "title": "GarmentConfig",
+      "type": "object"
+    },
+    "GarmentDetection": {
+      "description": "One detected garment.",
+      "properties": {
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "conf": {
+          "title": "Conf",
+          "type": "number"
+        },
+        "label": {
+          "enum": [
+            "shirt_blouse",
+            "top_tshirt_sweatshirt",
+            "sweater",
+            "cardigan",
+            "jacket",
+            "vest",
+            "pants",
+            "shorts",
+            "skirt",
+            "coat",
+            "dress",
+            "jumpsuit",
+            "cape",
+            "glasses",
+            "hat",
+            "headband_hair_accessory",
+            "tie",
+            "glove",
+            "watch",
+            "belt",
+            "leg_warmer",
+            "tights_stockings",
+            "sock",
+            "shoe",
+            "bag_wallet",
+            "scarf",
+            "umbrella"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "touches_edge": {
+          "default": false,
+          "title": "Touches Edge",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "label",
+        "conf",
+        "bbox",
+        "touches_edge",
+        "color"
+      ],
+      "title": "GarmentDetection",
+      "type": "object"
+    },
+    "Generator": {
+      "additionalProperties": false,
+      "description": "How a generated source was made (argus-mask#26): the model, its sha256, the seed and the prompt.",
+      "properties": {
+        "model": {
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "model_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model Sha256"
+        },
+        "prompt": {
+          "default": "",
+          "title": "Prompt",
+          "type": "string"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "title": "Generator",
+      "type": "object"
+    },
+    "GuardConfig": {
+      "description": "SingGuard policy check via a remote SingGuard server (see guard.py).\n\nLike NudeNet, the URL (ARGUS_CURATOR_SINGGUARD_URL) is process\nconfiguration. A request picks a policy by name, never by text.\n\n``thinking``: a request may pick the SingGuard mode (``fast``,\n``fast-slow``, ``slow`` or ``cascade``); null runs the server's default\n(ARGUS_CURATOR_SINGGUARD_THINKING). The server refuses a mode outside\nARGUS_CURATOR_SINGGUARD_THINKING_ALLOWED with 422. A finished scan records\nthe mode it ran in, whichever set it. ``fell_back`` is recorded by the scan\nonly (a value a request sends is replaced): whether the server refused the\nmode so checks dropped to ``fast``.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        },
+        "fell_back": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fell Back"
+        },
+        "policy": {
+          "default": "default",
+          "enum": [
+            "default",
+            "adult",
+            "adult-granular",
+            "adult-cautious",
+            "adult-cinematic"
+          ],
+          "title": "Policy",
+          "type": "string"
+        },
+        "thinking": {
+          "anyOf": [
+            {
+              "enum": [
+                "fast",
+                "fast-slow",
+                "slow",
+                "cascade"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thinking"
+        },
+        "variants": {
+          "items": {
+            "enum": [
+              "default",
+              "adult",
+              "adult-granular",
+              "adult-cautious",
+              "adult-cinematic"
+            ],
+            "type": "string"
+          },
+          "title": "Variants",
+          "type": "array"
+        }
+      },
+      "title": "GuardConfig",
+      "type": "object"
+    },
+    "GuardResult": {
+      "description": "SingGuard's verdict on one image. A verdict, not a score: SingGuard\nreports which policy rules fired, not how confident it is.",
+      "properties": {
+        "explanation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Explanation"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Model"
+        },
+        "policy": {
+          "default": "default",
+          "title": "Policy",
+          "type": "string"
+        },
+        "rules": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rules",
+          "type": "array"
+        },
+        "safe": {
+          "title": "Safe",
+          "type": "boolean"
+        },
+        "thinking": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Thinking"
+        }
+      },
+      "required": [
+        "safe"
+      ],
+      "title": "GuardResult",
+      "type": "object"
+    },
+    "ImageResult": {
+      "description": "Per-image curation record \u2014 superset of imogen's scanner output.\n\n``rel_path`` is the path relative to the scanned root and is the stable key\neverywhere (it stays unique across sub-folders, unlike a bare basename).",
+      "properties": {
+        "abs_path": {
+          "title": "Abs Path",
+          "type": "string"
+        },
+        "artifact_score": {
+          "default": 0.0,
+          "title": "Artifact Score",
+          "type": "number"
+        },
+        "consent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConsentBinding"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "content_rating": {
+          "anyOf": [
+            {
+              "enum": [
+                "safe",
+                "suggestive",
+                "explicit"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Derived from :attr:`nsfw` on read, so a scan cached before ratings existed has one too.",
+          "readOnly": true,
+          "title": "Content Rating"
+        },
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CropBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "crop_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "manual",
+                "detected"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Crop Source"
+        },
+        "duplicate_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "phash",
+                "semantic",
+                "both"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duplicate Kind"
+        },
+        "duplicate_of": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duplicate Of"
+        },
+        "erax": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EraxResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "erax_filled": {
+          "default": false,
+          "title": "Erax Filled",
+          "type": "boolean"
+        },
+        "face_count": {
+          "default": 0,
+          "title": "Face Count",
+          "type": "integer"
+        },
+        "face_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Error"
+        },
+        "faces": {
+          "items": {
+            "$ref": "#/$defs/FaceDetection"
+          },
+          "title": "Faces",
+          "type": "array"
+        },
+        "garments": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/GarmentDetection"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Garments"
+        },
+        "group_size": {
+          "default": 1,
+          "title": "Group Size",
+          "type": "integer"
+        },
+        "guard": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GuardResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guard_variants": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/GuardResult"
+              },
+              "propertyNames": {
+                "enum": [
+                  "default",
+                  "adult",
+                  "adult-granular",
+                  "adult-cautious",
+                  "adult-cinematic"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guard Variants"
+        },
+        "height": {
+          "default": 0,
+          "title": "Height",
+          "type": "integer"
+        },
+        "is_duplicate": {
+          "default": false,
+          "title": "Is Duplicate",
+          "type": "boolean"
+        },
+        "is_representative": {
+          "default": true,
+          "title": "Is Representative",
+          "type": "boolean"
+        },
+        "keep_reason": {
+          "default": "",
+          "title": "Keep Reason",
+          "type": "string"
+        },
+        "likeness_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Likeness Distance"
+        },
+        "nsfw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NsfwResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "nudenet_failed": {
+          "default": false,
+          "title": "Nudenet Failed",
+          "type": "boolean"
+        },
+        "passed": {
+          "default": false,
+          "title": "Passed",
+          "type": "boolean"
+        },
+        "people": {
+          "items": {
+            "$ref": "#/$defs/PersonDetection"
+          },
+          "title": "People",
+          "type": "array"
+        },
+        "people_check": {
+          "anyOf": [
+            {
+              "enum": [
+                "ok",
+                "detection_failed",
+                "body_ages_failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "People Check"
+        },
+        "people_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "People Error"
+        },
+        "phash": {
+          "default": "",
+          "title": "Phash",
+          "type": "string"
+        },
+        "pose_check": {
+          "anyOf": [
+            {
+              "enum": [
+                "ok",
+                "unusable",
+                "no_person",
+                "failed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pose Check"
+        },
+        "pose_cluster": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pose Cluster"
+        },
+        "pose_labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BodyPoseLabels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "primary_face_attributes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceAttributes"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "primary_face_cluster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Cluster"
+        },
+        "primary_face_pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Pitch"
+        },
+        "primary_face_pose": {
+          "anyOf": [
+            {
+              "enum": [
+                "frontal",
+                "three_quarter",
+                "profile"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Pose"
+        },
+        "primary_face_roll": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Roll"
+        },
+        "primary_face_yaw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Yaw"
+        },
+        "reject_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reject Reason"
+        },
+        "rel_path": {
+          "title": "Rel Path",
+          "type": "string"
+        },
+        "scene": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneTags"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "score": {
+          "default": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "score_breakdown": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Score Breakdown",
+          "type": "object"
+        },
+        "set_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetAge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sharpness": {
+          "default": 0.0,
+          "title": "Sharpness",
+          "type": "number"
+        },
+        "similar_group": {
+          "default": 0,
+          "title": "Similar Group",
+          "type": "integer"
+        },
+        "watermarks": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/WatermarkDetection"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Watermarks"
+        },
+        "width": {
+          "default": 0,
+          "title": "Width",
+          "type": "integer"
+        },
+        "zero_shot": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ZeroShotResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "rel_path",
+        "abs_path",
+        "score",
+        "passed",
+        "reject_reason",
+        "similar_group",
+        "group_size",
+        "is_representative",
+        "is_duplicate",
+        "duplicate_of",
+        "duplicate_kind",
+        "keep_reason",
+        "zero_shot",
+        "sharpness",
+        "artifact_score",
+        "width",
+        "height",
+        "faces",
+        "face_count",
+        "face_error",
+        "people",
+        "people_check",
+        "people_error",
+        "primary_face_cluster",
+        "primary_face_pose",
+        "primary_face_yaw",
+        "primary_face_pitch",
+        "primary_face_roll",
+        "primary_face_attributes",
+        "set_age",
+        "consent",
+        "likeness_distance",
+        "scene",
+        "garments",
+        "nsfw",
+        "erax",
+        "erax_filled",
+        "nudenet_failed",
+        "guard",
+        "guard_variants",
+        "crop",
+        "crop_source",
+        "watermarks",
+        "pose_check",
+        "pose_labels",
+        "pose_cluster",
+        "phash",
+        "score_breakdown",
+        "content_rating"
+      ],
+      "title": "ImageResult",
+      "type": "object"
+    },
+    "LookAlike": {
+      "additionalProperties": false,
+      "description": "A look-alike check for a face shown publicly (argus-mask#176): who looked, when, how, and what they found.\n\nCleared faces may be served without one; a demo or a published recording needs one. Until this field\nexisted the same facts lived in ``notes`` (splat-01 \u2026 splat-03).",
+      "properties": {
+        "at": {
+          "description": "the day of the check, UTC calendar date",
+          "format": "date",
+          "title": "At",
+          "type": "string"
+        },
+        "found": {
+          "description": "what they found",
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Found",
+          "type": "string"
+        },
+        "how": {
+          "description": "how they checked (tool, what was searched)",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "How",
+          "type": "string"
+        },
+        "who": {
+          "description": "who checked",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Who",
+          "type": "string"
+        }
+      },
+      "required": [
+        "who",
+        "at",
+        "how",
+        "found"
+      ],
+      "title": "LookAlike",
+      "type": "object"
+    },
+    "ManifestFace": {
+      "description": "The primary face of a manifest row (manifest 2.3).",
+      "properties": {
+        "age_years": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Years"
+        },
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "cluster_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cluster Distance"
+        },
+        "eye_open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Eye Open"
+        },
+        "landmarks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceLandmarks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mouth_open": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mouth Open"
+        },
+        "pitch": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pitch"
+        },
+        "reference_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Distance"
+        },
+        "roll": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Roll"
+        },
+        "sharpness": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sharpness"
+        },
+        "yaw": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Yaw"
+        }
+      },
+      "required": [
+        "bbox",
+        "yaw",
+        "pitch",
+        "roll",
+        "sharpness",
+        "eye_open",
+        "mouth_open",
+        "cluster_distance",
+        "reference_distance",
+        "age_years",
+        "landmarks"
+      ],
+      "title": "ManifestFace",
+      "type": "object"
+    },
+    "ManifestRow": {
+      "description": "One line of the JSONL handoff manifest (written by ``export.write_manifest``).\n\n``exported_path`` is the path actually written under the export root\n(posix, relative to it). Consumers must use it instead of re-deriving a\ndestination from ``rel_path`` \u2014 flattened exports de-collide basenames, and\nwith carried sidecars a root image cannot take the stem of an export file,\nso the two can differ. Rows exist only for files whose transfer succeeded.\n\n``exported_abs_path`` is that same file's absolute location, so a row is\nself-contained: the manifest is often read somewhere other than the export\nroot it was written into (argus-lens receives it as an upload), and nothing\nin the row names the root to join ``exported_path`` onto.\n\n``abs_path`` is where the image can be *read*, which is not always where it\ncame from: ``mode=\"move\"`` deletes the source during transfer, so for a\nmoved export it equals ``exported_abs_path``. Use ``rel_path`` for the\noriginal location within the scan.",
+      "properties": {
+        "abs_path": {
+          "title": "Abs Path",
+          "type": "string"
+        },
+        "consent_record_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Record Sha256"
+        },
+        "consent_release_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Release Sha256"
+        },
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CropBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "exported_abs_path": {
+          "title": "Exported Abs Path",
+          "type": "string"
+        },
+        "exported_path": {
+          "title": "Exported Path",
+          "type": "string"
+        },
+        "manifest_version": {
+          "default": "2.8",
+          "title": "Manifest Version",
+          "type": "string"
+        },
+        "pose_cluster": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pose Cluster"
+        },
+        "pose_labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BodyPoseLabels"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "primary_face": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ManifestFace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "primary_face_cluster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Cluster"
+        },
+        "primary_face_pose": {
+          "anyOf": [
+            {
+              "enum": [
+                "frontal",
+                "three_quarter",
+                "profile"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Primary Face Pose"
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Provenance"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rel_path": {
+          "title": "Rel Path",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "set_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetAge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "similar_group": {
+          "title": "Similar Group",
+          "type": "integer"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "enum": [
+                "train",
+                "held_out"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Split"
+        },
+        "target_profile": {
+          "$ref": "#/$defs/TargetProfile"
+        }
+      },
+      "required": [
+        "manifest_version",
+        "rel_path",
+        "abs_path",
+        "exported_path",
+        "exported_abs_path",
+        "target_profile",
+        "primary_face_cluster",
+        "primary_face_pose",
+        "score",
+        "similar_group",
+        "crop",
+        "primary_face",
+        "set_age",
+        "split",
+        "consent_release_sha256",
+        "consent_record_sha256",
+        "provenance",
+        "pose_labels",
+        "pose_cluster"
+      ],
+      "title": "ManifestRow",
+      "type": "object"
+    },
+    "NsfwConfig": {
+      "description": "NudeNet nudity detection via a remote NudeNet server (see nsfw.py).\n\nThe server URL is process configuration (ARGUS_CURATOR_NUDENET_URL),\ndeliberately not a field here: a request-supplied URL would let any API\ncaller make this server send images to an address of their choosing.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        }
+      },
+      "title": "NsfwConfig",
+      "type": "object"
+    },
+    "NsfwDetection": {
+      "description": "One NudeNet detection.",
+      "properties": {
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "label": {
+          "enum": [
+            "FEMALE_GENITALIA_COVERED",
+            "FACE_FEMALE",
+            "BUTTOCKS_EXPOSED",
+            "FEMALE_BREAST_EXPOSED",
+            "FEMALE_GENITALIA_EXPOSED",
+            "MALE_BREAST_EXPOSED",
+            "ANUS_EXPOSED",
+            "FEET_EXPOSED",
+            "BELLY_COVERED",
+            "FEET_COVERED",
+            "ARMPITS_COVERED",
+            "ARMPITS_EXPOSED",
+            "FACE_MALE",
+            "BELLY_EXPOSED",
+            "MALE_GENITALIA_EXPOSED",
+            "ANUS_COVERED",
+            "FEMALE_BREAST_COVERED",
+            "BUTTOCKS_COVERED"
+          ],
+          "title": "Label",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "score",
+        "bbox"
+      ],
+      "title": "NsfwDetection",
+      "type": "object"
+    },
+    "NsfwResult": {
+      "description": "NudeNet's view of one image.\n\nOnly detections scoring >= :data:`MIN_REPORTED_SCORE` are kept, so a class\nmissing from ``labels`` scored below that. ``exposed_score`` is the highest score among\n:data:`DEFAULT_EXPOSED_LABELS`; filters can recompute it over another set.",
+      "properties": {
+        "detections": {
+          "items": {
+            "$ref": "#/$defs/NsfwDetection"
+          },
+          "title": "Detections",
+          "type": "array"
+        },
+        "exposed_score": {
+          "default": 0.0,
+          "title": "Exposed Score",
+          "type": "number"
+        },
+        "labels": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "FEMALE_GENITALIA_COVERED",
+              "FACE_FEMALE",
+              "BUTTOCKS_EXPOSED",
+              "FEMALE_BREAST_EXPOSED",
+              "FEMALE_GENITALIA_EXPOSED",
+              "MALE_BREAST_EXPOSED",
+              "ANUS_EXPOSED",
+              "FEET_EXPOSED",
+              "BELLY_COVERED",
+              "FEET_COVERED",
+              "ARMPITS_COVERED",
+              "ARMPITS_EXPOSED",
+              "FACE_MALE",
+              "BELLY_EXPOSED",
+              "MALE_GENITALIA_EXPOSED",
+              "ANUS_COVERED",
+              "FEMALE_BREAST_COVERED",
+              "BUTTOCKS_COVERED"
+            ]
+          },
+          "title": "Labels",
+          "type": "object"
+        }
+      },
+      "title": "NsfwResult",
+      "type": "object"
+    },
+    "PersonDetection": {
+      "description": "One person box from InsightFace's Cheetah detector (FaceConfig.mivolo_body).\n\n``face_index`` is the face it was given, or ``None`` when no face matched\n(a body-only crop; MiVOLO then runs with an absent face). ``nsfw_labels``\nare NudeNet detections whose box overlaps this person.",
+      "properties": {
+        "age_body": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Body"
+        },
+        "age_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "fairface",
+                "mivolo"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Source"
+        },
+        "age_years": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age Years"
+        },
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "det_score": {
+          "title": "Det Score",
+          "type": "number"
+        },
+        "exposed_score": {
+          "default": 0.0,
+          "title": "Exposed Score",
+          "type": "number"
+        },
+        "face_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Index"
+        },
+        "nsfw_labels": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "FEMALE_GENITALIA_COVERED",
+              "FACE_FEMALE",
+              "BUTTOCKS_EXPOSED",
+              "FEMALE_BREAST_EXPOSED",
+              "FEMALE_GENITALIA_EXPOSED",
+              "MALE_BREAST_EXPOSED",
+              "ANUS_EXPOSED",
+              "FEET_EXPOSED",
+              "BELLY_COVERED",
+              "FEET_COVERED",
+              "ARMPITS_COVERED",
+              "ARMPITS_EXPOSED",
+              "FACE_MALE",
+              "BELLY_EXPOSED",
+              "MALE_GENITALIA_EXPOSED",
+              "ANUS_COVERED",
+              "FEMALE_BREAST_COVERED",
+              "BUTTOCKS_COVERED"
+            ]
+          },
+          "title": "Nsfw Labels",
+          "type": "object"
+        }
+      },
+      "required": [
+        "bbox",
+        "det_score",
+        "face_index",
+        "age_years",
+        "age_source",
+        "age_body",
+        "nsfw_labels",
+        "exposed_score"
+      ],
+      "title": "PersonDetection",
+      "type": "object"
+    },
+    "PoseCluster": {
+      "description": "One scan-level body-pose cluster from argus-puppet's ``POST /stats`` (average linkage over the scan).",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "medoid_rel_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Medoid Rel Path"
+        },
+        "share": {
+          "title": "Share",
+          "type": "number"
+        },
+        "size": {
+          "title": "Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "size",
+        "share",
+        "medoid_rel_path"
+      ],
+      "title": "PoseCluster",
+      "type": "object"
+    },
+    "PoseConfig": {
+      "description": "Body pose from a remote argus-puppet server (see bodypose.py).\n\nThe server URL is process configuration (ARGUS_CURATOR_PUPPET_URL), never a\nrequest field, as for NudeNet. Same opt-out rule: None (default) = on\nwhenever the URL is set; True = required (the scan is refused without a\nURL); False = opted out. A finished scan records whether the stage ran as\nTrue or False.",
+      "properties": {
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Enabled"
+        }
+      },
+      "title": "PoseConfig",
+      "type": "object"
+    },
+    "PoseSummary": {
+      "description": "What the body-pose stage found over the whole scan (see bodypose.py and docs/body-pose.md).\n\n``posed`` images came back from argus-puppet (``no_person`` of them with\nnobody in frame), ``failed`` did not. The rest comes from one ``POST\n/stats`` over every posed image, or is None/empty with ``skipped`` saying\nwhy (the scan is over the set cap, the server refused or failed the call,\nnothing was posed). ``stale``: rows were dropped since, so cluster sizes and\nshares are recounted from the rows left but ``diversity`` and\n``comparable_share`` are as measured.",
+      "properties": {
+        "clusters": {
+          "items": {
+            "$ref": "#/$defs/PoseCluster"
+          },
+          "title": "Clusters",
+          "type": "array"
+        },
+        "comparable_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Comparable Share"
+        },
+        "diversity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diversity"
+        },
+        "failed": {
+          "default": 0,
+          "title": "Failed",
+          "type": "integer"
+        },
+        "largest_cluster_share": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Largest Cluster Share"
+        },
+        "no_person": {
+          "default": 0,
+          "title": "No Person",
+          "type": "integer"
+        },
+        "posed": {
+          "default": 0,
+          "title": "Posed",
+          "type": "integer"
+        },
+        "puppet_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Puppet Version"
+        },
+        "skipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Skipped"
+        },
+        "stale": {
+          "default": false,
+          "title": "Stale",
+          "type": "boolean"
+        },
+        "usable": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usable"
+        }
+      },
+      "required": [
+        "puppet_version",
+        "posed",
+        "no_person",
+        "failed",
+        "skipped",
+        "usable",
+        "comparable_share",
+        "diversity",
+        "largest_cluster_share",
+        "clusters",
+        "stale"
+      ],
+      "title": "PoseSummary",
+      "type": "object"
+    },
+    "PrefilterConfig": {
+      "description": "Opt-in drops applied before the late scan phases (see prefilter.py).\n\nRight after the identities phase, a passing image that matches a rule is\nturned into a reject (``passed`` False, ``reject_reason``\n``prefilter:nsfw`` / ``prefilter:no-face`` / ``prefilter:no-age``, the\nfirst that applies in that order). It stays in the results, but scenes,\ngarments and SingGuard never run on it. Hard rejects keep their own reason.\n\n``drop_nsfw``: an exposed NudeNet reading of at least 0.2 (an image NudeNet\nand EraX could not score is kept; needs the NudeNet check). ``drop_no_face``:\nno face detected (needs face detection; an image whose detection failed,\n``face_error``, is kept). ``drop_no_age``: no MiVOLO age on any face, no\nbody-only age, and no set age (needs MiVOLO; a failed detection has no age,\nso it is dropped).",
+      "properties": {
+        "drop_junk": {
+          "default": false,
+          "title": "Drop Junk",
+          "type": "boolean"
+        },
+        "drop_no_age": {
+          "default": false,
+          "title": "Drop No Age",
+          "type": "boolean"
+        },
+        "drop_no_face": {
+          "default": false,
+          "title": "Drop No Face",
+          "type": "boolean"
+        },
+        "drop_nsfw": {
+          "default": false,
+          "title": "Drop Nsfw",
+          "type": "boolean"
+        }
+      },
+      "title": "PrefilterConfig",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "description": "Where a source came from. Required wherever the suite serves or trains on a likeness.\n\n- ``personal``: the user's own use; needs only ``source``; not cleared to show or share.\n- ``stock``: a published asset under its licence. ``synthetic``: generated, with no real person\n  or owned character going in.\n- ``consented``: a real person's likeness (or an owned character) under a signed release, bound\n  by the release's sha256 (never the document) and its subject: the name as the release gives\n  it, or the opaque ref ``consent:<release_sha256>``, which names no one.\n- ``curated``: reserved; not cleared.\n\nUnknown fields are refused, so a misspelt field cannot be dropped in silence (argus-mask#64).\n``licence`` is read as ``license``, and the derived ``cleared`` / ``demo_ready`` a dumped record\ncarries are dropped and recomputed, never believed.",
+      "properties": {
+        "cleared": {
+          "description": "Whether the source may be shown beyond the user's own screens: a demo, a release, anything public.",
+          "readOnly": true,
+          "title": "Cleared",
+          "type": "boolean"
+        },
+        "demo_ready": {
+          "description": "Whether a cleared face may go in the hosted demo: needs a recorded look-alike check (argus-mask#176).",
+          "readOnly": true,
+          "title": "Demo Ready",
+          "type": "boolean"
+        },
+        "generator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Generator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "kind": {
+          "enum": [
+            "personal",
+            "stock",
+            "synthetic",
+            "consented",
+            "curated"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "license": {
+          "default": "",
+          "title": "License",
+          "type": "string"
+        },
+        "lookalike": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LookAlike"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "notes": {
+          "default": "",
+          "title": "Notes",
+          "type": "string"
+        },
+        "release_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Release Sha256"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "subject": {
+          "default": "",
+          "title": "Subject",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "source",
+        "cleared",
+        "demo_ready"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "ScanConfig": {
+      "description": "Tunable parameters for a training-suitability scan.",
+      "properties": {
+        "blur_threshold": {
+          "default": 100.0,
+          "title": "Blur Threshold",
+          "type": "number"
+        },
+        "cluster_distance": {
+          "default": 10,
+          "title": "Cluster Distance",
+          "type": "integer"
+        },
+        "diversity_weight": {
+          "default": 0.4,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Diversity Weight",
+          "type": "number"
+        },
+        "junk_check": {
+          "default": false,
+          "title": "Junk Check",
+          "type": "boolean"
+        },
+        "junk_threshold": {
+          "default": 0.8,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Junk Threshold",
+          "type": "number"
+        },
+        "junk_weight": {
+          "default": 0.15,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Junk Weight",
+          "type": "number"
+        },
+        "max_aspect_ratio": {
+          "default": 3.0,
+          "title": "Max Aspect Ratio",
+          "type": "number"
+        },
+        "max_workers": {
+          "default": 4,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Max Workers",
+          "type": "integer"
+        },
+        "min_short_side": {
+          "default": 512,
+          "minimum": 512,
+          "title": "Min Short Side",
+          "type": "integer"
+        },
+        "profile_fit": {
+          "default": false,
+          "title": "Profile Fit",
+          "type": "boolean"
+        },
+        "profile_fit_weight": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Profile Fit Weight",
+          "type": "number"
+        },
+        "resolution_ref": {
+          "default": 1024,
+          "minimum": 0,
+          "title": "Resolution Ref",
+          "type": "integer"
+        },
+        "semantic_duplicate_cosine": {
+          "default": 0.95,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Semantic Duplicate Cosine",
+          "type": "number"
+        },
+        "semantic_duplicates": {
+          "default": false,
+          "title": "Semantic Duplicates",
+          "type": "boolean"
+        },
+        "sharpness_ref": {
+          "default": 800.0,
+          "minimum": 0.0,
+          "title": "Sharpness Ref",
+          "type": "number"
+        },
+        "weight_artifact": {
+          "default": 0.15,
+          "minimum": 0.0,
+          "title": "Weight Artifact",
+          "type": "number"
+        },
+        "weight_resolution": {
+          "default": 0.3,
+          "minimum": 0.0,
+          "title": "Weight Resolution",
+          "type": "number"
+        },
+        "weight_sharpness": {
+          "default": 0.35,
+          "minimum": 0.0,
+          "title": "Weight Sharpness",
+          "type": "number"
+        },
+        "weight_subject": {
+          "default": 0.2,
+          "minimum": 0.0,
+          "title": "Weight Subject",
+          "type": "number"
+        }
+      },
+      "title": "ScanConfig",
+      "type": "object"
+    },
+    "ScanRequest": {
+      "properties": {
+        "config": {
+          "$ref": "#/$defs/ScanConfig"
+        },
+        "consent": {
+          "$ref": "#/$defs/ConsentConfig"
+        },
+        "crops": {
+          "$ref": "#/$defs/CropConfig"
+        },
+        "embeddings": {
+          "$ref": "#/$defs/EmbeddingConfig"
+        },
+        "faces": {
+          "$ref": "#/$defs/FaceConfig"
+        },
+        "folder": {
+          "title": "Folder",
+          "type": "string"
+        },
+        "garments": {
+          "$ref": "#/$defs/GarmentConfig"
+        },
+        "guard": {
+          "$ref": "#/$defs/GuardConfig"
+        },
+        "nsfw": {
+          "$ref": "#/$defs/NsfwConfig"
+        },
+        "pose": {
+          "$ref": "#/$defs/PoseConfig"
+        },
+        "prefilter": {
+          "$ref": "#/$defs/PrefilterConfig"
+        },
+        "scenes": {
+          "$ref": "#/$defs/SceneConfig"
+        },
+        "speech": {
+          "$ref": "#/$defs/SpeechConfig"
+        },
+        "target_profile": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TargetProfile"
+            },
+            {
+              "$ref": "#/$defs/SpeechTargetProfile"
+            }
+          ],
+          "title": "Target Profile"
+        }
+      },
+      "required": [
+        "folder"
+      ],
+      "title": "ScanRequest",
+      "type": "object"
+    },
+    "ScanSummary": {
+      "description": "Full result of a scan \u2014 persisted on disk and paginated by the server.",
+      "properties": {
+        "clips": {
+          "items": {
+            "$ref": "#/$defs/ClipResult"
+          },
+          "title": "Clips",
+          "type": "array"
+        },
+        "config": {
+          "$ref": "#/$defs/ScanConfig"
+        },
+        "consent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConsentCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "crop_config": {
+          "$ref": "#/$defs/CropConfig"
+        },
+        "duplicates": {
+          "title": "Duplicates",
+          "type": "integer"
+        },
+        "embeddings_config": {
+          "$ref": "#/$defs/EmbeddingConfig"
+        },
+        "erax_config": {
+          "$ref": "#/$defs/EraxConfig"
+        },
+        "face_clusters": {
+          "items": {
+            "$ref": "#/$defs/FaceCluster"
+          },
+          "title": "Face Clusters",
+          "type": "array"
+        },
+        "faces_config": {
+          "$ref": "#/$defs/FaceConfig"
+        },
+        "folder": {
+          "title": "Folder",
+          "type": "string"
+        },
+        "garments_config": {
+          "$ref": "#/$defs/GarmentConfig"
+        },
+        "guard_config": {
+          "$ref": "#/$defs/GuardConfig"
+        },
+        "language_mismatches": {
+          "default": 0,
+          "title": "Language Mismatches",
+          "type": "integer"
+        },
+        "legacy_min_short_side": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Legacy Min Short Side"
+        },
+        "likeness_skipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Likeness Skipped"
+        },
+        "likeness_source": {
+          "anyOf": [
+            {
+              "enum": [
+                "reference",
+                "centroid"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Likeness Source"
+        },
+        "limit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Limit"
+        },
+        "nsfw_config": {
+          "$ref": "#/$defs/NsfwConfig"
+        },
+        "offset": {
+          "default": 0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "passed": {
+          "title": "Passed",
+          "type": "integer"
+        },
+        "pose": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PoseSummary"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "pose_config": {
+          "$ref": "#/$defs/PoseConfig"
+        },
+        "prefilter_config": {
+          "$ref": "#/$defs/PrefilterConfig"
+        },
+        "reference_skipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference Skipped"
+        },
+        "reject_reasons": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Reject Reasons",
+          "type": "object"
+        },
+        "rejected": {
+          "title": "Rejected",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/$defs/ImageResult"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "returned": {
+          "default": 0,
+          "title": "Returned",
+          "type": "integer"
+        },
+        "scan_id": {
+          "title": "Scan Id",
+          "type": "string"
+        },
+        "scenes_config": {
+          "$ref": "#/$defs/SceneConfig"
+        },
+        "semantic_groups_stale": {
+          "default": false,
+          "title": "Semantic Groups Stale",
+          "type": "boolean"
+        },
+        "set_age": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SetAge"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "set_age_skipped": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Set Age Skipped"
+        },
+        "similar_clusters": {
+          "title": "Similar Clusters",
+          "type": "integer"
+        },
+        "speaker_clusters": {
+          "items": {
+            "$ref": "#/$defs/SpeakerCluster"
+          },
+          "title": "Speaker Clusters",
+          "type": "array"
+        },
+        "speaker_mismatches": {
+          "default": 0,
+          "title": "Speaker Mismatches",
+          "type": "integer"
+        },
+        "speech_config": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "target_profile": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/TargetProfile"
+            },
+            {
+              "$ref": "#/$defs/SpeechTargetProfile"
+            }
+          ],
+          "title": "Target Profile"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "scan_id",
+        "folder",
+        "target_profile",
+        "config",
+        "faces_config",
+        "scenes_config",
+        "garments_config",
+        "embeddings_config",
+        "nsfw_config",
+        "erax_config",
+        "guard_config",
+        "prefilter_config",
+        "crop_config",
+        "pose_config",
+        "pose",
+        "total",
+        "passed",
+        "rejected",
+        "duplicates",
+        "similar_clusters",
+        "semantic_groups_stale",
+        "reject_reasons",
+        "face_clusters",
+        "set_age",
+        "set_age_skipped",
+        "reference_skipped",
+        "likeness_source",
+        "likeness_skipped",
+        "consent",
+        "results",
+        "speech_config",
+        "clips",
+        "speaker_clusters",
+        "speaker_mismatches",
+        "language_mismatches",
+        "legacy_min_short_side",
+        "offset",
+        "limit",
+        "returned"
+      ],
+      "title": "ScanSummary",
+      "type": "object"
+    },
+    "SceneConfig": {
+      "description": "Places365 scene tagging of whole images (see scenes.py).\n\nThe model file is process configuration (ARGUS_CURATOR_PLACES365_MODEL),\ndeliberately not a field here.",
+      "properties": {
+        "device": {
+          "default": "auto",
+          "title": "Device",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "top_k": {
+          "default": 5,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Top K",
+          "type": "integer"
+        }
+      },
+      "title": "SceneConfig",
+      "type": "object"
+    },
+    "SceneLabel": {
+      "properties": {
+        "conf": {
+          "title": "Conf",
+          "type": "number"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "conf"
+      ],
+      "title": "SceneLabel",
+      "type": "object"
+    },
+    "SceneTags": {
+      "description": "Places365 prediction for one image.\n\n``categories`` are the top-k scene labels, most probable first, each with\nits softmax probability. ``environment_conf`` is the probability mass on\ncategories of the chosen environment, so it is always at least 0.5.",
+      "properties": {
+        "categories": {
+          "items": {
+            "$ref": "#/$defs/SceneLabel"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "environment": {
+          "enum": [
+            "indoor",
+            "outdoor"
+          ],
+          "title": "Environment",
+          "type": "string"
+        },
+        "environment_conf": {
+          "title": "Environment Conf",
+          "type": "number"
+        }
+      },
+      "required": [
+        "categories",
+        "environment",
+        "environment_conf"
+      ],
+      "title": "SceneTags",
+      "type": "object"
+    },
+    "SelectRequest": {
+      "description": "Filter body for ``POST /scan/{id}/select``.\n\nThe filter, ranking, cap and split fields of :class:`ExportRequest`, and\nnone of the transfer fields (``dest``, ``mode``, ``selection``). Select and\nexport run the same ``selection.plan_selection``, so an export with the\nsame fields keeps exactly the rows this route marks kept, in this order.",
+      "properties": {
+        "content_ratings": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "safe",
+                  "suggestive",
+                  "explicit"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Ratings"
+        },
+        "diversify_outfits": {
+          "default": false,
+          "title": "Diversify Outfits",
+          "type": "boolean"
+        },
+        "diversify_scenes": {
+          "default": false,
+          "title": "Diversify Scenes",
+          "type": "boolean"
+        },
+        "diversify_semantic": {
+          "default": false,
+          "title": "Diversify Semantic",
+          "type": "boolean"
+        },
+        "diversity_weight": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Diversity Weight"
+        },
+        "exclude_garments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "shirt_blouse",
+                  "top_tshirt_sweatshirt",
+                  "sweater",
+                  "cardigan",
+                  "jacket",
+                  "vest",
+                  "pants",
+                  "shorts",
+                  "skirt",
+                  "coat",
+                  "dress",
+                  "jumpsuit",
+                  "cape",
+                  "glasses",
+                  "hat",
+                  "headband_hair_accessory",
+                  "tie",
+                  "glove",
+                  "watch",
+                  "belt",
+                  "leg_warmer",
+                  "tights_stockings",
+                  "sock",
+                  "shoe",
+                  "bag_wallet",
+                  "scarf",
+                  "umbrella"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Exclude Garments"
+        },
+        "exclude_references": {
+          "default": false,
+          "title": "Exclude References",
+          "type": "boolean"
+        },
+        "face_ages": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "0-2",
+                  "3-9",
+                  "10-19",
+                  "20-29",
+                  "30-39",
+                  "40-49",
+                  "50-59",
+                  "60-69",
+                  "70+"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Ages"
+        },
+        "face_clusters": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Clusters"
+        },
+        "face_genders": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "male",
+                  "female"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Genders"
+        },
+        "face_poses": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "frontal",
+                  "three_quarter",
+                  "profile"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Poses"
+        },
+        "face_races": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "white",
+                  "black",
+                  "latino_hispanic",
+                  "east_asian",
+                  "southeast_asian",
+                  "indian",
+                  "middle_eastern"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Face Races"
+        },
+        "face_source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FaceSourceFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "garments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "shirt_blouse",
+                  "top_tshirt_sweatshirt",
+                  "sweater",
+                  "cardigan",
+                  "jacket",
+                  "vest",
+                  "pants",
+                  "shorts",
+                  "skirt",
+                  "coat",
+                  "dress",
+                  "jumpsuit",
+                  "cape",
+                  "glasses",
+                  "hat",
+                  "headband_hair_accessory",
+                  "tie",
+                  "glove",
+                  "watch",
+                  "belt",
+                  "leg_warmer",
+                  "tights_stockings",
+                  "sock",
+                  "shoe",
+                  "bag_wallet",
+                  "scarf",
+                  "umbrella"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Garments"
+        },
+        "garments_uncropped": {
+          "default": false,
+          "title": "Garments Uncropped",
+          "type": "boolean"
+        },
+        "guard_policies": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "default",
+                  "adult",
+                  "adult-granular",
+                  "adult-cautious",
+                  "adult-cinematic"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guard Policies"
+        },
+        "guard_rules": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Guard Rules"
+        },
+        "guard_unsafe": {
+          "default": false,
+          "title": "Guard Unsafe",
+          "type": "boolean"
+        },
+        "include_rejected": {
+          "default": false,
+          "description": "Ignored: a rejected image is never kept. Accepted so older clients still validate.",
+          "title": "Include Rejected",
+          "type": "boolean"
+        },
+        "keep_similar": {
+          "default": false,
+          "title": "Keep Similar",
+          "type": "boolean"
+        },
+        "max_age_years": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Age Years"
+        },
+        "max_keep": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Keep"
+        },
+        "max_likeness_distance": {
+          "anyOf": [
+            {
+              "maximum": 2.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Likeness Distance"
+        },
+        "min_age_years": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Age Years"
+        },
+        "min_attribute_conf": {
+          "default": 0.0,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Attribute Conf",
+          "type": "number"
+        },
+        "min_garment_conf": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Garment Conf",
+          "type": "number"
+        },
+        "min_scene_conf": {
+          "default": 0.1,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Min Scene Conf",
+          "type": "number"
+        },
+        "min_score": {
+          "default": 0.6,
+          "title": "Min Score",
+          "type": "number"
+        },
+        "nsfw_exposed_labels": {
+          "items": {
+            "enum": [
+              "FEMALE_GENITALIA_COVERED",
+              "FACE_FEMALE",
+              "BUTTOCKS_EXPOSED",
+              "FEMALE_BREAST_EXPOSED",
+              "FEMALE_GENITALIA_EXPOSED",
+              "MALE_BREAST_EXPOSED",
+              "ANUS_EXPOSED",
+              "FEET_EXPOSED",
+              "BELLY_COVERED",
+              "FEET_COVERED",
+              "ARMPITS_COVERED",
+              "ARMPITS_EXPOSED",
+              "FACE_MALE",
+              "BELLY_EXPOSED",
+              "MALE_GENITALIA_EXPOSED",
+              "ANUS_COVERED",
+              "FEMALE_BREAST_COVERED",
+              "BUTTOCKS_COVERED"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Nsfw Exposed Labels",
+          "type": "array"
+        },
+        "nsfw_label_thresholds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "propertyNames": {
+                "enum": [
+                  "FEMALE_GENITALIA_COVERED",
+                  "FACE_FEMALE",
+                  "BUTTOCKS_EXPOSED",
+                  "FEMALE_BREAST_EXPOSED",
+                  "FEMALE_GENITALIA_EXPOSED",
+                  "MALE_BREAST_EXPOSED",
+                  "ANUS_EXPOSED",
+                  "FEET_EXPOSED",
+                  "BELLY_COVERED",
+                  "FEET_COVERED",
+                  "ARMPITS_COVERED",
+                  "ARMPITS_EXPOSED",
+                  "FACE_MALE",
+                  "BELLY_EXPOSED",
+                  "MALE_GENITALIA_EXPOSED",
+                  "ANUS_COVERED",
+                  "FEMALE_BREAST_COVERED",
+                  "BUTTOCKS_COVERED"
+                ]
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nsfw Label Thresholds"
+        },
+        "nsfw_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Nsfw Threshold"
+        },
+        "rank": {
+          "default": "score",
+          "enum": [
+            "score",
+            "identity",
+            "likeness"
+          ],
+          "title": "Rank",
+          "type": "string"
+        },
+        "scene_environments": {
+          "anyOf": [
+            {
+              "items": {
+                "enum": [
+                  "indoor",
+                  "outdoor"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scene Environments"
+        },
+        "scenes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scenes"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechSelection"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "split": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SplitConfig"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "SelectRequest",
+      "type": "object"
+    },
+    "SelectResult": {
+      "description": "What the current filter would keep, without writing the export root.\n\n``rows`` lists the kept images first, best first by ``rank`` (each row's\n``rank`` is its position), then the images left out, in scan order.",
+      "properties": {
+        "held_out": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out"
+        },
+        "kept": {
+          "title": "Kept",
+          "type": "integer"
+        },
+        "rank": {
+          "default": "score",
+          "enum": [
+            "score",
+            "identity",
+            "likeness"
+          ],
+          "title": "Rank",
+          "type": "string"
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/SelectRow"
+          },
+          "title": "Rows",
+          "type": "array"
+        },
+        "scan_id": {
+          "title": "Scan Id",
+          "type": "string"
+        },
+        "speech": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpeechSelectStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "train": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Train"
+        }
+      },
+      "required": [
+        "scan_id",
+        "total",
+        "kept",
+        "rank",
+        "train",
+        "held_out",
+        "rows",
+        "speech"
+      ],
+      "title": "SelectResult",
+      "type": "object"
+    },
+    "SelectRow": {
+      "description": "One image under a dry-run selection.\n\n``kept`` says whether the image is in the selection; read it rather than\ntesting ``keep_reason`` (#299). ``keep_reason`` is why ``decide_selection``\nleft the image out \u2014 the same strings an export report would write, without\ncopying anything \u2014 and is empty for a kept image.",
+      "properties": {
+        "abs_path": {
+          "title": "Abs Path",
+          "type": "string"
+        },
+        "consent_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Distance"
+        },
+        "keep_reason": {
+          "default": "",
+          "description": "Why the image was left out; empty when it is kept. Despite the name, never a reason for keeping it: read `kept` for whether it is in the selection.",
+          "title": "Keep Reason",
+          "type": "string"
+        },
+        "kept": {
+          "description": "Whether the image is in the selection: the one place that reads an empty ``keep_reason`` as kept.",
+          "readOnly": true,
+          "title": "Kept",
+          "type": "boolean"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rank"
+        },
+        "rel_path": {
+          "title": "Rel Path",
+          "type": "string"
+        },
+        "second_voice_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Voice Distance"
+        },
+        "speaker_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Id"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "enum": [
+                "train",
+                "held_out"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Split"
+        }
+      },
+      "required": [
+        "rel_path",
+        "abs_path",
+        "keep_reason",
+        "rank",
+        "split",
+        "speaker_id",
+        "consent_distance",
+        "second_voice_distance",
+        "kept"
+      ],
+      "title": "SelectRow",
+      "type": "object"
+    },
+    "SetAge": {
+      "description": "An age for a frame with no face, read off the set the frame belongs to.\n\n``years`` is the median MiVOLO age of the faces in the scan's dominant\nidentity, ``cluster_id`` that identity, ``faces`` how many ages it is read\nfrom, and ``share`` the fraction of the scan's faces in it. It is an\ninference about the set, not a reading of this frame: a viewer shows it as\nsuch, and treats it as it treats a measured age where a wrong age would be\nthe costlier mistake.",
+      "properties": {
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "faces": {
+          "title": "Faces",
+          "type": "integer"
+        },
+        "share": {
+          "title": "Share",
+          "type": "number"
+        },
+        "years": {
+          "title": "Years",
+          "type": "number"
+        }
+      },
+      "required": [
+        "years",
+        "cluster_id",
+        "faces",
+        "share"
+      ],
+      "title": "SetAge",
+      "type": "object"
+    },
+    "SpeakerCluster": {
+      "description": "A speaker found by clustering a speech scan's embeddings (#187).\n\n``corpus_speakers`` counts the corpus speaker labels among its clips (empty\nwhen the corpus names none). ``mismatch`` is True when the clustering and\nthe corpus disagree about it: it holds more than one label, or a label it\nholds also has clips in another cluster. A centroid is a voiceprint, so\nnone is stored.",
+      "properties": {
+        "clips": {
+          "title": "Clips",
+          "type": "integer"
+        },
+        "cluster_id": {
+          "title": "Cluster Id",
+          "type": "string"
+        },
+        "corpus_speakers": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Corpus Speakers",
+          "type": "object"
+        },
+        "mismatch": {
+          "default": false,
+          "title": "Mismatch",
+          "type": "boolean"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "cluster_id",
+        "clips",
+        "seconds",
+        "corpus_speakers",
+        "mismatch"
+      ],
+      "title": "SpeakerCluster",
+      "type": "object"
+    },
+    "SpeechConfig": {
+      "description": "Thresholds and options for a speech scan (``target_profile.modality == \"speech\"``).\n\nEvery threshold is a prefilter: a clip past it is rejected with the check\nnamed (:data:`SpeechCheck`). ``None`` turns a threshold off. Silence is\nmeasured against the clip's loudest 30 ms frame: a frame ``silence_db``\nor more below it is silent. ``chars_per_s`` counts a transcript's letters\nand digits over the clip less its leading and trailing silence.",
+      "properties": {
+        "duplicate_distance": {
+          "default": 6,
+          "maximum": 64,
+          "minimum": -1,
+          "title": "Duplicate Distance",
+          "type": "integer"
+        },
+        "language_dispute_below": {
+          "default": 0.001,
+          "exclusiveMaximum": 1.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Language Dispute Below",
+          "type": "number"
+        },
+        "language_id": {
+          "default": false,
+          "title": "Language Id",
+          "type": "boolean"
+        },
+        "language_id_device": {
+          "default": "auto",
+          "title": "Language Id Device",
+          "type": "string"
+        },
+        "max_cer": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Cer"
+        },
+        "max_channels": {
+          "default": 1,
+          "maximum": 2,
+          "minimum": 1,
+          "title": "Max Channels",
+          "type": "integer"
+        },
+        "max_chars_per_s": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 30.0,
+          "title": "Max Chars Per S"
+        },
+        "max_clipping_ratio": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 0.001,
+          "title": "Max Clipping Ratio"
+        },
+        "max_duration_s": {
+          "default": 20.0,
+          "exclusiveMinimum": 0.0,
+          "maximum": 120.0,
+          "title": "Max Duration S",
+          "type": "number"
+        },
+        "max_leading_silence_s": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 1.0,
+          "title": "Max Leading Silence S"
+        },
+        "max_trailing_silence_s": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 1.0,
+          "title": "Max Trailing Silence S"
+        },
+        "max_workers": {
+          "default": 4,
+          "maximum": 64,
+          "minimum": 1,
+          "title": "Max Workers",
+          "type": "integer"
+        },
+        "min_chars_per_s": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": 4.0,
+          "title": "Min Chars Per S"
+        },
+        "min_duration_s": {
+          "default": 1.0,
+          "minimum": 0.0,
+          "title": "Min Duration S",
+          "type": "number"
+        },
+        "min_mos": {
+          "anyOf": [
+            {
+              "maximum": 5.0,
+              "minimum": 1.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Mos"
+        },
+        "min_sample_rate": {
+          "default": 16000,
+          "minimum": 8000,
+          "title": "Min Sample Rate",
+          "type": "integer"
+        },
+        "min_snr_db": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Snr Db"
+        },
+        "min_speech_ratio": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Speech Ratio"
+        },
+        "mos": {
+          "default": false,
+          "title": "Mos",
+          "type": "boolean"
+        },
+        "mos_device": {
+          "default": "auto",
+          "title": "Mos Device",
+          "type": "string"
+        },
+        "reject_language_mismatch": {
+          "default": false,
+          "title": "Reject Language Mismatch",
+          "type": "boolean"
+        },
+        "require_transcript": {
+          "default": true,
+          "title": "Require Transcript",
+          "type": "boolean"
+        },
+        "second_voice": {
+          "default": false,
+          "title": "Second Voice",
+          "type": "boolean"
+        },
+        "silence_db": {
+          "default": -40.0,
+          "exclusiveMaximum": 0.0,
+          "title": "Silence Db",
+          "type": "number"
+        },
+        "snr_ref_db": {
+          "default": 40.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Snr Ref Db",
+          "type": "number"
+        },
+        "speaker_device": {
+          "default": "auto",
+          "title": "Speaker Device",
+          "type": "string"
+        },
+        "speaker_threshold": {
+          "default": 0.5,
+          "exclusiveMaximum": 2.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Speaker Threshold",
+          "type": "number"
+        },
+        "speakers": {
+          "default": false,
+          "title": "Speakers",
+          "type": "boolean"
+        },
+        "transcripts": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "sidecar",
+            "ljspeech",
+            "common_voice"
+          ],
+          "title": "Transcripts",
+          "type": "string"
+        },
+        "vad": {
+          "default": "energy",
+          "enum": [
+            "energy",
+            "silero"
+          ],
+          "title": "Vad",
+          "type": "string"
+        },
+        "weight_mos": {
+          "default": 0.5,
+          "minimum": 0.0,
+          "title": "Weight Mos",
+          "type": "number"
+        },
+        "weight_snr": {
+          "default": 0.3,
+          "minimum": 0.0,
+          "title": "Weight Snr",
+          "type": "number"
+        },
+        "weight_speech_ratio": {
+          "default": 0.2,
+          "minimum": 0.0,
+          "title": "Weight Speech Ratio",
+          "type": "number"
+        }
+      },
+      "title": "SpeechConfig",
+      "type": "object"
+    },
+    "SpeechManifestRow": {
+      "description": "One line of a speech export's ``speech_manifest.jsonl`` (#187; ``speech_export.write_manifest``).\n\nIts own shape and version (:data:`SPEECH_MANIFEST_VERSION`), never mixed\nwith image rows: a consumer reads ``speech_manifest_version`` and refuses a\nmajor it does not know. Rows exist only for clips whose transfer and\ntranscript sidecar both succeeded.\n\nPaths follow :class:`ManifestRow`: ``exported_path`` and\n``exported_abs_path`` are the de-collided files on disk, ``abs_path`` is\nwhere the clip can be read (the destination under ``mode=\"move\"``), and\n``transcript_path`` / ``transcript_abs_path`` name the ``<stem>.txt``\nbeside the exported clip holding ``transcript``.\n\n``speaker_id`` is the corpus's speaker label when it has one, else the\nspeaker cluster; ``speaker_label`` and ``speaker_cluster`` are each on its\nown. A split keeps every speaker (label and cluster alike) in one\npart. ``accent``, ``language``, ``gender`` and ``age`` are the corpus's\nlabels verbatim; ``age`` is null when the corpus gives none, and is never\nestimated. ``corpus``, ``license`` and ``provenance`` say where every clip\ncame from; a clip used under a consent record also names its hashes.",
+      "properties": {
+        "abs_path": {
+          "title": "Abs Path",
+          "type": "string"
+        },
+        "accent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accent"
+        },
+        "age": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Age"
+        },
+        "channels": {
+          "title": "Channels",
+          "type": "integer"
+        },
+        "consent_record_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Record Sha256"
+        },
+        "consent_release_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Release Sha256"
+        },
+        "corpus": {
+          "title": "Corpus",
+          "type": "string"
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        },
+        "exported_abs_path": {
+          "title": "Exported Abs Path",
+          "type": "string"
+        },
+        "exported_path": {
+          "title": "Exported Path",
+          "type": "string"
+        },
+        "gender": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gender"
+        },
+        "language": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Language"
+        },
+        "license": {
+          "title": "License",
+          "type": "string"
+        },
+        "modality": {
+          "const": "speech",
+          "default": "speech",
+          "title": "Modality",
+          "type": "string"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "rel_path": {
+          "title": "Rel Path",
+          "type": "string"
+        },
+        "sample_rate": {
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "similar_group": {
+          "title": "Similar Group",
+          "type": "integer"
+        },
+        "speaker_cluster": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Cluster"
+        },
+        "speaker_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Id"
+        },
+        "speaker_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speaker Label"
+        },
+        "speaker_mismatch": {
+          "default": false,
+          "title": "Speaker Mismatch",
+          "type": "boolean"
+        },
+        "speech_manifest_version": {
+          "default": "1.1",
+          "title": "Speech Manifest Version",
+          "type": "string"
+        },
+        "split": {
+          "anyOf": [
+            {
+              "enum": [
+                "train",
+                "held_out"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Split"
+        },
+        "target_profile": {
+          "$ref": "#/$defs/SpeechTargetProfile"
+        },
+        "transcript": {
+          "title": "Transcript",
+          "type": "string"
+        },
+        "transcript_abs_path": {
+          "title": "Transcript Abs Path",
+          "type": "string"
+        },
+        "transcript_path": {
+          "title": "Transcript Path",
+          "type": "string"
+        }
+      },
+      "required": [
+        "speech_manifest_version",
+        "modality",
+        "rel_path",
+        "abs_path",
+        "exported_path",
+        "exported_abs_path",
+        "transcript_path",
+        "transcript_abs_path",
+        "target_profile",
+        "transcript",
+        "duration_s",
+        "sample_rate",
+        "channels",
+        "speaker_id",
+        "speaker_label",
+        "speaker_cluster",
+        "speaker_mismatch",
+        "accent",
+        "language",
+        "gender",
+        "age",
+        "score",
+        "similar_group",
+        "split",
+        "corpus",
+        "license",
+        "provenance",
+        "consent_release_sha256",
+        "consent_record_sha256"
+      ],
+      "title": "SpeechManifestRow",
+      "type": "object"
+    },
+    "SpeechMos": {
+      "description": "DNSMOS P.835 predictions for a clip, each 1-5: speech (SIG), background (BAK), overall (OVRL).",
+      "properties": {
+        "bak": {
+          "title": "Bak",
+          "type": "number"
+        },
+        "model": {
+          "const": "dnsmos",
+          "default": "dnsmos",
+          "title": "Model",
+          "type": "string"
+        },
+        "ovrl": {
+          "title": "Ovrl",
+          "type": "number"
+        },
+        "sig": {
+          "title": "Sig",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "sig",
+        "bak",
+        "ovrl"
+      ],
+      "title": "SpeechMos",
+      "type": "object"
+    },
+    "SpeechSelectStats": {
+      "description": "What a speech selection keeps, in hours of audio (#187).",
+      "properties": {
+        "hours": {
+          "title": "Hours",
+          "type": "number"
+        },
+        "hours_by_accent": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Hours By Accent",
+          "type": "object"
+        },
+        "hours_by_speaker": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Hours By Speaker",
+          "type": "object"
+        },
+        "hours_by_split": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Hours By Split",
+          "type": "object"
+        },
+        "speakers_by_split": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Speakers By Split",
+          "type": "object"
+        }
+      },
+      "required": [
+        "hours",
+        "hours_by_speaker",
+        "hours_by_accent",
+        "hours_by_split",
+        "speakers_by_split"
+      ],
+      "title": "SpeechSelectStats",
+      "type": "object"
+    },
+    "SpeechSelection": {
+      "description": "How a speech scan's clips are selected, and where they came from (#187).\n\nThe speech part of :class:`ExportRequest` and :class:`SelectRequest`, and\nthe only part a speech scan reads besides ``min_score``, ``keep_similar``,\n``max_keep``, ``split`` and the transfer fields; the image filters are\nrefused on a speech scan.\n\nFilters: ``speakers`` (by ``speaker_id``), ``accents`` and ``languages``\n(the corpus labels, exact). ``exclude_speaker_mismatch`` drops clips whose\ncorpus speaker label the clustering disputes, and\n``exclude_language_mismatch`` those whose language label the language-ID\nmodel disputes (#208). Caps, in hours of audio,\nbest-scoring clips first: ``min_hours_per_speaker`` drops a speaker with\nless, ``max_hours_per_speaker`` caps one, ``max_hours_per_accent`` caps an\naccent, and ``balance_accents`` caps every accent at the smallest one's\nhours. An accent cap takes clips from its speakers in turn, so it keeps\nthem as even as it can.\n\nProvenance, required to export (not to select): ``corpus`` and\n``license`` name the licensed corpus every clip comes from; or\n``consent_record`` names a cortex ``ConsentRecord`` (a path under the\nscanned folder, as ``ConsentConfig.record``) for a real person's voice\noutside a licensed corpus, checked for ``training`` of the ``voice`` at\n``consent_delivery``. The record binds the export to its reference\nrecordings' voice (#209): a clip is kept only when its speaker embedding\nis within ``consent_max_distance`` (cosine distance) of their centroid.\nNothing estimates a speaker's age: the corpus's label is carried, and an\nunknown age stays unknown.",
+      "properties": {
+        "accents": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Accents"
+        },
+        "balance_accents": {
+          "default": false,
+          "title": "Balance Accents",
+          "type": "boolean"
+        },
+        "consent_delivery": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Delivery"
+        },
+        "consent_max_distance": {
+          "default": 0.25,
+          "exclusiveMaximum": 2.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Consent Max Distance",
+          "type": "number"
+        },
+        "consent_record": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Consent Record"
+        },
+        "corpus": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Corpus"
+        },
+        "exclude_language_mismatch": {
+          "default": false,
+          "title": "Exclude Language Mismatch",
+          "type": "boolean"
+        },
+        "exclude_speaker_mismatch": {
+          "default": false,
+          "title": "Exclude Speaker Mismatch",
+          "type": "boolean"
+        },
+        "languages": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Languages"
+        },
+        "license": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "License"
+        },
+        "max_hours_per_accent": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Hours Per Accent"
+        },
+        "max_hours_per_speaker": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Hours Per Speaker"
+        },
+        "min_hours_per_speaker": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Hours Per Speaker"
+        },
+        "second_voice_max_distance": {
+          "default": 0.4,
+          "exclusiveMaximum": 2.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Second Voice Max Distance",
+          "type": "number"
+        },
+        "speakers": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speakers"
+        }
+      },
+      "title": "SpeechSelection",
+      "type": "object"
+    },
+    "SpeechTargetProfile": {
+      "description": "argus-cortex's ``TargetProfile`` for a speech dataset: ``modality`` is ``speech``.\n\n``target_category`` is a speech category (``voice`` by default), and\n``target_backend`` names a TTS model family (``xtts-v2``, ``qwen3-tts``) or\nis ``None``. Accepted by the speech scan only; image scoring and the image\nmanifest never see it.",
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint"
+        },
+        "modality": {
+          "const": "speech",
+          "default": "speech",
+          "title": "Modality",
+          "type": "string"
+        },
+        "target_backend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Backend"
+        },
+        "target_category": {
+          "default": "voice",
+          "enum": [
+            "voice",
+            "accent",
+            "language",
+            "speaking_style"
+          ],
+          "title": "Target Category",
+          "type": "string"
+        },
+        "target_style": {
+          "default": "photo",
+          "enum": [
+            "photo",
+            "anime"
+          ],
+          "title": "Target Style",
+          "type": "string"
+        }
+      },
+      "title": "SpeechTargetProfile",
+      "type": "object"
+    },
+    "SplitConfig": {
+      "description": "A deterministic train/held-out split of the kept images (#183).\n\nSet exactly one of ``held_out`` (images) or ``held_out_fraction``. Whole\ngroups (``group_by``) go to one part, never both; a group that would take\nthe held-out part past its target is skipped, so the held-out count can\nfall short of it, never exceed it. Both parts must end up non-empty.\n\n``method`` \"spread\" takes held-out groups evenly through the ranking, so\nthe held-out images are as good as the training ones (argus-mint's rule);\n\"random\" shuffles the groups with ``seed``. The same request on the same\nscan always gives the same split.",
+      "properties": {
+        "group_by": {
+          "default": "image",
+          "enum": [
+            "image",
+            "face_cluster",
+            "similar_group",
+            "speaker"
+          ],
+          "title": "Group By",
+          "type": "string"
+        },
+        "held_out": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out"
+        },
+        "held_out_fraction": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 1.0,
+              "exclusiveMinimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Held Out Fraction"
+        },
+        "method": {
+          "default": "spread",
+          "enum": [
+            "spread",
+            "random"
+          ],
+          "title": "Method",
+          "type": "string"
+        },
+        "seed": {
+          "default": 0,
+          "title": "Seed",
+          "type": "integer"
+        }
+      },
+      "title": "SplitConfig",
+      "type": "object"
+    },
+    "TargetProfile": {
+      "description": "What a dataset was curated for, shared verbatim across the suite.\n\nargus-cortex's ``TargetProfile`` for an image dataset: ``modality`` is\nalways ``image`` and ``target_category`` an image category. argus-curator\ncurates images, so a speech profile is refused.",
+      "properties": {
+        "checkpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Checkpoint"
+        },
+        "modality": {
+          "const": "image",
+          "default": "image",
+          "title": "Modality",
+          "type": "string"
+        },
+        "target_backend": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "sdxl",
+          "title": "Target Backend"
+        },
+        "target_category": {
+          "default": "identity",
+          "enum": [
+            "identity",
+            "wardrobe",
+            "pose_composition",
+            "setting",
+            "concept"
+          ],
+          "title": "Target Category",
+          "type": "string"
+        },
+        "target_style": {
+          "default": "photo",
+          "enum": [
+            "photo",
+            "anime"
+          ],
+          "title": "Target Style",
+          "type": "string"
+        }
+      },
+      "title": "TargetProfile",
+      "type": "object"
+    },
+    "WatermarkDetection": {
+      "description": "One watermark the detector found: ``[x, y, w, h]`` in displayed pixels of the uncropped frame.",
+      "properties": {
+        "bbox": {
+          "description": "[x, y, w, h]",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "title": "Bbox",
+          "type": "array"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "label",
+        "score",
+        "bbox"
+      ],
+      "title": "WatermarkDetection",
+      "type": "object"
+    },
+    "ZeroShotResult": {
+      "description": "Zero-shot CLIP scores for one image (#197; see zeroshot.py).\n\nPlain scores only: the image's embedding itself is never stored. A field\nis None when its check was not asked for.",
+      "properties": {
+        "junk": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Junk"
+        },
+        "junk_kind": {
+          "anyOf": [
+            {
+              "enum": [
+                "screenshot",
+                "collage",
+                "text",
+                "meme"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Junk Kind"
+        },
+        "profile_fit": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Profile Fit"
+        }
+      },
+      "required": [
+        "profile_fit",
+        "junk",
+        "junk_kind"
+      ],
+      "title": "ZeroShotResult",
+      "type": "object"
+    }
+  },
+  "title": "argus-curator wire contract"
+}

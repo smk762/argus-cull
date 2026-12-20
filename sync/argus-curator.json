@@ -1,5 +1,5 @@
 {
-  "$comment": "Where cull's curator docs and demo data come from: argus-curator's dev branch at one commit. docs holds a sha256 per file web/scripts/curator-docs.mjs imported at that commit. scripts/sync_check.py and curator-docs.mjs --check (make check) hold the docs, sync/fixture-scan.json and docker-compose.yaml to it offline; .github/workflows/sync-drift.yml flags when dev moves on.",
+  "$comment": "Where cull's curator docs and demo data come from: argus-curator's dev branch at one commit. docs holds a sha256 per file web/scripts/curator-docs.mjs imported at that commit, the wire schema (web/schema) included. scripts/sync_check.py and curator-docs.mjs --check (make check) hold the docs, sync/fixture-scan.json and docker-compose.yaml to it offline; .github/workflows/sync-drift.yml flags when dev moves on.",
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
@@ -21,6 +21,7 @@
     "web/content/curator/docs/scoring.md": "7bb8185d77128bbef826f1de4274e726b657b9192b575cf646ab9f6196e0d716",
     "web/content/curator/docs/sidecars.md": "8409eca19e63333f822b378150e3d7f66c9b1c43e1c23c9d7b23aac3fd496d12",
     "web/content/curator/docs/xmp.md": "ce452fd82a1d2827740755c4144852ed56c2f5d68ce905b5e29edd9c2dff654f",
-    "web/content/curator/README.md": "69e46d7d5fa5d0f831e46175a24f2207bee9bce91bd41e8dd98fa02cd4dc00b4"
+    "web/content/curator/README.md": "69e46d7d5fa5d0f831e46175a24f2207bee9bce91bd41e8dd98fa02cd4dc00b4",
+    "web/schema/curator-wire.schema.json": "2a8977dc8e5de68f3f8eb2d54e1fb8defd3318ee3ede602d7aeae94469224b25"
   }
 }

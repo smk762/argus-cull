@@ -20,6 +20,35 @@ describe("curator docs import", () => {
     expect(relativeImages(md)).toEqual(["img/flow.png", "img/f.svg"]);
   });
 
+  it("holds the wire schema to the sync record", async () => {
+    const record = JSON.parse(readFileSync(join(repoRoot, "sync", "argus-curator.json"), "utf8"));
+    expect(record.docs).toHaveProperty(["web/schema/curator-wire.schema.json"]);
+    delete record.docs["web/schema/curator-wire.schema.json"];
+    const problems: string[] = await check(record);
+    expect(problems.some((problem) => problem.startsWith("web/schema/curator-wire.schema.json is not in the sync record"))).toBe(true);
+  });
+
+  it("reads the JSON schema unescaped in the opsec gate, so an escape hides nothing", async () => {
+    const file = join(web, "schema", "zz-opsec-check.json");
+    const data = '{\n  "description": "Runs on\\n10.1.2.3 in the b\\u00fcro"\n}\n';
+    const denylist = process.env.OPSEC_DENYLIST;
+    process.env.OPSEC_DENYLIST = "b\u00fcro";
+    writeFileSync(file, data);
+    try {
+      const record = JSON.parse(readFileSync(join(repoRoot, "sync", "argus-curator.json"), "utf8"));
+      record.docs = { ...record.docs, [file.slice(repoRoot.length + 1)]: createHash("sha256").update(data).digest("hex") };
+      const problems: string[] = await check(record);
+      expect(problems.filter((problem) => problem.includes("zz-opsec-check.json"))).toEqual([
+        "web/schema/zz-opsec-check.json:2: opsec: denylisted term: (withheld)",
+        "web/schema/zz-opsec-check.json:2: opsec: private IPv4 address: 10.1.2.3",
+      ]);
+    } finally {
+      if (denylist === undefined) delete process.env.OPSEC_DENYLIST;
+      else process.env.OPSEC_DENYLIST = denylist;
+      rmSync(file, { force: true });
+    }
+  });
+
   it("runs the opsec gate over a committed SVG in --check", async () => {
     const imagesDir = join(web, "public", "docs", "curator");
     // Remove what the test made: the topmost folder it had to create, else just the file.

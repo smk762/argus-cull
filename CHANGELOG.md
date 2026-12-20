@@ -26,6 +26,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
+- **The curator's types are generated from its wire schema.** `make sync-curator` and the daily drift job import `curator-wire.schema.json` at the recorded commit and regenerate `web/src/lib/generated/curator.ts`; a schema change the page doesn't fit fails typecheck. The page's types now say `guard_variants` can be null, as the curator sends it when no variant ran.
 - **The keep set reads curator's `kept` flag** (#199, argus-curator#307). Downloads, counts, Run stats, the grid's Keep chips and the subset all read whether a row is kept from `kept`, through one helper. A recorded or pre-0.27 response without it falls back to an empty `keep_reason`. *Selected paths (JSONL)* rows carry `kept`, and so do the demo's, the sample tape's and `record_tape.py`'s select rows.
 - The default detector images are argus-retina 0.4.0 (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`). A `.env` that already sets `RETINA_TAG` keeps that pin.
 
