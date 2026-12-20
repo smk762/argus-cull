@@ -1,4 +1,4 @@
-// Generated from smk762/argus-curator@212824f5c (0.21.1.dev174+g212824f5c) schema/curator-wire.schema.json.
+// Generated from smk762/argus-curator@e01144fef (0.21.1.dev181+ge01144fef) schema/curator-wire.schema.json.
 // Do not edit: `make sync-curator` moves the pin, `npm run wire:types` regenerates.
 
 export interface CuratorWire {
