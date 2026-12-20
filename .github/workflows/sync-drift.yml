@@ -9,9 +9,11 @@ name: Curator drift
 # and regenerates the page's wire types from it. A PR opened with the job's token runs no CI,
 # so the typecheck runs here: a schema change the page doesn't fit opens the issue, not a PR.
 #
-# Two jobs, so curator's code never runs beside a secret or a write token. `record`
+# Three jobs, so curator's code never runs beside a secret or a write token. `record`
 # installs and runs the new curator commit with a read-only token and no secrets,
-# and hands on only a patch of the paths a sync may change (SYNC_PATHS). `publish`
+# and hands on only a patch of the paths a sync may change (SYNC_PATHS). `wire` regenerates
+# the types from the patched schema on a clean runner, also with no secret or write token,
+# and fails if the patch's differ. `publish`
 # never installs or runs curator code: it applies that patch to a fresh dev checkout,
 # refuses it if it touches any other path, runs the docs' opsec gate with the private
 # denylist (cull's own script, reading the docs as data), and stages only those paths.
@@ -37,7 +39,7 @@ concurrency:
 env:
   # Everything a sync may change: the records, the compose pin, curator's docs and their images,
   # and its wire schema with the types generated from it.
-  SYNC_PATHS: sync docker-compose.yaml web/content/curator web/public/docs/curator web/schema web/src/lib/generated
+  SYNC_PATHS: sync docker-compose.yaml web/content/curator web/public/docs/curator web/schema web/src/lib/generated/curator.ts
 
 jobs:
   record:
@@ -135,8 +137,37 @@ jobs:
           path: sync.patch
           retention-days: 3
 
-  publish:
+  # The generated types are source the page builds, and the sync PR runs no CI: they must be exactly what dev's
+  # generator makes of the patched schema. Apart from publish, so no npm package runs where the write token is.
+  # A patch that also changed the generator or its packages is refused by publish (outside SYNC_PATHS).
+  wire:
     needs: record
+    if: needs.record.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sync-patch
+          path: ${{ runner.temp }}/sync
+      - env:
+          PATCH: ${{ runner.temp }}/sync/sync.patch
+        run: |
+          git apply --binary "$PATCH"
+          cd web
+          npm ci --ignore-scripts
+          npm run wire:check
+
+  publish:
+    needs: [record, wire]
     if: always() && needs.record.outputs.moved == 'true'
     runs-on: ubuntu-latest
     # Writes the sync branch, the PR and the issue. Never installs or runs curator's code.
@@ -200,7 +231,7 @@ jobs:
           python3 scripts/sync_check.py
           node web/scripts/curator-docs.mjs --check
       - id: pr
-        if: steps.gate.outcome == 'success'
+        if: steps.gate.outcome == 'success' && needs.wire.result == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -235,12 +266,12 @@ jobs:
                 echo "Could not close #$old; close it by hand."
             done
       # always(): a failed checkout or artifact download above must still leave an issue, not only a red run.
-      - if: always() && (needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || steps.pr.outcome != 'success')
+      - if: always() && (needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || needs.wire.result != 'success' || steps.pr.outcome != 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           # gh reads the repo from here: a failed checkout leaves no git remote to take it from.
           GH_REPO: ${{ github.repository }}
-          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check, the re-record or the typecheck against the new wire schema failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || 'The sync PR could not be opened' }}
+          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check, the re-record or the typecheck against the new wire schema failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || needs.wire.result != 'success' && 'The wire types in the sync patch are not what its schema generates, or they could not be checked' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"

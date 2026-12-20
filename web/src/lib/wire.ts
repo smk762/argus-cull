@@ -71,6 +71,11 @@ type NonEmpty<T> = T extends readonly (infer Item)[] ? [Item, ...Item[]] : T;
 type NonEmptyLists = "content_ratings" | "nsfw_exposed_labels";
 type SentSelect = Omit<SelectRequest, NonEmptyLists | "guard_policies"> & { [K in NonEmptyLists]?: NonEmpty<SelectRequest[K]> };
 
+/** Policy names are strings here, so the guard block is compared by field name alone. */
+type SentScan = Omit<ScanBody, "guard">;
+/** The export's own fields, beside the filters. `run_stats` is whatever JSON the page built. */
+type SentExport = SentSelect & Omit<ExportBody, keyof SelectRequest | "run_stats">;
+
 export type WireChecks = [
   // Constants the page lists at runtime.
   Expect<Same<(typeof POSES)[number], NonNullable<Wire.FaceDetection["pose"]>>>,
@@ -101,6 +106,9 @@ export type WireChecks = [
 
   // What cull sends. Policy names are checked by the curator: the page offers the ones it lists.
   Expect<Sends<SentSelect, Wire.SelectRequest>>,
+  // By value as well, so a field the curator newly requires, or one whose type changed, fails here.
+  Expect<Sends<SentScan, Omit<Wire.ScanRequest, "guard">>>,
+  Expect<Sends<SentExport, Omit<Wire.ExportRequest, "run_stats">>>,
   // Every field by name too: the request models' fields are all optional, so a renamed one would still fit.
   Expect<Sends<keyof SelectRequest, keyof Wire.SelectRequest>>,
   Expect<Sends<keyof ScanBody, keyof Wire.ScanRequest>>,

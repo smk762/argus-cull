@@ -88,8 +88,18 @@ const repoPath = (src, docPath) => posix.normalize(src.startsWith("/") ? src.rep
 /** Images that are text, which the opsec gate can read: an SVG can name a host or a path in its markup or metadata. */
 const isTextImage = (path) => /\.svg$/i.test(path);
 
+/**
+ * A file's text as the opsec gate reads it. JSON is read unescaped: in `"\n10.0.0.5"` the escape's `n` joins
+ * the address and hides its word boundary, and `\u00e9` hides a letter of a denylisted term. An escaped line
+ * break becomes a space, so a hit keeps its line in the file.
+ */
+const gateText = (path, text) =>
+  path.endsWith(".json")
+    ? text.replace(/\\(?:u([0-9a-f]{4})|(.))/gi, (_, hex, char) => (hex ? String.fromCharCode(parseInt(hex, 16)) : "nrtbf".includes(char) ? " " : char))
+    : text;
+
 function gateOrThrow(label, text) {
-  const hits = opsecHits(text, denylistFromEnv());
+  const hits = opsecHits(gateText(label, text), denylistFromEnv());
   if (hits.length === 0) return;
   const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.kind}: ${hit.match}`);
   throw new Error(`opsec gate refused ${label}; fix it in curator, nothing is redacted here:\n${lines.join("\n")}`);
@@ -163,7 +173,7 @@ export async function check(record) {
     if (file === pinPath) continue;
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
     else if (file.endsWith(".md") || file.endsWith(".json") || isTextImage(file)) {
-      for (const hit of opsecHits(await readFile(file, "utf8"), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+      for (const hit of opsecHits(gateText(file, await readFile(file, "utf8")), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
     }
   }
   // Hashes and missing files: scripts/sync_check.py, which make check runs beside this.

@@ -66,12 +66,27 @@ class CuratorDrift(unittest.TestCase):
     def test_the_wire_types_move_with_the_schema_and_must_typecheck_before_a_pr(self) -> None:
         paths = re.search(r"^  SYNC_PATHS: (.+)$", self.text, re.MULTILINE)
         assert paths is not None
-        for path in ("web/schema", "web/src/lib/generated"):
+        for path in ("web/schema", "web/src/lib/generated/curator.ts"):
             self.assertIn(path, paths.group(1).split())
         # The sync PR runs no CI (the job's own token opens it), so this job is the only check before a merge.
         step = self.blocks["record"].split("id: record", 1)[1].split("\n      - ", 1)[0]
         order = [step.index(cmd) for cmd in ("curator-docs.mjs --pull", "npm ci", "npm run wire:types", "npm run typecheck")]
         self.assertEqual(order, sorted(order))
+
+    def test_the_patchs_wire_types_are_regenerated_before_a_pr(self) -> None:
+        wire = self.blocks["wire"]
+        self.assertLess(wire.index("git apply"), wire.index("npm run wire:check"))
+        # npm packages run here, so no secret and no write token may; and none run where the write token is.
+        self.assertNotIn("secrets.", wire)
+        self.assertNotIn(": write", wire)
+        self.assertIn("persist-credentials: false", wire)
+        publish = self.blocks["publish"]
+        self.assertNotRegex(publish, r"\bnpm (ci|install|run)\b")
+        self.assertIn("needs: [record, wire]", publish)
+        steps = publish.split("\n      - ")
+        pr = next(step for step in steps if step.startswith("id: pr"))
+        self.assertIn("needs.wire.result == 'success'", pr.split("\n", 2)[1])
+        self.assertIn("needs.wire.result != 'success'", steps[-1].split("\n", 1)[0])
 
     def test_the_write_token_reaches_only_the_steps_that_push_or_call_gh(self) -> None:
         block = self.blocks["publish"]
