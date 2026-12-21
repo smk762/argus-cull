@@ -6,7 +6,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [0.8.0] - 2026-12-21
 
-**Upgrading a deployment:** compose builds a newer curator, so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). A `.env` that sets `RETINA_TAG` keeps that pin.
+**Upgrading a deployment:** compose builds curator 0.28.0 (Python 3.13, argus-cortex 0.23), so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). Curator now refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value at start, and refuses a world-writable GPU lock directory or leftover `0666` `argus-gpu.lock` (delete any old one). A `.env` that sets `RETINA_TAG` keeps that pin.
 
 ### Added
 
@@ -38,7 +38,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
-- **Curator moves to `dev` at 212824f5c** (`0.21.1.dev174+g212824f5c`), from 6060f5aaf. The compose build, the fixture, its recorded scan and the imported docs move with it.
+- **Curator moves to `dev` at a277df451** (`0.21.1.dev185+ga277df451`, the tree of curator v0.28.0), from 6060f5aaf (#208, #214, #217). The compose build, the fixture, its recorded scan and the imported docs move with it. Curator now runs on Python 3.13 and argus-cortex 0.23, reads each image per phase instead of holding every image's bytes in memory, and refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value or a world-writable GPU lock directory / `0666` `argus-gpu.lock` at start.
 - **The curator's types are generated from its wire schema.** `make sync-curator` and the daily drift job import `curator-wire.schema.json` at the recorded commit and regenerate `web/src/lib/generated/curator.ts`; a schema change the page doesn't fit fails typecheck. The page's types now say `guard_variants` can be null, as the curator sends it when no variant ran.
 - **The keep set reads curator's `kept` flag** (#199, argus-curator#307). Downloads, counts, Run stats, the grid's Keep chips and the subset all read whether a row is kept from `kept`, through one helper. A recorded or pre-0.27 response without it falls back to an empty `keep_reason`. *Selected paths (JSONL)* rows carry `kept`, and so do the demo's, the sample tape's and `record_tape.py`'s select rows.
 - The default detector images are argus-retina 0.4.0 (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`). A `.env` that already sets `RETINA_TAG` keeps that pin.
