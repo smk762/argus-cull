@@ -28,7 +28,8 @@ def jobs(text: str) -> dict[str, str]:
     body = text[section.end() :]
     after = re.search(r"^[^\s#]", body, re.MULTILINE)
     body = body[: after.start()] if after else body
-    found = list(re.finditer(r"^  ([A-Za-z0-9_-]+):\s*$", body, re.MULTILINE))
+    # `[ \t]*` rather than `\s*` so a trailing comment cannot swallow the next line.
+    found = list(re.finditer(r"^  ([A-Za-z0-9_-]+):[ \t]*(?:#.*)?$", body, re.MULTILINE))
     return {m.group(1): body[m.end() : found[i + 1].start() if i + 1 < len(found) else len(body)] for i, m in enumerate(found)}
 
 
@@ -61,6 +62,45 @@ class CuratorDrift(unittest.TestCase):
         self.assertEqual(self.text.count("secrets.OPSEC_DENYLIST"), 1)
         self.assertIn("secrets.OPSEC_DENYLIST", block)
         self.assertIn("SYNC_PATHS", block)
+
+    def test_the_wire_types_move_with_the_schema_and_must_typecheck_before_a_pr(self) -> None:
+        paths = re.search(r"^  SYNC_PATHS: (.+)$", self.text, re.MULTILINE)
+        assert paths is not None
+        for path in ("web/schema", "web/src/lib/generated/curator.ts"):
+            self.assertIn(path, paths.group(1).split())
+        # The sync PR runs no CI (the job's own token opens it), so this job is the only check before a merge.
+        step = self.blocks["record"].split("id: record", 1)[1].split("\n      - ", 1)[0]
+        order = [step.index(cmd) for cmd in ("curator-docs.mjs --pull", "npm ci", "npm run wire:types", "npm run typecheck")]
+        self.assertEqual(order, sorted(order))
+
+    def test_the_patchs_wire_types_are_regenerated_before_a_pr(self) -> None:
+        wire = self.blocks["wire"]
+        self.assertLess(wire.index("git apply"), wire.index("npm run wire:check"))
+        # npm packages run here, so no secret and no write token may; and none run where the write token is.
+        self.assertNotIn("secrets.", wire)
+        self.assertNotIn(": write", wire)
+        self.assertIn("persist-credentials: false", wire)
+        publish = self.blocks["publish"]
+        self.assertNotRegex(publish, r"\bnpm (ci|install|run)\b")
+        self.assertIn("needs: [record, wire]", publish)
+        steps = publish.split("\n      - ")
+        pr = next(step for step in steps if step.startswith("id: pr"))
+        self.assertIn("needs.wire.result == 'success'", pr.split("\n", 2)[1])
+        self.assertIn("needs.wire.result != 'success'", steps[-1].split("\n", 1)[0])
+
+    def test_the_write_token_reaches_only_the_steps_that_push_or_call_gh(self) -> None:
+        block = self.blocks["publish"]
+        head, *steps = block.split("\n      - ")
+        self.assertNotIn("github.token", head)
+        checkout = next(step for step in steps if "actions/checkout@" in step)
+        self.assertIn("persist-credentials: false", checkout)
+        holders = [step for step in steps if "github.token" in step]
+        self.assertEqual(len(holders), 2)
+        pr, issue = holders
+        self.assertTrue(pr.startswith("id: pr"), pr.split("\n", 1)[0])
+        # With no token in .git/config, the push needs gh as git's credential helper first.
+        self.assertLess(pr.index("gh auth setup-git"), pr.index("git push"))
+        self.assertIn("gh issue create", issue)
 
     def test_the_patch_is_refused_if_it_reaches_past_the_sync_paths(self) -> None:
         for name in ("record", "publish"):
@@ -115,6 +155,10 @@ class Ci(unittest.TestCase):
         self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
 
 
+    def test_the_generated_wire_types_are_checked(self) -> None:
+        self.assertLess(self.web.index("npm run wire:check"), self.web.index("npm run typecheck"))
+
+
 class DeployDemo(unittest.TestCase):
     text = (WORKFLOWS / "pages.yml").read_text()
     deploy = jobs(text)["deploy"]
@@ -146,6 +190,11 @@ class DeployDemo(unittest.TestCase):
         self.assertIn("npm run docs:check", step)
         self.assertLess(self.deploy.index("Docs pass the opsec gate"), self.deploy.index("step: deploy"))
 
+    def test_an_instrumented_build_is_refused_before_deploy(self) -> None:
+        gate = self.deploy.split("step: deploy", 1)[0]
+        self.assertIn("web/out/.bombadil-instrumented", gate)
+        self.assertIn("exit 1", gate.split(".bombadil-instrumented", 1)[1])
+
     def test_a_running_deploy_is_never_cancelled(self) -> None:
         concurrency = self.deploy.split("concurrency:", 1)[1].split("steps:", 1)[0]
         self.assertIn("cancel-in-progress: false", concurrency)
@@ -157,6 +206,14 @@ class JobsParser(unittest.TestCase):
         found = jobs(text)
         self.assertEqual(list(found), ["a", "b"])
         self.assertNotIn("FOO", found["b"])
+
+    def test_a_job_header_with_a_trailing_comment_is_its_own_job(self) -> None:
+        text = "name: x\njobs:  # top\n  first:\n    runs-on: ubuntu\n  second:  # runs on push\n    runs-on: ubuntu\n    steps: []\n"
+        found = jobs(text)
+        self.assertEqual(list(found), ["first", "second"])
+        self.assertNotIn("second", found["first"])
+        self.assertIn("steps: []", found["second"])
+        self.assertNotIn("steps: []", found["first"])
 
 
 if __name__ == "__main__":

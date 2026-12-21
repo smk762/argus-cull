@@ -45,7 +45,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - id: plan
-        uses: smk762/argus-ci/.github/actions/pages-deploy@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
+        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
         with:
           step: check
           prod-from: tag
@@ -108,7 +108,15 @@ jobs:
         run: make pages
 
       - if: steps.plan.outputs.go == 'true'
-        uses: smk762/argus-ci/.github/actions/pages-deploy@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
+        name: Refuse an instrumented build
+        run: |
+          if [ -e web/out/.bombadil-instrumented ]; then
+            echo "::error::web/out was instrumented for Bombadil (its CSP meta is gone). Refusing to deploy it."
+            exit 1
+          fi
+
+      - if: steps.plan.outputs.go == 'true'
+        uses: smk762/argus-ci/.github/actions/pages-deploy@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
         with:
           step: deploy
           environment: ${{ steps.plan.outputs.environment }}

@@ -40,6 +40,9 @@ jobs:
         env:
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
           NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}
+      # The types in src/lib/generated are what curator's recorded wire schema generates; typecheck then holds
+      # the page's own types to them (src/lib/wire.ts).
+      - run: npm run wire:check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -65,11 +68,15 @@ jobs:
   # sync/argus-curator.json records, then check the fixture and its record.
   fixture:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python }}
       - name: Offline sync check
         run: python scripts/sync_check.py
       # Compose exposure, the workflows' secret and token rules, the tape recorder. Stdlib only; the image tests
@@ -104,7 +111,26 @@ jobs:
       - name: No ComfyUI or voluptas coupling
         run: python3 scripts/test_runtime_coupling.py
 
+  # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
+  # drives a browser around the static demo (the committed tape, no curator) at random for 3
+  # minutes and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
+  # then bombadil/instrumentable.mjs, which takes out the CSP <meta> Bombadil's script rewriting
+  # trips over and switches off links that leave the origin. Not required yet: continue-on-error
+  # stays until about two weeks of runs without a spurious failure.
+  bombadil:
+    uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+    with:
+      working-directory: web
+      node-version: "22"
+      build-command: npm run build:pages && node bombadil/instrumentable.mjs out
+      serve-dir: out
+      specification: bombadil/spec.ts
+      time-limit: 3m
+      # Matches the devDependency that types the spec.
+      bombadil-version: 0.7.10
+      continue-on-error: true
+
   suite-rules:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
-    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@9e68932e22d7dcaba7c0536e2385d20e6abcfdc0 # v1.0.0
+    uses: smk762/argus-ci/.github/workflows/suite-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0

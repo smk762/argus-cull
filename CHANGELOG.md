@@ -4,6 +4,45 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+**Upgrading a deployment:** compose builds curator 0.28.0 (Python 3.13, argus-cortex 0.23), so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). Curator now refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value at start, and refuses a world-writable GPU lock directory or leftover `0666` `argus-gpu.lock` (delete any old one). A `.env` that sets `RETINA_TAG` keeps that pin.
+
+### Added
+
+- The hosted demo serves `robots.txt` and `sitemap.xml`; the sitemap lists each page's canonical link.
+
+### Security
+
+- **The static demo never loads the thumbnail of a veiled frame.** A frame whose veil file was missing from the tape fell back to a mosaic drawn from the real thumbnail, held and under-18 frames included. It now shows frost and loads no image.
+- **A frame NudeNet never scored stays blurred after the scan.** Once nothing was pending, a frame whose NudeNet check failed, one left over when the scan stream dropped, and one in a scan that died before NudeNet finished all showed unblurred. They now read *Held: not checked by NudeNet*, and no setting lifts it. The same holds a scan made without NudeNet when the server has it now: scan again to see its frames.
+- **A frame with no age blurs from an exposed reading of 0.2, not 0.25.** The under-18 hold needs an age, so a faceless frame between the two showed. The viewer may unblur it, as any NudeNet flag.
+
+### Fixed
+
+- **Compose trusts the curator's own service name** (#200). Curator 0.27 refuses every request whose `Host` is a DNS name it does not list in `CURATOR_TRUSTED_HOSTS`, reads included, so the page's server, which calls `http://argus-curator:8101`, would get `403 untrusted Host`. Compose now lists `argus-curator` and keeps what `.env` adds. **Upgrading:** if the page or `ARGUS_CURATOR_URL` reaches the curator by any other name (a LAN host name, a reverse proxy's `Host`), list that name, without a port, in `CURATOR_TRUSTED_HOSTS`. IP addresses and `localhost` need none.
+- Run stats counts a frame with no exposed score as unscored, as the NudeNet bands do.
+- The page's server treats an IPv4-mapped loopback `ARGUS_CURATOR_URL` (`http://[::ffff:127.0.0.1]:8101`) as loopback, so writes there carry the curator token.
+- `scripts/record_tape.py` strips a key as an endpoint only when `url`, `host`, `addr`, `endpoint` or `uri` is a whole part of its name, so keys such as `security` are kept.
+- A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
+- `scripts/record_tape.py` refuses a caption sidecar outside `--images` (a `..` path, or a link out of the folder) instead of publishing its text in `captions.json`.
+- Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.
+- `.env.example` says what `ARGUS_CURATOR_API_TOKEN` guards (writes sent to the curator's port) and what it does not (writes through the page, which has no login).
+- The AGPL-exemption and runtime-coupling guards read files whose names git quotes (non-ASCII and the like), which they used to skip.
+- A link with a blank `cropcut=` reads as no cut given (the default, 17%), not as the smallest cut, 1%.
+
+### Tests
+
+- Component tests (#197): `jsdom` and `@testing-library/react` as dev dependencies. Vitest still runs in `node`; a component test opts in with `// @vitest-environment jsdom`. The first, `components/Tooltip.test.tsx`, checks the WCAG 1.4.13 behaviour CLAUDE.md relies on: Escape closes the tooltip without reaching its dialog, and the pointer can move onto it.
+- Property tests (#192): fast-check over the blur and veil rules, the curator proxy's guards, the URL state, the demo keep set and the gallery sort (`web/src/lib/*.property.test.ts`, profiles in `web/src/lib/pbt.ts`), and a Bombadil job that explores the static demo against `web/bombadil/spec.ts`. Not required yet.
+
+### Changed
+
+- **Curator moves to `dev` at a277df451** (`0.21.1.dev185+ga277df451`, the tree of curator v0.28.0), from 6060f5aaf (#208, #214, #217). The compose build, the fixture, its recorded scan and the imported docs move with it. Curator now runs on Python 3.13 and argus-cortex 0.23, reads each image per phase instead of holding every image's bytes in memory, and refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value or a world-writable GPU lock directory / `0666` `argus-gpu.lock` at start.
+- **The curator's types are generated from its wire schema.** `make sync-curator` and the daily drift job import `curator-wire.schema.json` at the recorded commit and regenerate `web/src/lib/generated/curator.ts`; a schema change the page doesn't fit fails typecheck. The page's types now say `guard_variants` can be null, as the curator sends it when no variant ran.
+- **The keep set reads curator's `kept` flag** (#199, argus-curator#307). Downloads, counts, Run stats, the grid's Keep chips and the subset all read whether a row is kept from `kept`, through one helper. A recorded or pre-0.27 response without it falls back to an empty `keep_reason`. *Selected paths (JSONL)* rows carry `kept`, and so do the demo's, the sample tape's and `record_tape.py`'s select rows.
+- The default detector images are argus-retina 0.4.0 (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`). A `.env` that already sets `RETINA_TAG` keeps that pin.
+
 ## [0.7.0] - 2026-12-10
 
 **Upgrading a deployment:** compose now publishes the page and the curator on `127.0.0.1` only. To open cull from another machine, set `CULL_PUBLISH_IP` in `.env` to this host's LAN address (or put a proxy in front), and list each origin the page is opened as in `CURATOR_CORS_ORIGINS`. `CURATOR_ALLOW_DELETE` defaults to `0`. The `local-singguard` profile refuses to start without `ARGUS_ADMIN_TOKEN`. The web container runs as `CULL_UID`:`CULL_GID` (default `1000:1000`, the image's `node` user), and a one-shot gives that user the labels folder: if your uid is not 1000, set both to yours first. Set `ARGUS_CURATOR_API_TOKEN` (curator writes answer `503` without it), and create `/run/argus-gpu` (`root:argus`, `2770`) before moving `ARGUS_GPU_LOCK_DIR` there with every other GPU service on the host. The curator container now runs as uid 1000, not root, with its caches at `/home/curator`: before the first `up`, run `sudo chown -R 1000:1000 ~/.cache/argus_curator ~/.cache/huggingface ~/.insightface` and the same on the export folder (`CURATED_OUTPUT_ROOT_PATH`, `./out`), and change any `/root/...` curator path in your `compose.override.yaml`. The source folder must be writable by uid 1000 too for Move and Delete. If `NEXT_PUBLIC_CURATOR_URL` names another curator, or you run the web image without this compose file, set `ARGUS_CURATOR_URL` on the web container to that curator, or the page's writes go to `argus-curator:8101` (`localhost:8101` without compose) instead. See ADR 0010 and ADR 0011.

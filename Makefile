@@ -10,11 +10,13 @@ sync-check:
 	node web/scripts/curator-docs.mjs --check
 
 web-check:
-	cd web && npm run lint && npm run typecheck && npm test
+	cd web && npm run lint && npm run wire:check && npm run typecheck && npm test
 
 # Move cull to curator dev HEAD (or COMMIT=<sha>): install it in .venv-curator,
 # re-check and re-record the fixture, update the sync record and the compose
-# build, and import curator's docs at that commit. Needs network.
+# build, import curator's docs and wire schema at that commit, and regenerate the
+# page's wire types. Needs network and web/node_modules. A typecheck failure at the
+# end is what the schema changed: fix it in the same PR.
 COMMIT ?= $(shell gh api repos/smk762/argus-curator/commits/dev --jq .sha)
 sync-curator:
 	uv venv -q --clear --python 3.12 .venv-curator
@@ -22,8 +24,10 @@ sync-curator:
 	.venv-curator/bin/python scripts/check_fixture.py
 	.venv-curator/bin/python scripts/record_fixture.py --commit $(COMMIT)
 	node web/scripts/curator-docs.mjs --pull
+	cd web && npm run wire:types
 	python3 scripts/sync_check.py
 	node web/scripts/curator-docs.mjs --check
+	cd web && npm run typecheck
 
 # ---- Static demo (Cloudflare Pages): a recorded tape, served without the curator.
 

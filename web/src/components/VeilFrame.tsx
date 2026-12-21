@@ -7,7 +7,8 @@ import type { FrameSource } from "@/lib/veil";
 /**
  * A veiled frame: the mosaic, a frosted sheen, and optional detector boxes.
  * `source` is a veil (the tape's tiny file) or a mosaic (drawn here from the
- * thumbnail, which is never shown). `across` is how many cells span the box's
+ * thumbnail, which is never shown) or blank (no veil file in the static demo:
+ * nothing loads, the frost alone covers the box). `across` is how many cells span the box's
  * width, for the softening. Boxes are [x, y, w, h] fractions of the frame,
  * which fills the box (`fit="fill"`); a cover-fitted tile draws none.
  */
@@ -20,7 +21,7 @@ export function VeilFrame({
   boxes = [],
   boxLabel,
 }: {
-  source: Extract<FrameSource, { kind: "veil" | "mosaic" }>;
+  source: Extract<FrameSource, { kind: "veil" | "mosaic" | "blank" }>;
   across: number;
   fit: "cover" | "fill";
   className?: string;
@@ -36,6 +37,8 @@ export function VeilFrame({
         // A few dozen pixels, scaled up square-edged: next/image would only re-encode it.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={source.url} alt="" decoding="async" className={`veil-mosaic ${fitClass}`} />
+      ) : source.kind === "blank" ? (
+        <span className={`veil-mosaic ${fitClass}`} aria-hidden="true" />
       ) : (
         <MosaicCanvas from={source.from} cells={source.cells} className={`veil-mosaic ${fitClass}`} />
       )}

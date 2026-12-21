@@ -2,7 +2,70 @@
  "version": 1,
  "tools": {
   "ruff": "0.15.16",
-  "semgrep": "1.180.0"
+  "semgrep": "1.188.0",
+  "pyyaml": "6.0.4"
  },
- "entries": []
+ "rules": [
+  "admin-fail-open",
+  "agent-instruction-owners",
+  "agpl-import",
+  "blocking-in-async",
+  "compose-loopback",
+  "cortex-copy",
+  "cortex-fs-copy",
+  "data-path-join",
+  "dockerfile-user-copy",
+  "entrypoints-on-top",
+  "handler-scans-all",
+  "handrolled-health",
+  "missing-timeout",
+  "model-call-bypass",
+  "peer-url-fallback",
+  "predictable-tmp",
+  "request-path-to-fs",
+  "request-url-outbound",
+  "service-peer-label",
+  "sibling-checkout-read",
+  "silent-except",
+  "token-compare",
+  "urllib-scheme-allowlist"
+ ],
+ "entries": [
+  {
+   "rule": "agent-instruction-owners",
+   "path": ".cursor/rules/agent-coding-packs.mdc",
+   "text": "---",
+   "count": 1
+  },
+  {
+   "rule": "agent-instruction-owners",
+   "path": "AGENTS.md",
+   "text": "<!-- ai-audit:agent-packs:start -->",
+   "count": 1
+  },
+  {
+   "rule": "cortex-fs-copy",
+   "path": "scripts/record_tape.py",
+   "text": "def inside(images_dir: Path, rel: str) -> Path:",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/record_tape.py",
+   "text": "write_veils(out, ident, (out / \"images\" / f\"{ident}.webp\").read_bytes(), folder=fresh.name)",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/sync_check.py",
+   "text": "actual = hashlib.sha256(path.read_bytes()).hexdigest()",
+   "count": 1
+  },
+  {
+   "rule": "data-path-join",
+   "path": "scripts/sync_check.py",
+   "text": "if not path.is_file():",
+   "count": 1
+  }
+ ]
 }

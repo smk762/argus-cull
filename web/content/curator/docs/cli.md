@@ -24,6 +24,7 @@ $ argus-curator [OPTIONS] COMMAND [ARGS]...
 * `places365-convert`: Fetch, verify and convert a Places365-CNN...
 * `garments-convert`: Fetch, verify and convert the Fashionpedia...
 * `embeddings-convert`: Fetch, verify and convert the CLIP image...
+* `blizzard-unpack`: Unpack Blizzard Challenge 2027 parquet...
 * `dnsmos-fetch`: Fetch the DNSMOS P.835 model a speech...
 * `speaker-fetch`: Fetch the speaker-embedding model a speech...
 * `lid-convert`: Fetch, verify and convert the language-ID...
@@ -69,7 +70,7 @@ $ argus-curator scan [OPTIONS] {source}
 * `--checkpoint <str>`: Target checkpoint
 * `--target-category <str>`: identity|wardrobe|pose_composition|setting|concept (default identity); for speech voice|accent|language|speaking_style (default voice)
 * `--modality <str>`: image, or speech to scan the folder&#x27;s WAV/FLAC clips and transcripts instead  [default: image]
-* `--transcripts <str>`: Speech: auto (default), sidecar, ljspeech or common_voice
+* `--transcripts <str>`: Speech: auto (default), sidecar, ljspeech, common_voice or blizzard
 * `--mos`: Speech: score each passing clip with DNSMOS (see dnsmos-fetch)
 * `--dnsmos-model <path>`: Speech: DNSMOS ONNX model (ARGUS_CURATOR_DNSMOS_MODEL)
 * `--speakers`: Speech: embed and cluster each passing clip&#x27;s speaker (see speaker-fetch)
@@ -204,7 +205,7 @@ $ argus-curator serve [OPTIONS]
 * `--cors`: Enable CORS for the localhost dev frontend (:3000)
 * `--cors-origin <list[str]>`: Allowed CORS origin (repeatable; implies CORS; or CURATOR_CORS_ORIGINS)
 * `--cors-any`: Allow ANY origin, credential-less (public demos only; implies CORS)
-* `--trusted-host <list[str]>`: DNS name this server is reached by, whose same-host writes are allowed (repeatable; or CURATOR_TRUSTED_HOSTS). IP literals and localhost need none.
+* `--trusted-host <list[str]>`: DNS name this server is reached by, whose requests are allowed (repeatable; or CURATOR_TRUSTED_HOSTS). IP literals and localhost need none. Any other Host is refused.
 * `--source-root <str>`: Root that scan/thumb/upload paths resolve under (ARGUS_CURATOR_SCAN_ROOT)
 * `--export-root <str>`: Root that export destinations resolve under (ARGUS_CURATOR_EXPORT_ROOT)
 * `--allow-move`: Permit destructive mode=&quot;move&quot; exports (default: rejected)
@@ -329,6 +330,28 @@ $ argus-curator embeddings-convert [OPTIONS]
 * `--checkpoint <path>`: Local dir with config.json + pytorch_model.bin (default: download the pinned one)
 * `-o, --output <path>`: Where to write the ONNX model (default: model cache)
 * `--prompts`: Instead, embed the zero-shot prompts with the text tower and write the pinned prompt file (default: the package&#x27;s data/clip_prompts.json; a maintainer step)
+* `--help`: Show this message and exit.
+
+## `argus-curator blizzard-unpack`
+
+Unpack Blizzard Challenge 2027 parquet into clips a speech scan reads.
+
+Takes NURC (nilc-nlp/nurc_tts) and FalAR-TTS (inesc-id/FalAR-TTS) shards.
+Then: scan DEST --modality speech. Needs: pip install argus-curator
+
+**Usage**:
+
+```console
+$ argus-curator blizzard-unpack [OPTIONS] {source} {dest}
+```
+
+**Arguments**:
+
+* `source <path>`: A .parquet shard, or a folder of them, from the Blizzard 2027 datasets  [required]
+* `dest <path>`: New or empty folder for the clips and blizzard.tsv  [required]
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `argus-curator dnsmos-fetch`

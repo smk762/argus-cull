@@ -12,7 +12,7 @@
  * across the long side. The name stays in the tape's file names
  * (veils/<id>-medium.webp) so a tape's veils say what they were cut at.
  */
-import { isMinorExposed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
+import { blurLine, exposedReading, isMinorExposed, nsfwMissed, revealHeld, shouldBlur, DEFAULT_BLUR, type BlurPolicy } from "./chunks";
 import { policyVerdicts } from "./policies";
 import { EXPOSED_LABELS, type ImageResult } from "./types";
 import { nudeNetLabel, ruleLabelUnder } from "./moderation";
@@ -23,8 +23,8 @@ export type VeilStrength = "medium";
 export const VEIL_CELLS: Record<VeilStrength, number> = { medium: 28 };
 
 /**
- * Why a frame is veiled. `held`: rejected before the safety checks, so nothing
- * cleared it. `scanning`: a check it needs has not reported. `minor`: an
+ * Why a frame is veiled. `held`: rejected before the safety checks, or missed
+ * by NudeNet, so nothing cleared it. `scanning`: a check it needs has not reported. `minor`: an
  * under-18 reading with exposure. `nudenet` and `policy`: a check flagged it,
  * and the viewer may unblur.
  */
@@ -65,6 +65,17 @@ export function veilFor(image: Veiled, pending: readonly string[], blur: BlurPol
     const words = rejectWords(image.reject_reason ?? "");
     return { kind: "held", strength: "medium", chip: "Held", headline: words.headline, detail: words.detail, short: words.short, unblur: false };
   }
+  if (nsfwMissed(image, pending)) {
+    return {
+      kind: "held",
+      strength: "medium",
+      chip: "Held",
+      headline: "Held: not checked by NudeNet",
+      detail: "NudeNet gave no score: its check failed, the scan stopped first, or the scan ran without it. Unchecked frames are never shown. Scan again to check it.",
+      short: "Not checked by NudeNet",
+      unblur: false,
+    };
+  }
   if (revealHeld(image, pending)) {
     const nudeDone = image.nsfw != null;
     return {
@@ -79,14 +90,16 @@ export function veilFor(image: Veiled, pending: readonly string[], blur: BlurPol
       unblur: false,
     };
   }
-  const score = image.nsfw?.exposed_score;
-  if (score != null && score >= blur.exposedScore) {
+  // The same reading and line shouldBlur takes.
+  const score = exposedReading(image);
+  const line = blurLine(image, blur);
+  if (image.nsfw != null && score >= line) {
     return {
       kind: "nudenet",
       strength: "medium",
       chip: "Veiled: NudeNet",
       headline: "Veiled: NudeNet",
-      detail: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}. Frames at ${blur.exposedScore.toFixed(2)} or more stay veiled until you unblur.`,
+      detail: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}. Frames ${line < blur.exposedScore ? "with no age " : ""}at ${line.toFixed(2)} or more stay veiled until you unblur.`,
       short: `NudeNet: ${topExposed(image.nsfw) ?? "exposed"} ${score.toFixed(2)}`,
       unblur: true,
     };
@@ -184,7 +197,7 @@ function filterWords(raw: string): string | null {
     "guard-unchecked": `No policy verdict${under}`,
     "guard-rule-unknown": `Unsafe, no rule named${under}`,
   };
-  if (code in fixed) return fixed[code];
+  if (Object.hasOwn(fixed, code)) return fixed[code];
   if (code === "content-rating") return `Rated ${policy ?? "otherwise"}`;
   const rule = /^guard-rule-([a-z0-9])(?:-|$)/.exec(code);
   if (rule) return `Policy rule ${rule[1].toUpperCase()} fired${under}`;
@@ -273,21 +286,29 @@ export function watermarkBoxes(image: Pick<ImageResult, "reject_reason" | "water
  * What a frame's <img> (or canvas) shows. A veiled frame never names the
  * thumbnail or the full view as its source: in the static demo it is the
  * tape's veil file, and live it is a mosaic the page draws from the thumbnail
- * without showing it. Only a frame that is not veiled (or that the viewer
- * unblurred, where that is allowed) gets the real rendition.
+ * without showing it. A veiled frame with no veil file where no mosaic may be
+ * drawn (the static demo) is `blank`: it loads no image at all. Only a frame
+ * that is not veiled (or that the viewer unblurred, where that is allowed)
+ * gets the real rendition.
  */
-export type FrameSource = { kind: "veil"; url: string; cells: number } | { kind: "mosaic"; from: string; cells: number } | { kind: "image"; url: string };
+export type FrameSource =
+  | { kind: "veil"; url: string; cells: number }
+  | { kind: "mosaic"; from: string; cells: number }
+  | { kind: "blank"; cells: number }
+  | { kind: "image"; url: string };
 
 export function frameSource(
   veil: Pick<Veil, "strength"> | null,
-  urls: { veil: (strength: VeilStrength) => string | null; thumb: string; image: string },
+  /** `mosaic`: the page may draw a veil from the thumbnail (live only). Without it a missing veil file fails closed to `blank`. */
+  urls: { veil: (strength: VeilStrength) => string | null; thumb: string; image: string; mosaic: boolean },
   view: "tile" | "detail",
   cells: Record<VeilStrength, number> = VEIL_CELLS,
 ): FrameSource {
   if (veil) {
     const url = urls.veil(veil.strength);
     if (url) return { kind: "veil", url, cells: cells[veil.strength] };
-    return { kind: "mosaic", from: urls.thumb, cells: cells[veil.strength] };
+    if (urls.mosaic) return { kind: "mosaic", from: urls.thumb, cells: cells[veil.strength] };
+    return { kind: "blank", cells: cells[veil.strength] };
   }
   return { kind: "image", url: view === "tile" ? urls.thumb : urls.image };
 }

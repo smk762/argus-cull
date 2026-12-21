@@ -16,7 +16,7 @@ Not checked out? Read https://github.com/smk762/argus-cortex/blob/dev/SUITE.md
 
 ```bash
 cd web && npm ci && cd ..   # Node 22: the page, its tests and the docs scripts
-make check                  # offline: sync record, docs opsec gate, lint, typecheck, vitest
+make check                  # offline: sync record, docs opsec gate, lint, wire types, typecheck, vitest
 python3 -m unittest discover -s scripts -p 'test_*.py'   # the scripts' tests: stdlib only (pytest works too; Pillow, if installed, runs the image ones)
 ```
 
@@ -32,14 +32,15 @@ Read this before touching `shouldBlur`, `veilFor`, the static demo, the tape or 
 
 | Never | Enforced by |
 |---|---|
-| A frame is shown unblurred before NudeNet has reported on it | `web/src/lib/veil.test.ts` "holds an unscored frame while NudeNet runs…" |
+| A frame is shown unblurred before NudeNet has reported on it | `web/src/lib/veil.test.ts` "holds an unscored frame while NudeNet runs…", "holds a frame NudeNet missed…" |
 | An under-18 frame (face, body-only or set age) with exposure ≥ 0.2 is unblurred, by any setting including *Unblur NSFW* | `web/src/lib/lib.test.ts` "keeps blur on an under-18 face once an exposed class scores 0.2". Keeping and exporting it is refused by argus-curator, not here |
-| An uncertain frame (rejected, unscored, EraX-only after NudeNet failed) lifts its blur, or a body-only or set age lifts a hold | `web/src/lib/lib.test.ts` "keeps a frame blurred when NudeNet failed…", "only adds holds…" |
+| An uncertain frame lifts its blur: a rejected or unscored one ever, an EraX-only one (NudeNet failed) unless the viewer unblurs it or sets *Unblur NSFW*, or a body-only or set age lifts a hold | `web/src/lib/lib.test.ts` "keeps a frame blurred when NudeNet failed…", "only adds holds…" |
 | A veiled frame requests its thumbnail or full view | `web/src/lib/veil.test.ts` "frameSource: a veiled frame never requests its thumbnail or full view" |
 | The static demo writes, deletes or exports | `web/src/lib/static.test.ts` "refuses another scan's keep set, writes, deletes and exports without fetching" |
 | The tape or the imported docs name a host path, private IP or host name | `web/src/lib/tape.test.ts` "names no host path…"; the docs: `scripts/opsec.mjs` via CI `npm run docs:check` and `docsLinks.test.tsx` "pass the opsec gate as rendered" |
 | `web/vendor/dh` is edited here | CI job `dh-shared` (`sync-shared.mjs --check`) |
-| The curator commit, its docs and the recorded fixture scan disagree | CI job `fixture` (`sync_check.py`, `record_fixture.py --check`) and `npm run docs:check`. Move them together with `make sync-curator` |
+| The curator commit, its docs, its wire schema and the recorded fixture scan disagree | CI job `fixture` (`sync_check.py`, `record_fixture.py --check`) and `npm run docs:check`. Move them together with `make sync-curator` |
+| A curator model is restated by hand where the wire schema has it, or the page's types part ways with the schema | `npm run wire:check` (the generated types are the recorded schema's) and `npm run typecheck` (`web/src/lib/wire.ts`). That a new type builds on `web/src/lib/generated/curator.ts` is **UNENFORCED** |
 | `fixture/` holds anything but the shapes `scripts/make_fixture.py` draws | CI job `fixture`, step "fixture/ is what make_fixture.py draws" |
 | Code in this repo imports `nudenet` or `ultralytics` (AGPL-3.0). The detectors are argus-retina's published images, reached over HTTP, never built or vendored here | CI `suite-rules` (argus-ci `agpl-import`, empty baseline), and CI job `licence`, which fails on any `nosemgrep: agpl-import` exemption |
 | Code or config here names a COMFYUI or VOLUPTAS setting, ComfyUI's port or a ComfyUI API path (`/prompt`, `/queue`, `/history`). The ComfyUI runtime is voluptas's; generation goes through argus-curator | `scripts/test_runtime_coupling.py`, run by CI job `licence` |

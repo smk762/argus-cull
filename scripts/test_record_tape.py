@@ -57,6 +57,17 @@ class ReadCaptionTest(unittest.TestCase):
             (images / "portrait.txt").write_text("portrait.jpg's caption")
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
 
+    def test_a_sidecar_outside_the_images_folder_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"
+            images.mkdir()
+            (root / "secret.txt").write_text("not for the tape")
+            (images / "linked.txt").symlink_to(root / "secret.txt")
+            for rel in ("../secret.jpg", str(root / "secret.jpg"), "linked.jpg"):
+                with self.assertRaisesRegex(SystemExit, "leaves --images", msg=rel):
+                    record_tape.read_caption(images, rel)
+
 
 class CuratorTokenTest(unittest.TestCase):
     TOKEN = "made-up-token-value"
@@ -118,13 +129,16 @@ class SelectFromScanTest(unittest.TestCase):
                 {"rel_path": "b.jpg", "abs_path": "/x/b.jpg", "keep_reason": "below-score"},
             ],
         }
-        self.assertEqual(record_tape.select_from_scan(summary)["kept"], 1)
+        select = record_tape.select_from_scan(summary)
+        self.assertEqual(select["kept"], 1)
+        self.assertEqual([row["kept"] for row in select["rows"]], [True, False])
 
     def test_a_missing_keep_reason_is_not_counted_as_kept(self) -> None:
         summary = {"scan_id": "s", "results": [{"rel_path": "a.jpg", "abs_path": "/x/a.jpg"}]}
         select = record_tape.select_from_scan(summary)
         self.assertEqual(select["kept"], 0)
         self.assertNotEqual(select["rows"][0]["keep_reason"], "")
+        self.assertIs(select["rows"][0]["kept"], False)
 
 
 class RecordTest(unittest.TestCase):
@@ -457,6 +471,26 @@ class CuratorUrlTest(unittest.TestCase):
         finally:
             record_tape.HTTP_ONLY.open = original
         self.assertEqual(seen, {"url": "https://curator.example/health", "timeout": 120})
+
+
+class WithoutEndpointsTest(unittest.TestCase):
+    def test_an_endpoint_segment_is_dropped_and_a_word_that_only_contains_one_is_not(self) -> None:
+        health = {
+            "ok": True,
+            "nudenet_url": "http://nudenet:8000",
+            "security": "on",
+            "address_space": "local",
+            "ghost": 1,
+            "curiosity": "kept",
+            "detectors": {"host": "nudenet"},
+        }
+        out = record_tape.without_endpoints(health)
+        self.assertNotIn("nudenet_url", out)
+        self.assertNotIn("host", out["detectors"])
+        self.assertEqual(out["security"], "on")
+        self.assertEqual(out["address_space"], "local")
+        self.assertEqual(out["ghost"], 1)
+        self.assertEqual(out["curiosity"], "kept")
 
 
 if __name__ == "__main__":

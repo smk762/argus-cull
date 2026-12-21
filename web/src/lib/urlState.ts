@@ -162,7 +162,8 @@ export function parseView(params: URLSearchParams): ViewState {
     readBodies: params.get("bodies") === "1",
     drops: PREFILTERS.filter((kind) => (params.get("drop") ?? "").split(",").includes(kind)),
     cropWatermarks: params.get("crop") === "detect",
-    cropMaxCut: params.has("cropcut") ? cropMaxCutPercent(Number(params.get("cropcut"))) : DEFAULT_CROP_MAX_CUT,
+    // A blank cropcut is no cut given, as a blank number is everywhere above: Number("") is 0, which would clamp to the smallest cut.
+    cropMaxCut: params.get("cropcut") ? cropMaxCutPercent(Number(params.get("cropcut"))) : DEFAULT_CROP_MAX_CUT,
     faceNames,
     filter,
   };

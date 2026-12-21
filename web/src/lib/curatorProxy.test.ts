@@ -61,6 +61,17 @@ describe("plaintextCredentialHost (cortex net.plaintext_credential_host)", () =>
     expect(plaintextCredentialHost("http://localhost:8101")).toBeNull();
     expect(plaintextCredentialHost("http://127.0.0.1:8101")).toBeNull();
     expect(plaintextCredentialHost("http://[::1]:8101")).toBeNull();
+    // WHATWG URL rewrites [::ffff:127.0.0.1] to ::ffff:7f00:1. That is still 127.0.0.0/8.
+    expect(plaintextCredentialHost("http://[::ffff:127.0.0.1]:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://[::ffff:127.0.0.0]:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://[::ffff:127.255.255.255]:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://[::ffff:127.1.2.3]:8101")).toBeNull();
+    expect(plaintextCredentialHost("http://[::ffff:7f00:1]:8101")).toBeNull();
+  });
+
+  it("still withholds the token from an IPv4-mapped address outside 127.0.0.0/8", () => {
+    expect(plaintextCredentialHost("http://[::ffff:8.8.8.8]:8101")).toBe("[::ffff:808:808]:8101");
+    expect(plaintextCredentialHost("http://[::ffff:203.0.113.10]:8101")).toBe("[::ffff:cb00:710a]:8101");
   });
 
   it("names a plain-http host that is not listed", () => {
@@ -87,6 +98,7 @@ describe("curatorAuthHeaders", () => {
   it("sends the token to loopback, https and a listed host, and withholds it elsewhere", () => {
     const env = { ARGUS_CURATOR_API_TOKEN: TOKEN };
     expect(curatorAuthHeaders("http://localhost:8101/x", env).headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
+    expect(curatorAuthHeaders("http://[::ffff:127.0.0.1]:8101/x", env).headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
     expect(curatorAuthHeaders("https://curator.example/x", env).headers).toEqual({ Authorization: `Bearer ${TOKEN}` });
     expect(curatorAuthHeaders("http://argus-curator:8101/x", env)).toEqual({ headers: {}, withheld: "argus-curator:8101" });
     expect(curatorAuthHeaders("http://argus-curator:8101/x", { ...env, ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101," }).headers).toEqual({
@@ -206,14 +218,17 @@ describe("proxyCuratorWrite", () => {
 
   it("stops reading a chunked body, which names no length, at the cap", async () => {
     const { send, calls } = recorder();
+    // 64 MiB in 1 MiB chunks: far past the 4 MiB cap, yet finite, so a proxy that buffers the whole body before
+    // checking it fails the `pulled` assertion instead of exhausting the test worker's memory.
     let pulled = 0;
-    const endless = new ReadableStream<Uint8Array>({
+    const oversized = new ReadableStream<Uint8Array>({
       pull(controller) {
         pulled += 1;
         controller.enqueue(new Uint8Array(1024 * 1024));
+        if (pulled === 64) controller.close();
       },
     });
-    const init = { method: "POST", body: endless, duplex: "half", headers: { host: "cull.test", origin: "http://cull.test" } } as RequestInit;
+    const init = { method: "POST", body: oversized, duplex: "half", headers: { host: "cull.test", origin: "http://cull.test" } } as RequestInit;
     expect((await proxyCuratorWrite(new Request("http://cull.test/api/curator/scan/abc/delete", init), env, send)).status).toBe(413);
     expect(calls).toHaveLength(0);
     expect(pulled).toBeLessThan(10);

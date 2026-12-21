@@ -2,6 +2,6 @@
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
-  "commit": "6060f5aaf76dd20af7a7977d7f157e7164ea7d3e",
-  "version": "0.21.1.dev130+g6060f5aaf"
+  "commit": "a277df45166c3c1ff82ee205d461eebd320a900c",
+  "version": "0.21.1.dev185+ga277df451"
 }

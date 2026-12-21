@@ -41,11 +41,13 @@ reading, so the under-18 rule could not fire on it, and a frame with no NudeNet 
 
 - it was rejected (`passed: false`) (#53);
 - a face, a body-only person or the set age reads under 18 and the exposed reading is 0.2 or more (#6; `CLAUDE.md`);
-- NudeNet is running and has not reported on it (#6);
+- NudeNet is running and has not reported on it (#6), or never did: its check failed or the scan ended first. Only
+  when NudeNet is off for both the scan and the server does an unscored frame show;
 - face detection is running, it has no age yet, and its exposed reading is 0.2 or more. Under 0.2 the under-18 rule
   cannot apply, so the age is not waited for (#6).
 
-On top of the hold, `shouldBlur` blurs a frame whose exposed reading reaches the blur line, one where NudeNet failed and
+On top of the hold, `shouldBlur` blurs a frame whose exposed reading reaches the blur line (0.2 at most when the frame
+has no age, since the under-18 rule cannot fire on it), one where NudeNet failed and
 EraX alone scored it (#37), and one a policy flags (see [ADR-0003](0003-shield-follows-one-verdict-blur-follows-any-flag.md));
 those the viewer may lift. The exposed reading is the strongest exposed class or `exposed_score`, the same signal for the
 blur line and the under-18 rule (#143). A body-only age or the set age only ever adds a hold, never lifts one

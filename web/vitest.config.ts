@@ -7,6 +7,8 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
+    // Pure logic runs in node; a component test opts into jsdom with
+    // `// @vitest-environment jsdom` at the top of the file (see components/Tooltip.test.tsx).
     environment: "node",
   },
 });

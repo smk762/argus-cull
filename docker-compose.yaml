@@ -11,11 +11,11 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-6060f5aaf
+    image: argus-curator:dev-a277df451
     build:
-      context: https://github.com/smk762/argus-curator.git#6060f5aaf76dd20af7a7977d7f157e7164ea7d3e
+      context: https://github.com/smk762/argus-curator.git#a277df45166c3c1ff82ee205d461eebd320a900c
       args:
-        VERSION: 0.21.1.dev130+g6060f5aaf
+        VERSION: 0.21.1.dev185+ga277df451
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
@@ -86,11 +86,13 @@ services:
       # Empty keeps the curator's localhost:3000 allow-list. A set value replaces
       # that list, so name every origin the page is opened as.
       - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
-      # Host names (no port) the curator is reached by, when a page served from
-      # the curator's own host:port writes to it (argus-cortex 0.6 refuses a
-      # same-host write by DNS name otherwise). Cull's page is another origin,
-      # so CURATOR_CORS_ORIGINS covers it; this is rarely needed.
-      - CURATOR_TRUSTED_HOSTS=${CURATOR_TRUSTED_HOSTS-}
+      # Host names (no port) the curator is reached by. Curator 0.27 refuses any
+      # request, reads included, whose Host is a DNS name not listed here (403
+      # "untrusted Host"); IP addresses and localhost need no entry. The page's
+      # server reaches it as argus-curator, so that is listed. Anything .env adds
+      # is kept: list every other name it is reached by (a host name the page is
+      # opened as, the Host a reverse proxy forwards, a name in ARGUS_CURATOR_URL).
+      - CURATOR_TRUSTED_HOSTS=argus-curator,${CURATOR_TRUSTED_HOSTS-}
       # Export's Move: each kept file (and its .txt / .xmp / .json sidecars)
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
@@ -156,7 +158,7 @@ services:
   # Each carries retina's discovery labels (argus.peer and the rest). The suite
   # directory builds a URL from a published port, and these publish none.
   nudenet:
-    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: nudenet
       argus.service: argus-retina
@@ -169,7 +171,7 @@ services:
   # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL=off to
   # stop the curator calling it (empty falls through to the default).
   erax:
-    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: erax
       argus.service: argus-retina
@@ -185,7 +187,7 @@ services:
   # detection while this is down. The image ships no weights (fancyfeast's
   # YOLO11x states no licence), so watermark-weights fetches them first.
   watermark:
-    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: watermark
       argus.service: argus-retina
@@ -272,7 +274,7 @@ services:
   # pinned Hub commit and checks every file's sha256; later starts reuse it.
   singguard:
     profiles: ["local-singguard"]
-    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.2.0}
+    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.4.0}
     labels:
       argus.peer: singguard
       argus.service: argus-retina
@@ -345,7 +347,9 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:8101}
+        # The curator's published port. The host follows the page (curatorUrl in web/src/lib/types.ts), so a page
+        # opened by CULL_PUBLISH_IP's address calls that address. Inlined at build: a change needs `up --build`.
+        NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}
     # The labels folder's owner; labels-owner hands the folder to the same ids.
     user: "${CULL_UID:-1000}:${CULL_GID:-1000}"
     # Loopback unless .env sets CULL_PUBLISH_IP. The page has no login: whoever reaches it can
@@ -376,7 +380,14 @@ services:
       # outlive the browser and the scan cache.
       - ${CULL_LABELS_PATH:-./labels}:/labels
       # Setting and wardrobe cohort rules. Edit the file and reload the page.
-      - ${CULL_COHORTS_PATH:-./cohorts.json}:/config/cohorts.json:ro
+      # A wrong CULL_COHORTS_PATH stops `up` with "bind source path does not exist"; the short form would make
+      # an empty folder there instead.
+      - type: bind
+        source: ${CULL_COHORTS_PATH:-./cohorts.json}
+        target: /config/cohorts.json
+        read_only: true
+        bind:
+          create_host_path: false
       # The curator's source folder, read-only and at the same path, so the
       # page can read argus-lens caption sidecars (<image>.txt, <image>.xmp).
       - ${CURATOR_SOURCE_PATH:-./fixture}:/data/images:ro

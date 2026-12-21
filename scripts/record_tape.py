@@ -241,9 +241,10 @@ def parse_xmp(xml: str) -> tuple[list[str], str]:
 
 def read_caption(images: Path, rel_path: str) -> dict | None:
     # The image's own suffix swapped, as web/src/lib/captionStore.ts does: portrait.v2.jpg -> portrait.v2.txt.
-    image = images / rel_path
-    txt = image.with_suffix(".txt")
-    xmp = image.with_suffix(".xmp")
+    # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
+    # would publish another file's text in captions.json.
+    inside(images, rel_path)
+    txt, xmp = (inside(images, str(Path(rel_path).with_suffix(suffix))) for suffix in (".txt", ".xmp"))
     text = txt.read_text(errors="replace")[:65536].strip() if txt.is_file() else ""
     keywords, description = parse_xmp(xmp.read_text(errors="replace")[:65536]) if xmp.is_file() else ([], "")
     if not txt.is_file() and not xmp.is_file():
@@ -287,7 +288,8 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
 
 
 # A key that names an endpoint, or a value that is one (a URL, or host:port).
-ENDPOINT_KEY = re.compile(r"url|host|addr|endpoint|uri", re.I)
+# A whole segment, so "security" (contains "uri") and "address_space" (contains "addr") stay.
+ENDPOINT_KEY = re.compile(r"(?:^|[^A-Za-z])(?:url|host|addr|endpoint|uri)(?:[^A-Za-z]|$)", re.I)
 ENDPOINT_VALUE = re.compile(
     r"""[a-z][a-z0-9+.-]*://                                 # a URL, anywhere in the string
       | ^\s*(?:\[[0-9a-f:]+\]                                # or the whole value is host:port: [ipv6]
@@ -361,11 +363,16 @@ def run_stats(summary: dict, select: dict | None) -> dict:
 def select_from_scan(summary: dict) -> dict:
     """Without a curator to ask: the keep reasons the scan recorded, which are its default filters.
 
-    As in curator's SelectRow, an empty keep_reason means kept and a non-empty one is why the frame
-    was left out. A result with no keep_reason at all is left out ("unknown"), not counted as kept.
+    Each row carries ``kept``, as curator's SelectRow does, so the page reads the same field from a
+    recording as from a live select. A scan result's empty keep_reason means kept and a non-empty one
+    is why the frame was left out. A result with no keep_reason at all is left out ("unknown"), not
+    counted as kept: without curator's selection to say so, the tape does not keep it.
     """
-    rows = [{"rel_path": image["rel_path"], "abs_path": image["abs_path"], "keep_reason": image.get("keep_reason", "unknown")} for image in summary["results"]]
-    return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["keep_reason"] == ""), "rows": rows}
+    rows = []
+    for image in summary["results"]:
+        reason = image.get("keep_reason", "unknown")
+        rows.append({"rel_path": image["rel_path"], "abs_path": image["abs_path"], "kept": reason == "", "keep_reason": reason})
+    return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["kept"]), "rows": rows}
 
 
 def encode(data: bytes, longest: int, quality: int) -> bytes:
