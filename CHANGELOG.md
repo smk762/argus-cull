@@ -4,18 +4,26 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-21
+
+**Upgrading a deployment:** compose builds a newer curator, so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). A `.env` that sets `RETINA_TAG` keeps that pin.
+
 ### Added
 
 - The hosted demo serves `robots.txt` and `sitemap.xml`; the sitemap lists each page's canonical link.
 
 ### Security
 
+- **The static demo never loads the thumbnail of a veiled frame.** A frame whose veil file was missing from the tape fell back to a mosaic drawn from the real thumbnail, held and under-18 frames included. It now shows frost and loads no image.
 - **A frame NudeNet never scored stays blurred after the scan.** Once nothing was pending, a frame whose NudeNet check failed, one left over when the scan stream dropped, and one in a scan that died before NudeNet finished all showed unblurred. They now read *Held: not checked by NudeNet*, and no setting lifts it. The same holds a scan made without NudeNet when the server has it now: scan again to see its frames.
 - **A frame with no age blurs from an exposed reading of 0.2, not 0.25.** The under-18 hold needs an age, so a faceless frame between the two showed. The viewer may unblur it, as any NudeNet flag.
 
 ### Fixed
 
 - **Compose trusts the curator's own service name** (#200). Curator 0.27 refuses every request whose `Host` is a DNS name it does not list in `CURATOR_TRUSTED_HOSTS`, reads included, so the page's server, which calls `http://argus-curator:8101`, would get `403 untrusted Host`. Compose now lists `argus-curator` and keeps what `.env` adds. **Upgrading:** if the page or `ARGUS_CURATOR_URL` reaches the curator by any other name (a LAN host name, a reverse proxy's `Host`), list that name, without a port, in `CURATOR_TRUSTED_HOSTS`. IP addresses and `localhost` need none.
+- Run stats counts a frame with no exposed score as unscored, as the NudeNet bands do.
+- The page's server treats an IPv4-mapped loopback `ARGUS_CURATOR_URL` (`http://[::ffff:127.0.0.1]:8101`) as loopback, so writes there carry the curator token.
+- `scripts/record_tape.py` strips a key as an endpoint only when `url`, `host`, `addr`, `endpoint` or `uri` is a whole part of its name, so keys such as `security` are kept.
 - A frame flagged by one exposed class, with a lower `exposed_score`, is labelled as a NudeNet flag, not a policy one.
 - `scripts/record_tape.py` refuses a caption sidecar outside `--images` (a `..` path, or a link out of the folder) instead of publishing its text in `captions.json`.
 - Compose's default `NEXT_PUBLIC_CURATOR_URL` follows `CURATOR_PORT`; `.env.example` no longer sets it. A wrong `CULL_COHORTS_PATH` stops `docker compose up` instead of becoming an empty folder.
@@ -30,6 +38,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Changed
 
+- **Curator moves to `dev` at 212824f5c** (`0.21.1.dev174+g212824f5c`), from 6060f5aaf. The compose build, the fixture, its recorded scan and the imported docs move with it.
 - **The curator's types are generated from its wire schema.** `make sync-curator` and the daily drift job import `curator-wire.schema.json` at the recorded commit and regenerate `web/src/lib/generated/curator.ts`; a schema change the page doesn't fit fails typecheck. The page's types now say `guard_variants` can be null, as the curator sends it when no variant ran.
 - **The keep set reads curator's `kept` flag** (#199, argus-curator#307). Downloads, counts, Run stats, the grid's Keep chips and the subset all read whether a row is kept from `kept`, through one helper. A recorded or pre-0.27 response without it falls back to an empty `keep_reason`. *Selected paths (JSONL)* rows carry `kept`, and so do the demo's, the sample tape's and `record_tape.py`'s select rows.
 - The default detector images are argus-retina 0.4.0 (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`). A `.env` that already sets `RETINA_TAG` keeps that pin.
