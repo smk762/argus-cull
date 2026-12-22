@@ -3,10 +3,10 @@
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
-  "commit": "a277df45166c3c1ff82ee205d461eebd320a900c",
-  "version": "0.21.1.dev185+ga277df451",
+  "commit": "eb4b56dfd96517619c56a4825fff9652c39f09c1",
+  "version": "0.21.1.dev191+geb4b56dfd",
   "docs": {
-    "web/content/curator/docs/cli.md": "cb3ca74400cfcd44ad41025dd338ebc2e37c4c43ad3b4e46263beee8c72e26eb",
+    "web/content/curator/docs/cli.md": "3218f726cb4a06c7bcc74f7e64bf13f6db6d6d43cc5a175ebfc373415353010c",
     "web/content/curator/docs/crops.md": "cfe78d1a6d3f86d1be700b261869fa4a97bb33dd911ed499e7aff73ef8ed9d32",
     "web/content/curator/docs/face-attributes.md": "ea77a57dd3c166862273fc729284215edac0aa355cda2fd384be26e2e7f2f3bc",
     "web/content/curator/docs/garments.md": "28329b9da6ebe1815ee87b14b1d7dfd984a480298dcfe02c7969f19be9763aa0",
@@ -22,6 +22,6 @@
     "web/content/curator/docs/sidecars.md": "8409eca19e63333f822b378150e3d7f66c9b1c43e1c23c9d7b23aac3fd496d12",
     "web/content/curator/docs/xmp.md": "ce452fd82a1d2827740755c4144852ed56c2f5d68ce905b5e29edd9c2dff654f",
     "web/content/curator/README.md": "69e46d7d5fa5d0f831e46175a24f2207bee9bce91bd41e8dd98fa02cd4dc00b4",
-    "web/schema/curator-wire.schema.json": "d4066e6d515331f89c9bb93af9e06c0440c1d9a7166bf137318113d77c7d57bd"
+    "web/schema/curator-wire.schema.json": "b57c4e4e207742e9175846f94439b4b2bdcb0cf16d9e098136ec088f9835e5bc"
   }
 }
