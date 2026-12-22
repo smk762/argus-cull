@@ -1,4 +1,6 @@
 import argparse
+import email.message
+import http.client
 import importlib.util
 import io
 import json
@@ -56,6 +58,13 @@ class ReadCaptionTest(unittest.TestCase):
             images = Path(tmp)
             (images / "portrait.txt").write_text("portrait.jpg's caption")
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
+
+    def test_a_rel_path_that_names_no_file_is_refused_with_a_message(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            for rel in ("", "."):
+                with self.subTest(rel=rel), self.assertRaises(SystemExit) as raised:
+                    record_tape.read_caption(Path(tmp), rel)
+                self.assertIn("names no file", str(raised.exception))
 
     def test_a_sidecar_outside_the_images_folder_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -120,6 +129,68 @@ class CuratorTokenTest(unittest.TestCase):
         self.assertIsNone(followed.get_header("Authorization"))
 
 
+class CuratorFailureTest(unittest.TestCase):
+    """A curator that is down, slow, or not a curator ends the run with one line, not a traceback."""
+
+    def _failing(self, error: BaseException) -> mock._patch:
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            raise error
+
+        return mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open)
+
+    def test_a_curator_that_cannot_be_reached_ends_the_run_with_a_message(self) -> None:
+        curator = record_tape.Curator("http://localhost:8101")
+        failures = (
+            urllib.error.URLError(ConnectionRefusedError(111, "Connection refused")),
+            TimeoutError("timed out"),
+            ConnectionResetError(104, "Connection reset by peer"),
+            http.client.IncompleteRead(b"{"),
+        )
+        for error in failures:
+            with self.subTest(error=type(error).__name__), self._failing(error):
+                for call in (lambda: curator.json("/health"), lambda: curator.image("s", "a.jpg")):
+                    with self.assertRaises(SystemExit) as raised:
+                        call()
+                    self.assertIn("could not reach the curator at http://localhost:8101", str(raised.exception))
+
+    def test_a_reply_that_is_not_json_ends_the_run_with_a_message(self) -> None:
+        curator = record_tape.Curator("http://localhost:8101")
+        for body in (b"<html>502 Bad Gateway</html>", b"", b"\xff\xfe"):
+            with self.subTest(body=body), mock.patch.object(record_tape.HTTP_ONLY, "open", lambda request, timeout, body=body: io.BytesIO(body)):
+                with self.assertRaises(SystemExit) as raised:
+                    curator.json("/health")
+                self.assertIn("/health: the reply from http://localhost:8101 is not JSON", str(raised.exception))
+
+    def test_an_image_the_curator_refuses_is_named(self) -> None:
+        gone = urllib.error.HTTPError("http://localhost:8101/image", 404, "Not Found", email.message.Message(), None)
+        with self._failing(gone), self.assertRaises(SystemExit) as raised:
+            record_tape.Curator("http://localhost:8101").image("s", "set/a.jpg")
+        self.assertEqual(str(raised.exception), "/image 'set/a.jpg': HTTP 404 Not Found")
+
+    def test_a_missing_optional_route_is_still_none_and_any_other_status_still_ends_the_run(self) -> None:
+        curator = record_tape.Curator("http://localhost:8101")
+        for code, reason in ((404, "Not Found"), (500, "Internal Server Error")):
+            error = urllib.error.HTTPError("http://localhost:8101/guard/policies", code, reason, email.message.Message(), None)
+            with self._failing(error):
+                if code == 404:
+                    self.assertIsNone(curator.json("/guard/policies", missing_ok=True))
+                with self.assertRaises(SystemExit) as raised:
+                    curator.json("/guard/policies", missing_ok=code != 404)
+                self.assertEqual(str(raised.exception), f"/guard/policies: HTTP {code} {reason}")
+
+    def test_a_live_recording_against_a_stopped_curator_exits_and_keeps_the_previous_tape(self) -> None:
+        # The way in: `record_tape.py live`, whose first call is GET /health.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "tape"
+            out.mkdir()
+            (out / "tape.json").write_text('{"previous": true}\n')
+            refused = urllib.error.URLError(ConnectionRefusedError(111, "Connection refused"))
+            with self._failing(refused), self.assertRaises(SystemExit) as raised:
+                record_tape.record(_args(mode="live", curator="http://localhost:8101", scan_id=None, out=str(out)))
+            self.assertIn("/health: could not reach the curator", str(raised.exception))
+            self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
+
+
 class SelectFromScanTest(unittest.TestCase):
     def test_an_empty_keep_reason_is_kept(self) -> None:
         summary = {
@@ -139,6 +210,10 @@ class SelectFromScanTest(unittest.TestCase):
         self.assertEqual(select["kept"], 0)
         self.assertNotEqual(select["rows"][0]["keep_reason"], "")
         self.assertIs(select["rows"][0]["kept"], False)
+
+    def test_a_result_with_no_abs_path_still_gets_its_row(self) -> None:
+        select = record_tape.select_from_scan({"scan_id": "s", "results": [{"rel_path": "a.jpg", "keep_reason": ""}]})
+        self.assertEqual(select["rows"], [{"rel_path": "a.jpg", "abs_path": "", "kept": True, "keep_reason": ""}])
 
 
 class RecordTest(unittest.TestCase):
@@ -161,6 +236,19 @@ class RecordTest(unittest.TestCase):
                 record_tape.record(_args(out=str(out), images=str(images), scan=str(scan)))
             self.assertEqual(json.loads((out / "tape.json").read_text()), {"previous": True})
             self.assertEqual(sorted(path.name for path in root.iterdir()), ["images", "scan.json", "tape"])
+
+    def test_a_saved_scan_without_abs_path_is_read_as_far_as_its_images(self) -> None:
+        # The way in: `record_tape.py saved --scan` with no --select, so the keep set comes from the scan itself.
+        # The scan's results carry no abs_path; record() writes each one under the tape's folder anyway.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            images = root / "images"
+            images.mkdir()
+            scan = root / "scan.json"
+            scan.write_text(json.dumps({"scan_id": "s", "folder": str(images), "results": [{"rel_path": "gone.jpg", "keep_reason": ""}]}))
+            # Past the keep set and on to the image, which is not there: no KeyError on the way.
+            with self.assertRaises(FileNotFoundError):
+                record_tape.record(_args(out=str(root / "tape"), images=str(images), scan=str(scan)))
 
     def test_a_bad_blur_score_fails_before_anything_is_fetched_or_written(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -401,6 +489,25 @@ class VeilTest(unittest.TestCase):
             made = sorted(path.name for path in (out / "veils").iterdir())
             self.assertEqual(made, sorted(f"{ident}-{strength}.webp" for ident in "ab" for strength in record_tape.VEIL_CELLS))
             self.assertEqual(json.loads((out / "tape.json").read_text())["veils"], record_tape.VEIL_CELLS)
+            self.assertEqual(sorted(path.name for path in out.iterdir()), ["images", "tape.json", "veils"])
+
+
+class VeilsSwapTest(unittest.TestCase):
+    """Needs no Pillow: the run stops at the missing image, before a veil is drawn."""
+
+    def test_a_veils_swap_that_died_between_its_renames_gets_its_old_veils_back(self) -> None:
+        # What a kill between the two renames leaves: no veils/, the old ones in veils.old, the new in veils.tmp.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "tape"
+            for folder in ("images", "veils.old", "veils.tmp"):
+                (out / folder).mkdir(parents=True)
+            (out / "veils.old" / "a-medium.webp").write_bytes(b"old veil")
+            (out / "veils.tmp" / "a-medium.webp").write_bytes(b"half-swapped veil")
+            # The tape names an image that is gone, so this run fails too: the old veils must outlive it.
+            (out / "tape.json").write_text(json.dumps({"files": {"gone.jpg": "gone"}}))
+            with self.assertRaises(FileNotFoundError):
+                record_tape.rederive_veils(argparse.Namespace(out=str(out)))
+            self.assertEqual((out / "veils" / "a-medium.webp").read_bytes(), b"old veil")
             self.assertEqual(sorted(path.name for path in out.iterdir()), ["images", "tape.json", "veils"])
 
 

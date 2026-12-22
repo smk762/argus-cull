@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import io
 import ipaddress
 import json
@@ -202,19 +203,32 @@ class Curator:
             # Unredirected: urllib copies ordinary headers onto a redirect, to whatever host it names.
             for name, value in auth_headers(url, os.environ).items():
                 request.add_unredirected_header(name, value)
-        with HTTP_ONLY.open(request, timeout=120) as response:
-            return response.read()
+        try:
+            with HTTP_ONLY.open(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError:
+            raise  # an answer from the curator: json() and image() say which one
+        except (OSError, http.client.HTTPException) as err:
+            # No answer: the curator is down or unreachable (URLError), slow (TimeoutError), or hung up mid-reply.
+            raise SystemExit(f"{path}: could not reach the curator at {self.base}: {getattr(err, 'reason', None) or err!r}") from err
 
     def json(self, path: str, body: Any = None, missing_ok: bool = False) -> Any:
         try:
-            return json.loads(self._open(path, body))
+            raw = self._open(path, body)
         except urllib.error.HTTPError as err:
             if missing_ok and err.code == 404:
                 return None
             raise SystemExit(f"{path}: HTTP {err.code} {err.reason}") from err
+        try:
+            return json.loads(raw)
+        except ValueError as err:  # not JSON, or not text at all: something else answers on that port
+            raise SystemExit(f"{path}: the reply from {self.base} is not JSON; is that the curator?") from err
 
     def image(self, scan_id: str, rel_path: str) -> bytes:
-        return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}))
+        try:
+            return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}))
+        except urllib.error.HTTPError as err:
+            raise SystemExit(f"/image {rel_path!r}: HTTP {err.code} {err.reason}") from err
 
 
 def read_json(path: str | None) -> Any:
@@ -244,7 +258,11 @@ def read_caption(images: Path, rel_path: str) -> dict | None:
     # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
     # would publish another file's text in captions.json.
     inside(images, rel_path)
-    txt, xmp = (inside(images, str(Path(rel_path).with_suffix(suffix))) for suffix in (".txt", ".xmp"))
+    try:
+        sidecars = [Path(rel_path).with_suffix(suffix) for suffix in (".txt", ".xmp")]
+    except ValueError as err:  # "" or ".": inside() takes it as the folder itself, and it has no name to swap a suffix on
+        raise SystemExit(f"rel_path {rel_path!r} names no file; refusing to read it into the tape") from err
+    txt, xmp = (inside(images, str(sidecar)) for sidecar in sidecars)
     text = txt.read_text(errors="replace")[:65536].strip() if txt.is_file() else ""
     keywords, description = parse_xmp(xmp.read_text(errors="replace")[:65536]) if xmp.is_file() else ([], "")
     if not txt.is_file() and not xmp.is_file():
@@ -367,11 +385,14 @@ def select_from_scan(summary: dict) -> dict:
     recording as from a live select. A scan result's empty keep_reason means kept and a non-empty one
     is why the frame was left out. A result with no keep_reason at all is left out ("unknown"), not
     counted as kept: without curator's selection to say so, the tape does not keep it.
+
+    ``abs_path`` is carried over when the scan has it and left empty when it does not: record() writes
+    every row's own, under the tape's folder, after this.
     """
     rows = []
     for image in summary["results"]:
         reason = image.get("keep_reason", "unknown")
-        rows.append({"rel_path": image["rel_path"], "abs_path": image["abs_path"], "kept": reason == "", "keep_reason": reason})
+        rows.append({"rel_path": image["rel_path"], "abs_path": image.get("abs_path", ""), "kept": reason == "", "keep_reason": reason})
     return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["kept"]), "rows": rows}
 
 
@@ -422,6 +443,9 @@ def rederive_veils(args: argparse.Namespace) -> None:
     # Built beside the old veils and swapped in only once every image has its veils, so a missing
     # or broken image leaves the tape as it was.
     fresh, old = out / "veils.tmp", out / "veils.old"
+    if old.exists() and not (out / "veils").exists():
+        # A swap died between its two renames: `veils.old` holds the only veils. Put them back before anything else.
+        os.replace(old, out / "veils")
     for stale in (fresh, old):
         if stale.exists():
             shutil.rmtree(stale)

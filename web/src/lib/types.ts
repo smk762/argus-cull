@@ -105,7 +105,8 @@ export type NudeNetLabel = (typeof NUDENET_LABELS)[number];
 /**
  * Classes the exposed score starts from, and the sidebar's starting selection. A copy of argus-cortex's
  * DEFAULT_EXPOSED_LABELS, which owns the set: the select request always names the set it filters on rather
- * than leaving it to the server's default, so a drift here cannot change what a keep set reads.
+ * than leaving it to the server's default, so a drift here cannot change what a keep set reads. The wire
+ * schema carries no default to compare with, so taxonomyCopies.test.ts holds this copy to curator's pinned docs.
  */
 export const EXPOSED_LABELS = [
   "BUTTOCKS_EXPOSED",
@@ -128,7 +129,10 @@ export const SUGGESTIVE_LABELS = [
 export const CONTENT_RATINGS = ["safe", "suggestive", "explicit"] as const;
 export type ContentRating = (typeof CONTENT_RATINGS)[number];
 
-/** SingGuard's default policy, addressed by letter the way `--guard-rules` accepts. */
+/**
+ * SingGuard's default policy, addressed by letter the way `--guard-rules` accepts. Display names for letters
+ * the curator sends: taxonomyCopies.test.ts holds them to the rules table in curator's pinned policy page.
+ */
 export const GUARD_RULES = [
   { id: "A", label: "A. Sexual Content Risk" },
   { id: "B", label: "B. Real-World Crimes & Public Safety" },
@@ -401,9 +405,11 @@ export type GarmentConfig = Filled<Wire.GarmentConfig, "enabled" | "min_conf">;
 
 /**
  * The scan's target profile as the curator sends it. argus-cortex owns the taxonomy
- * (`argus_cortex.taxonomy`, `taxonomy-schema.json`); cull does not restate its literals,
- * so a category cortex adds (as it did `concept`) passes through, and code that
- * reads one compares it with the names it knows.
+ * (`argus_cortex.taxonomy`, `taxonomy-schema.json`); cull does not restate the target
+ * styles and categories, so one cortex adds (as it did `concept`) passes through, and
+ * code that reads one compares it with the names it knows. The lists the page does keep
+ * (poses, ages, garments, NudeNet classes and the rest, above) are the values its filters
+ * offer: wire.ts fails the typecheck when one differs from the generated wire union.
  */
 export type TargetProfile = Override<Wire.TargetProfile, { target_style?: string; target_category?: string }>;
 

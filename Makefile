@@ -19,6 +19,7 @@ web-check:
 # end is what the schema changed: fix it in the same PR.
 COMMIT ?= $(shell gh api repos/smk762/argus-curator/commits/dev --jq .sha)
 sync-curator:
+	$(if $(strip $(COMMIT)),,$(error COMMIT is empty: gh could not read the dev HEAD of argus-curator. Sign in with gh or pass COMMIT=<sha>))
 	uv venv -q --clear --python 3.12 .venv-curator
 	VIRTUAL_ENV=.venv-curator uv pip install -q "argus-curator @ git+https://github.com/smk762/argus-curator@$(COMMIT)"
 	.venv-curator/bin/python scripts/check_fixture.py
