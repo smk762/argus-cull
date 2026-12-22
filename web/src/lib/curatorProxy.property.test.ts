@@ -177,7 +177,12 @@ describe("sameOrigin: a write must come from this page", () => {
   });
 });
 
-const segment = fc.oneof(fc.constantFrom("scan", "scans", "folder", "stream", "purge", "export", "cancel", "delete", "select", "abc-123", "..", "", " ", "scan\n", "%2F", "SCAN"), fc.string({ maxLength: 6 }));
+const segment = fc.oneof(
+  fc.constantFrom("scan", "scans", "folder", "stream", "purge", "export", "cancel", "delete", "select", "abc-123", "", " ", "scan\n", "%2F", "SCAN"),
+  // Dot segments as a URL parser reads them, and near misses that are ordinary ids.
+  fc.constantFrom(".", "..", "%2e", "%2E%2e", ".%2e", "%2e.", ".\t.", "..\n", " ..", ".. ", "..\\x", "a\\b", "...", "..a", "%2e%2e%2e", ".%2f"),
+  fc.string({ maxLength: 6 }),
+);
 const anyPath = fc.oneof(
   fc.array(segment, { maxLength: 5 }).map((parts) => `/${parts.join("/")}`),
   fc.array(segment, { maxLength: 5 }).map((parts) => parts.join("/")),
@@ -185,21 +190,36 @@ const anyPath = fc.oneof(
 );
 const method = fc.constantFrom("POST", "DELETE", "GET", "PUT", "PATCH", "HEAD", "OPTIONS", "post", "delete", "POST ", "");
 
+/** A segment `new URL()` would resolve away, or split: `.` or `..` (plain or as %2e, once the characters it drops
+are gone), or anything with a backslash, which it reads as a slash. Such a segment is no scan id. */
+function resolvedAway(part: string): boolean {
+  const read = [...part]
+    .filter((ch) => ch > " ")
+    .join("")
+    .split(/%2e/i)
+    .join(".");
+  return part.includes("\\") || read === "." || read === "..";
+}
+
 /** The routes the page writes to, restated by path segment: ADR-0011's list. */
 function listedRoute(verb: string, route: string): boolean {
   const parts = route.split("/");
   if (parts[0] !== "" || parts.length < 3) return false;
   const [, first, second, third] = parts;
-  if (verb === "DELETE") return parts.length === 3 && first === "scan" && second !== "";
+  const scanId = second !== "" && !resolvedAway(second);
+  if (verb === "DELETE") return parts.length === 3 && first === "scan" && scanId;
   if (verb !== "POST") return false;
   if (parts.length === 3) return (first === "scans" && second === "purge") || (first === "export" && second === "stream");
-  if (parts.length !== 4 || first !== "scan" || second === "") return false;
+  if (parts.length !== 4 || first !== "scan" || !scanId) return false;
   return ["cancel", "delete", "select"].includes(third) || (second === "folder" && third === "stream");
 }
 
+/** A scan id as the curator makes them, and never a dot segment. */
+const scanIdText = fc.stringMatching(/^[A-Za-z0-9_.-]{1,12}$/).filter((id) => id !== "." && id !== "..");
+
 describe("isProxiedWrite: not an open relay to the curator", () => {
   it("takes no action on a scan but cancel, delete and select", () => {
-    const id = fc.stringMatching(/^[A-Za-z0-9_.-]{1,12}$/);
+    const id = scanIdText;
     const action = fc.oneof(fc.constantFrom("export", "purge", "stream", "folder", "scan", "Cancel", "DELETE", "selects", "xselect", "cancel.json", "select%2F", ""), fc.string({ maxLength: 8 }));
     fc.assert(
       fc.property(id, action, (scan, word) => {
@@ -219,8 +239,34 @@ describe("isProxiedWrite: not an open relay to the curator", () => {
     );
   });
 
+  it("takes no scan route whose id the sender's URL parser would resolve away", () => {
+    // The sender builds its request with new URL(): there `/scan/../cancel` is `/cancel` and `DELETE /scan/..` is
+    // `DELETE /`, neither of them a route on ADR-0011's list.
+    const dots = fc.constantFrom(".", "..", "%2e", "%2E", "%2e%2e", ".%2E", "%2e.");
+    // Tabs and newlines the parser drops wherever they are. (A space it trims only at the very end of a URL, where
+    // `DELETE /scan/.. ` is `DELETE /` again; isProxiedWrite refuses a spaced dot segment anywhere.)
+    const dropped = fc.constantFrom("", "\t", "\n", "\r");
+    const dotSegment = fc.tuple(dropped, dots, dropped).map(([before, dot, after]) => `${before}${dot}${after}`);
+    fc.assert(
+      fc.property(fc.oneof(dotSegment, fc.constantFrom(".\t.", "..\\", "..\\cancel", "a\\..\\..\\health")), fc.constantFrom("cancel", "delete", "select"), (id, action) => {
+        expect(isProxiedWrite("DELETE", `/scan/${id}`)).toBe(false);
+        expect(isProxiedWrite("POST", `/scan/${id}/${action}`)).toBe(false);
+        // What the route is spared: the parser turns the id into another path altogether.
+        expect(new URL(`http://curator.test/scan/${id}/${action}`).pathname).not.toMatch(/^\/scan\/[^/]+\/(?:cancel|delete|select)$/);
+      }),
+    );
+  });
+
+  it("takes no scan route whose id is a dot segment once a trailing space is trimmed", () => {
+    for (const id of [".. ", ". ", " ..", "%2e%2e "]) {
+      expect(isProxiedWrite("DELETE", `/scan/${id}`), JSON.stringify(id)).toBe(false);
+      expect(isProxiedWrite("POST", `/scan/${id}/cancel`), JSON.stringify(id)).toBe(false);
+    }
+    expect(new URL("http://curator.test/scan/.. ").pathname).toBe("/");
+  });
+
   it("accepts each listed route, and none of them with anything added", () => {
-    const id = fc.stringMatching(/^[A-Za-z0-9_.-]{1,12}$/);
+    const id = scanIdText;
     const routes = id.chain((scan) =>
       fc.constantFrom<[string, string]>(
         ["POST", "/scan/folder/stream"],

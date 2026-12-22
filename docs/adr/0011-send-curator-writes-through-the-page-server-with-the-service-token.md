@@ -54,6 +54,11 @@ over plain http unless the host is loopback or listed in `ARGUS_PLAIN_HTTP_KEY_H
 - Bad: `argus-curator:8101` is not loopback, so the allow-list sends the write token in cleartext on the compose
   network. Anything that can see that network can read it. The entry is that compose DNS name only. TLS between the
   page and the curator would remove the need for it.
+  What limits it until then: that network is this compose project's own default network. `docker-compose.yaml`
+  declares no `networks:` key and no `network_mode`, so only the services in that file join it, none of it is
+  shared with another project or the host, and the hop never leaves this machine
+  (`scripts/test_compose_exposure.py` fails if the file gains either key). The exception goes when the curator
+  serves TLS, or when the two services share a Unix socket instead of a port.
 - Bad: the web server reads the token from its environment only, not the suite file, so an operator sets it in
   `.env`. A curator named by `NEXT_PUBLIC_CURATOR_URL` other than the bundled one needs `ARGUS_CURATOR_URL` set to
   match.

@@ -31,8 +31,21 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, RegExp]> = [
   ["DELETE", /^\/scan\/[^/]+$/],
 ];
 
+/** True when *id* can name a scan: one path segment the sender's `new URL()` leaves as one segment of its own.
+
+That parser resolves `.` and `..`, written plainly or as `%2e`, after dropping tabs and newlines and trimming
+control characters and spaces, and it reads a backslash as a slash. So `/scan/../cancel` would reach the curator as
+`/cancel`, and `DELETE /scan/..` as `DELETE /`: routes outside the list, with the token. */
+function isScanId(id: string): boolean {
+  if (id.includes("\\")) return false;
+  const read = id.replace(/[\u0000-\u0020]/g, "").replace(/%2e/gi, ".");
+  return read !== "." && read !== "..";
+}
+
 export function isProxiedWrite(method: string, path: string): boolean {
-  return WRITE_ROUTES.some(([m, pattern]) => m === method && pattern.test(path));
+  if (!WRITE_ROUTES.some(([m, pattern]) => m === method && pattern.test(path))) return false;
+  const [, first, second] = path.split("/");
+  return first !== "scan" || isScanId(second);
 }
 
 /** Where the browser sends a curator write: this page's own server. */

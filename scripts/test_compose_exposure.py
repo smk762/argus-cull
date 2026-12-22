@@ -105,13 +105,25 @@ class ComposeExposure(unittest.TestCase):
     def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
         self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
 
-    def test_the_readme_says_the_default_curator_url_is_only_for_this_host(self) -> None:
+    def test_the_readme_says_what_publishing_the_ports_exposes(self) -> None:
         text = (ROOT / "README.md").read_text()
-        self.assertIn("works only in a browser on this host", text)
+        # The reads carry the source images: publishing the curator's port hands them to the network, token or not.
         self.assertIn("not token-gated", text)
+        self.assertIn("can fetch every image in the source folder, full size, with no credential", text)
+        # The localhost default follows the page's host (curatorUrl in web/src/lib/types.ts), so a LAN page works unbuilt.
+        self.assertNotIn("works only in a browser on this host", text)
+        self.assertIn("With a localhost value the host follows the page", text)
+
+    def test_the_cleartext_token_hop_stays_on_the_projects_own_network(self) -> None:
         adr = (ROOT / "docs/adr/0011-send-curator-writes-through-the-page-server-with-the-service-token.md").read_text()
         self.assertIn("cleartext", adr)
         self.assertIn("argus-curator:8101", adr)
+        # The compensating control ADR 0011 records: no service joins a network another project or the host is on.
+        self.assertIn("this compose project's own default network", adr)
+        compose = (ROOT / "docker-compose.yaml").read_text()
+        keys = [line.split("#", 1)[0].strip() for line in compose.splitlines()]
+        for key in ("networks:", "network_mode:"):
+            self.assertFalse([line for line in keys if line.startswith(key)], f"docker-compose.yaml sets {key} see ADR 0011")
 
     def test_the_browsers_curator_url_follows_the_published_port(self) -> None:
         self.assertIn("NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}\n", BLOCKS["web"])
