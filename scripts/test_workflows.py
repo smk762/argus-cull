@@ -12,7 +12,10 @@ Text checks, like test_compose_labels.py: no YAML parser needed.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import textwrap
 import unittest
 from pathlib import Path
 
@@ -49,6 +52,19 @@ class CuratorDrift(unittest.TestCase):
         self.assertNotIn("secrets.", block)
         self.assertNotIn(": write", block)
         self.assertIn("persist-credentials: false", block)
+
+    def test_the_read_token_reaches_only_the_step_that_calls_gh_never_curators_code(self) -> None:
+        head, *steps = self.blocks["record"].split("\n      - ")
+        # Not on the job: its env reaches every step, the ones that run the freshly installed curator included.
+        self.assertNotIn("github.token", head)
+        holders = [step for step in steps if "github.token" in step]
+        self.assertEqual([step.split("\n", 1)[0] for step in holders], ["id: compare"])
+        for step in steps:
+            if "pip install" in step or "record_fixture.py" in step or "check_fixture.py" in step or "npm " in step:
+                self.assertNotIn("GH_TOKEN", step)
+                self.assertNotIn("github.token", step)
+        # Nothing else in the job calls gh, so nothing else needs it.
+        self.assertEqual([step.split("\n", 1)[0] for step in steps if re.search(r"\bgh (api|pr|issue|auth)\b", step)], ["id: compare"])
 
     def test_the_writing_job_never_runs_curator_and_stages_only_the_patch(self) -> None:
         writers = [name for name, block in self.blocks.items() if ": write" in block]
@@ -121,6 +137,28 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("exit 1", compare[check:].split("fi\n", 1)[0])
         self.assertLess(check, compare.index('echo "head=$head"'))
 
+    def test_the_recorded_commit_must_be_a_commit_sha(self) -> None:
+        compare = self.blocks["record"].split("id: compare", 1)[1].split("\n      - ", 1)[0]
+        check = compare.index('[[ "$recorded" =~ ^[0-9a-f]{40}$ ]]')
+        self.assertIn("exit 1", compare[check:].split("fi\n", 1)[0])
+        # Before it is handed on, and before it is compared with the head.
+        self.assertLess(check, compare.index('echo "recorded=$recorded"'))
+        self.assertLess(check, compare.index('if [ "$recorded" = "$head" ]'))
+
+    def test_a_record_with_no_commit_stops_the_compare_step(self) -> None:
+        # The step's own check, run by bash on what jq makes of a missing or malformed record.
+        compare = self.blocks["record"].split("id: compare", 1)[1].split("\n      - ", 1)[0]
+        script = textwrap.dedent(compare.split("run: |\n", 1)[1])
+        guard = script.split("head=$(gh api", 1)[0]
+        self.assertIn('recorded=$(jq -r .commit sync/argus-curator.json)', guard)
+        guard = guard.replace("recorded=$(jq -r .commit sync/argus-curator.json)", "")
+        for recorded, code in (("", 1), ("null", 1), ("f6e96c0", 1), ("F" * 40, 1), ("0123456789abcdef0123456789abcdef01234567", 0)):
+            with self.subTest(recorded=recorded):
+                done = subprocess.run(["bash", "-c", guard], env={"PATH": os.environ["PATH"], "recorded": recorded}, capture_output=True, text=True)
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                if code:
+                    self.assertIn("not a commit SHA", done.stdout)
+
     def test_the_sync_branch_is_read_with_a_token_and_a_failed_read_stops_the_run(self) -> None:
         compare = self.blocks["record"].split("id: compare", 1)[1].split("\n      - ", 1)[0]
         self.assertNotIn("git fetch", compare)
@@ -154,6 +192,13 @@ class Ci(unittest.TestCase):
         self.assertIn("NO_SECRETS: ${{ github.event.pull_request.head.repo.fork || github.event.pull_request.user.login == 'dependabot[bot]' }}", self.web)
         self.assertIn("OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}", self.web)
 
+
+    def test_bombadil_is_served_a_copy_of_the_build_never_the_build(self) -> None:
+        job = jobs((WORKFLOWS / "ci.yml").read_text())["bombadil"]
+        # instrumentable.mjs strips the CSP from the copy it is given second; `out` is what a deploy would upload.
+        self.assertIn("build-command: npm run build:pages && node bombadil/instrumentable.mjs out out-bombadil\n", job)
+        self.assertIn("serve-dir: out-bombadil\n", job)
+        self.assertNotRegex(job, r"serve-dir: out\s")
 
     def test_the_generated_wire_types_are_checked(self) -> None:
         self.assertLess(self.web.index("npm run wire:check"), self.web.index("npm run typecheck"))

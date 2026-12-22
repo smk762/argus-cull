@@ -114,16 +114,17 @@ jobs:
   # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
   # drives a browser around the static demo (the committed tape, no curator) at random for 3
   # minutes and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
-  # then bombadil/instrumentable.mjs, which takes out the CSP <meta> Bombadil's script rewriting
-  # trips over and switches off links that leave the origin. Not required yet: continue-on-error
+  # then bombadil/instrumentable.mjs, which copies it to out-bombadil without the CSP <meta>
+  # Bombadil's script rewriting trips over and with links that leave the origin switched off. The
+  # run is served that copy: out itself is never changed. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
   bombadil:
     uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
     with:
       working-directory: web
       node-version: "22"
-      build-command: npm run build:pages && node bombadil/instrumentable.mjs out
-      serve-dir: out
+      build-command: npm run build:pages && node bombadil/instrumentable.mjs out out-bombadil
+      serve-dir: out-bombadil
       specification: bombadil/spec.ts
       time-limit: 3m
       # Matches the devDependency that types the spec.

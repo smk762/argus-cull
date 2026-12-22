@@ -53,16 +53,23 @@ jobs:
       head: ${{ steps.compare.outputs.head }}
       branch: ${{ steps.compare.outputs.branch }}
       ok: ${{ steps.collect.outcome == 'success' }}
-    env:
-      GH_TOKEN: ${{ github.token }}
+    # No GH_TOKEN here: only the compare step calls gh. The steps that install and run curator's commit get no token.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
           persist-credentials: false
       - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           recorded=$(jq -r .commit sync/argus-curator.json)
+          # A missing or malformed record reads as empty or "null", which differs from any head: it must not
+          # pass for drift and put an empty "from" commit in the PR's title, its body and the issue.
+          if ! [[ "$recorded" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sync/argus-curator.json records commit '${recorded}', not a commit SHA."
+            exit 1
+          fi
           head=$(gh api repos/smk762/argus-curator/commits/dev --jq .sha)
           # An odd API answer must not read as "moved" and install, title and push an empty ref.
           if ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then
