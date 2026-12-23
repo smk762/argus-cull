@@ -1,15 +1,37 @@
 // The curator docs importer (scripts/curator-docs.mjs): which images it fetches, and that --check gates them.
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { check, relativeImages } from "../../scripts/curator-docs.mjs";
+import { blobAt, check, relativeImages } from "../../scripts/curator-docs.mjs";
 
 const web = join(__dirname, "..", "..");
 const repoRoot = dirname(web);
 
 describe("curator docs import", () => {
+  it("reads only regular files from curator's commit: a link or a folder is refused, not imported as text", () => {
+    const work = mkdtempSync(join(tmpdir(), "cull-blob-"));
+    try {
+      const git = (...args: string[]) => execFileSync("git", ["-C", work, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args]);
+      git("init", "--quiet");
+      mkdirSync(join(work, "docs"));
+      writeFileSync(join(work, "docs", "cli.md"), "# CLI\n");
+      symlinkSync("../../../etc/hostname", join(work, "docs", "gpu.md"));
+      git("add", "-A");
+      git("commit", "--quiet", "-m", "docs");
+      const commit = git("rev-parse", "HEAD").toString().trim();
+      expect(blobAt(work, commit, "docs/cli.md").toString()).toBe("# CLI\n");
+      expect(() => blobAt(work, commit, "docs/gpu.md")).toThrow(/docs\/gpu\.md is not a regular file at [0-9a-f]{9} \(mode 120000\)/);
+      expect(() => blobAt(work, commit, "docs")).toThrow(/not a regular file .*mode 040000/);
+      expect(() => blobAt(work, commit, "docs/none.md")).toThrow(/no such path/);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
   it("keeps ../ and root-relative images for pull() to resolve as the page does, and drops remote ones", () => {
     const md = "![plot](../assets/plot.png) ![badge](https://img.example/b.svg) ![abs](/x.png) <img src='diagram.svg'>";
     expect(relativeImages(md)).toEqual(["../assets/plot.png", "/x.png", "diagram.svg"]);
