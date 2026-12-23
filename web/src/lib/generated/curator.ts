@@ -1,4 +1,4 @@
-// Generated from smk762/argus-curator@a277df451 (0.21.1.dev185+ga277df451) schema/curator-wire.schema.json.
+// Generated from smk762/argus-curator@eb4b56dfd (0.21.1.dev191+geb4b56dfd) schema/curator-wire.schema.json.
 // Do not edit: `make sync-curator` moves the pin, `npm run wire:types` regenerates.
 
 export interface CuratorWire {
@@ -223,8 +223,10 @@ export interface ConsentConfig {
  *
  * Recorded beside a source as ``<image>.crop.json`` (``{"left": .., "top": ..,
  * "right": .., "bottom": ..}``) or passed inline in :class:`CropConfig`. A box
- * must lie inside the frame and be non-empty; one that does not makes the
- * image a ``crop:`` reject rather than letting it through uncropped.
+ * must lie inside the frame and be non-empty (``right > left`` and ``bottom > top``);
+ * JSON Schema cannot compare sibling fields, so validators and scanners enforce
+ * the non-empty rule and make a box that breaks it a ``crop:invalid`` reject
+ * rather than letting it through uncropped.
  */
 export interface CropBox {
   bottom: number;
