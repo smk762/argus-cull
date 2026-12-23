@@ -116,11 +116,14 @@ describe("parseView and serializeView, over generated queries and views", () => 
       fc.property(query, fc.constantFrom(...KEYS), fc.boolean(), (search, key, first) => {
         const params = new URLSearchParams(search);
         fc.pre(!params.has(key));
-        const blank = first ? `${key}=&${search}` : `${params.toString()}&${key}=`;
+        // URLSearchParams drops one leading "?" and only at the very start: put after the blank key it would
+        // turn the first key into "?scan", so it is taken off before the key goes in front.
+        const blank = first ? `${key}=&${search.replace(/^\?/, "")}` : `${params.toString()}&${key}=`;
         expect(read(blank)).toEqual(read(first ? search : params.toString()));
       }),
       // Pinned: a blank cropcut read as the smallest cut, 1%, where every other blank number reads as unset.
-      { examples: [["crop=detect", "cropcut", false]] },
+      // And a query that starts with "?", which the blank key in front must not hide.
+      { examples: [["crop=detect", "cropcut", false], ["?scan=x", "page", true]] },
     );
   });
 

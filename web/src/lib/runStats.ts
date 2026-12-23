@@ -352,8 +352,9 @@ export function runStats(
       faces_measured: faceAges.length,
       mean_years: faceAges.length > 0 ? round(faceAges.reduce((sum, age) => sum + age, 0) / faceAges.length) : null,
       median_years: faceAges.length > 0 ? round(median(faceAges) as number) : null,
-      min_years: faceAges.length > 0 ? round(Math.min(...faceAges)) : null,
-      max_years: faceAges.length > 0 ? round(Math.max(...faceAges)) : null,
+      // Not Math.min(...faceAges): one argument per face in the scan overflows the stack on a large folder.
+      min_years: faceAges.length > 0 ? round(faceAges.reduce((least, age) => Math.min(least, age))) : null,
+      max_years: faceAges.length > 0 ? round(faceAges.reduce((most, age) => Math.max(most, age))) : null,
       frames_under_18: under18,
       frames_minor_exposed: minorExposed,
       frames_under_18_not_exposed: under18 - minorExposed,
