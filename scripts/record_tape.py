@@ -263,15 +263,17 @@ def read_caption(images: Path, rel_path: str) -> dict | None:
     # The image's own suffix swapped, as web/src/lib/captionStore.ts does: portrait.v2.jpg -> portrait.v2.txt.
     # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
     # would publish another file's text in captions.json.
-    inside(images, rel_path)
+    image = inside(images, rel_path)
     try:
         sidecars = [Path(rel_path).with_suffix(suffix) for suffix in (".txt", ".xmp")]
     except ValueError as err:  # "" or ".": inside() takes it as the folder itself, and it has no name to swap a suffix on
         raise SystemExit(f"rel_path {rel_path!r} names no file; refusing to read it into the tape") from err
-    txt, xmp = (inside(images, str(sidecar)) for sidecar in sidecars)
-    text = read_head(txt).strip() if txt.is_file() else ""
-    keywords, description = parse_xmp(read_head(xmp)) if xmp.is_file() else ([], "")
-    if not txt.is_file() and not xmp.is_file():
+    # A rel_path that itself ends in .txt or .xmp swaps to its own name: the file is not its own sidecar, and its
+    # bytes are not a caption.
+    txt, xmp = (path if path != image and path.is_file() else None for path in (inside(images, str(sidecar)) for sidecar in sidecars))
+    text = read_head(txt).strip() if txt else ""
+    keywords, description = parse_xmp(read_head(xmp)) if xmp else ([], "")
+    if not txt and not xmp:
         return None
     return {"text": "\n".join(part for part in (text, description) if part), "keywords": keywords}
 

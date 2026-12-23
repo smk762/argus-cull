@@ -7,6 +7,7 @@ about each one. Its own script runs here, against a stand-in suite file.
 
 from __future__ import annotations
 
+import itertools
 import os
 import subprocess
 import sys
@@ -22,22 +23,33 @@ BLOCK = compose_labels.services(compose_labels.COMPOSE.read_text()).get("suite-d
 SUITE_FILE = "/etc/argus/suite.env"
 
 
+def block_script(block: str) -> str:
+    """The `|` block scalar under a service's command, as python gets it.
+
+    As YAML reads it: the first non-blank line after `- |` sets the indent (a blank line has none to give), and
+    the scalar ends at the first non-blank line indented less, whatever follows that line."""
+    lines = block.splitlines()
+    body = lines[next(i for i, line in enumerate(lines) if line.strip() == "- |") + 1 :]
+    first = next((line for line in body if line.strip()), "")
+    indent = len(first) - len(first.lstrip())
+    inside = itertools.takewhile(lambda line: not line.strip() or len(line) - len(line.lstrip()) >= indent, body)
+    return "\n".join(line[indent:] for line in inside)
+
+
 def script() -> str:
-    """The `|` block under the service's command, as python gets it."""
-    lines = BLOCK.splitlines()
-    start = next(i for i, line in enumerate(lines) if line.strip() == "- |") + 1
-    indent = len(lines[start]) - len(lines[start].lstrip())
-    return "\n".join(line[indent:] for line in lines[start:] if not line.strip() or len(line) - len(line.lstrip()) >= indent)
+    return block_script(BLOCK)
 
 
-def run(suite: str | None, **env: str) -> subprocess.CompletedProcess[str]:
+def run(suite: str | None, *, at: str | None = None, **env: str) -> subprocess.CompletedProcess[str]:
+    """The one-shot's script, reading a stand-in suite file; *at* names a path to read in its place."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "suite.env"
         if suite is not None:
             path.write_text(suite)
         code = script()
         assert f'Path("{SUITE_FILE}")' in code
-        return subprocess.run([sys.executable, "-c", code.replace(f'Path("{SUITE_FILE}")', f"Path({str(path)!r})")], env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True)
+        stand_in = at if at is not None else repr(str(path))
+        return subprocess.run([sys.executable, "-c", code.replace(f'Path("{SUITE_FILE}")', f"Path({stand_in})")], env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True)
 
 
 class SuiteDetectors(unittest.TestCase):
@@ -77,10 +89,30 @@ class SuiteDetectors(unittest.TestCase):
         # `docker compose up --wait` exits 1 when a one-shot no service depends on has exited, even with 0.
         curator = compose_labels.services(compose_labels.COMPOSE.read_text())["argus-curator"]
         self.assertIn("      suite-detectors:\n        condition: service_completed_successfully\n        required: false\n", curator)
-        # It can only finish with 0: the one exit it names is 0, and nothing in it raises past the read.
-        self.assertEqual([line.strip() for line in script().splitlines() if "exit(" in line][0].split("#")[0].strip(), "sys.exit(0)")
-        self.assertEqual(script().count("exit("), 1)
+        # It can only finish with 0: it names no exit, and everything after the import sits under one try.
+        self.assertNotIn("exit(", script())
+        self.assertEqual([line for line in script().splitlines()[1:] if line and not line[0].isspace()], ["try:", "except OSError:", "except Exception as err:  # it only warns: curator waits for this to exit 0, so nothing in it may stop the start"])
         self.assertEqual(run("ARGUS_ERAX_URL=\x00\xff not text \n", ERAX="").returncode, 0)
+
+    def test_a_failure_the_script_did_not_foresee_still_exits_0_and_names_only_its_kind(self) -> None:
+        # Any error that is not an OSError stands in for one: here the path itself fails to evaluate. Uncaught,
+        # that is exit 1, and curator, which waits for this service to complete successfully, would not start.
+        ran = run(None, at="1 / 0")
+        self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
+        self.assertEqual(ran.stderr, "suite-detectors: could not check /etc/argus/suite.env (ZeroDivisionError)\n")
+
+
+class BlockScript(unittest.TestCase):
+    """block_script reads a `|` block as YAML does, so the tests above run the script compose runs."""
+
+    def test_a_blank_first_line_does_not_set_the_indent(self) -> None:
+        block = "    command:\n      - python\n      - -c\n      - |\n\n        import sys\n        if True:\n            sys.exit(0)\n"
+        self.assertEqual(block_script(block), "\nimport sys\nif True:\n    sys.exit(0)")
+
+    def test_the_block_ends_at_the_first_line_indented_less(self) -> None:
+        # The healthcheck's list sits as deep as the script: only the dedent before it says the script is over.
+        block = "    command:\n      - -c\n      - |\n        import sys\n\n        sys.exit(0)\n    healthcheck:\n      test:\n        - CMD\n        - true\n"
+        self.assertEqual(block_script(block), "import sys\n\nsys.exit(0)")
 
 
 if __name__ == "__main__":

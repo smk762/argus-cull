@@ -6,6 +6,9 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Fixed
 
+- The `suite-detectors` one-shot exits 0 whatever goes wrong in it, so it can never stop curator from starting: a failure it did not foresee prints its kind and is passed over.
+- `scripts/record_tape.py` no longer reads a file listed as `notes.txt` or `scan.xmp` as its own caption sidecar.
+- `make pages` stops when `TAPE_DIR` is not under `web/public/`, instead of building a page that loads a tape the export does not hold.
 - The daily Curator drift run opens an issue when it fails before it knows whether curator moved, and no longer opens a new issue every day when it cannot list the open ones.
 - `curator-docs.mjs --pull` refuses a doc, image or schema that is a symlink or a folder in curator, instead of importing the link's target path as the file's text. The drift run's `record` job refuses a symlink in its patch, as `publish` does.
 

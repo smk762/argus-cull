@@ -45,7 +45,9 @@ Compose runs a one-shot, `suite-detectors`, beside the stack. It mounts `/etc/ar
 with the suite file's group (gid 8120). It gets, for each of the three detectors, what `.env` or the shell names
 (empty when the bundled default applies). For each one left empty it looks in the suite file for curator's variable
 or the suite-wide one, and prints one warning that names the variable and says to put it in `.env`. It prints names,
-never values. It always exits 0. Curator waits for it to finish, for two reasons that have nothing to do with
+never values. It always exits 0: the whole check runs under one `try`, a suite file that is missing or unreadable
+is passed over in silence, and any other failure prints its kind (never its message) and is passed over too.
+`scripts/test_compose_suite_detectors.py` runs the script with such a failure. Curator waits for it to finish, for two reasons that have nothing to do with
 its answer: `docker compose up --wait` fails on a one-shot that no service depends on, and `docker compose up
 argus-curator` would otherwise skip it. With no suite file, or one it may not read, it says
 nothing. The precedence itself does not change.

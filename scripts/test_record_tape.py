@@ -60,6 +60,19 @@ class ReadCaptionTest(unittest.TestCase):
             (images / "portrait.txt").write_text("portrait.jpg's caption")
             self.assertIsNone(record_tape.read_caption(images, "portrait.v1.jpg"))
 
+    def test_a_file_is_never_read_as_its_own_sidecar(self) -> None:
+        # A scan can list notes.txt or scan.xmp as an image: swapping the suffix gives the file itself back.
+        with tempfile.TemporaryDirectory() as tmp:
+            images = Path(tmp)
+            (images / "notes.txt").write_text("the file's own bytes, not a caption")
+            (images / "scan.xmp").write_text("<dc:description>the file's own bytes</dc:description>")
+            self.assertIsNone(record_tape.read_caption(images, "notes.txt"))
+            self.assertIsNone(record_tape.read_caption(images, "scan.xmp"))
+            # The other sidecar is still the file's caption.
+            (images / "scan.txt").write_text("a caption for scan.xmp")
+            self.assertEqual(record_tape.read_caption(images, "scan.xmp"), {"text": "a caption for scan.xmp", "keywords": []})
+            self.assertEqual(record_tape.read_caption(images, "scan.txt"), {"text": "the file's own bytes", "keywords": []})
+
     def test_a_rel_path_that_names_no_file_is_refused_with_a_message(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             for rel in ("", "."):

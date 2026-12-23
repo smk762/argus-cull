@@ -34,5 +34,25 @@ class SyncCuratorTest(unittest.TestCase):
         self.assertIn(f"record_fixture.py --commit {sha}", done.stdout)
 
 
+@unittest.skipUnless(shutil.which("make"), "needs make")
+class PagesTest(unittest.TestCase):
+    def test_a_tape_dir_outside_web_public_stops_the_export(self) -> None:
+        # The tape URL is TAPE_DIR with web/public/ taken off: any other path would be passed on whole, and the
+        # page would be built to load a tape that is not in the export.
+        for tape_dir in ("/srv/tapes/demo", "tape/sample", "web/publicity/data-tape", "web/public"):
+            with self.subTest(tape_dir=tape_dir):
+                done = dry_run("pages", f"TAPE_DIR={tape_dir}")
+                self.assertNotEqual(done.returncode, 0, done.stdout)
+                self.assertIn("not under web/public/", done.stderr)
+                self.assertNotIn("npm run build:pages", done.stdout)
+
+    def test_a_tape_dir_under_web_public_gives_its_url(self) -> None:
+        for tape_dir, url in (("web/public/data-tape", "/data-tape"), ("web/public/tapes/demo", "/tapes/demo")):
+            with self.subTest(tape_dir=tape_dir):
+                done = dry_run("pages", f"TAPE_DIR={tape_dir}")
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn(f"NEXT_PUBLIC_CULL_TAPE_URL={url} npm run build:pages", done.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
