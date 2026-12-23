@@ -8,6 +8,8 @@ name: Curator drift
 # issue instead. The same PR re-imports curator's docs and wire schema at the new commit
 # and regenerates the page's wire types from it. A PR opened with the job's token runs no CI,
 # so the typecheck runs here: a schema change the page doesn't fit opens the issue, not a PR.
+# If the run fails before it knows whether curator moved (the record names no commit, the API
+# gives no HEAD, the sync branch cannot be read), `alert` opens an issue for that instead.
 #
 # Three jobs, so curator's code never runs beside a secret or a write token. `record`
 # installs and runs the new curator commit with a read-only token and no secrets,
@@ -136,6 +138,14 @@ jobs:
           # Nothing outside SYNC_PATHS changed (checked above), so this stages SYNC_PATHS alone. Named one by
           # one, a path the sync has not created yet (curator docs with no images) would fail the add.
           git add -A -- .
+          # A link is staged as a link, never as the file it points to, and publish refuses one. Refused here
+          # too, so it stops in the job that made it and never reaches the job that can write.
+          links=$(git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 ' || true)
+          if [ -n "$links" ]; then
+            echo "::error::The sync staged a symlink:"
+            echo "$links"
+            exit 1
+          fi
           git diff --cached --binary > sync.patch
       - if: steps.collect.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -284,10 +294,46 @@ jobs:
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"
-          if gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length' | grep -qv '^0$'; then
+          # A list that fails (rate limit, auth, network) prints no count. That is not "no issue open": opening
+          # one then would open another every day for the same commit.
+          if ! open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length') || ! [[ "$open" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not list the open issues, so none was opened: '${open}'"
+            exit 1
+          fi
+          if [ "$open" != 0 ]; then
             echo "An issue for ${HEAD_SHA:0:9} is already open."
             exit 0
           fi
           gh issue create --title "$title" --body "argus-curator's \`dev\` moved from ${RECORDED:0:9} to ${HEAD_SHA:0:9}: https://github.com/smk762/argus-curator/compare/${RECORDED}...${HEAD_SHA}
 
           ${WHY} (${RUN}). Run \`make sync-curator\` locally, fix what it reports, and open the PR by hand."
+
+  # publish runs only once the compare step has said curator moved. A run that fails before that (the record
+  # names no commit, the API gives no HEAD, the sync branch cannot be read, the checkout fails) would otherwise
+  # leave only a red run, every day, that nobody is told about. Runs nothing from the repo and installs nothing.
+  alert:
+    needs: record
+    if: always() && needs.record.result == 'failure' && needs.record.outputs.moved != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          # No checkout here, so gh has no git remote to read the repo from.
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Curator drift check failed"
+          # As in publish: a list that fails is not "no issue open".
+          if ! open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length') || ! [[ "$open" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not list the open issues, so none was opened: '${open}'"
+            exit 1
+          fi
+          if [ "$open" != 0 ]; then
+            echo "An issue for a failed drift check is already open."
+            exit 0
+          fi
+          gh issue create --title "$title" --body "The daily Curator drift run failed before it could tell whether argus-curator's \`dev\` has moved (${RUN}): \`sync/argus-curator.json\` names no commit, the API gave no HEAD for curator's \`dev\`, or the \`sync/curator\` branch could not be read. Until it is fixed no sync PR opens.
+
+          The run's log names which. Close this issue once a run passes."

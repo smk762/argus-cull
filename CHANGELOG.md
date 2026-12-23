@@ -4,6 +4,11 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Fixed
+
+- The daily Curator drift run opens an issue when it fails before it knows whether curator moved, and no longer opens a new issue every day when it cannot list the open ones.
+- `curator-docs.mjs --pull` refuses a doc, image or schema that is a symlink or a folder in curator, instead of importing the link's target path as the file's text. The drift run's `record` job refuses a symlink in its patch, as `publish` does.
+
 ## [0.8.0] - 2026-12-21
 
 **Upgrading a deployment:** compose builds curator 0.28.0 (Python 3.13, argus-cortex 0.23), so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). Curator now refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value at start, and refuses a world-writable GPU lock directory or leftover `0666` `argus-gpu.lock` (delete any old one). A `.env` that sets `RETINA_TAG` keeps that pin.

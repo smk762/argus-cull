@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import tempfile
 import textwrap
 import unittest
 from pathlib import Path
@@ -68,11 +69,13 @@ class CuratorDrift(unittest.TestCase):
 
     def test_the_writing_job_never_runs_curator_and_stages_only_the_patch(self) -> None:
         writers = [name for name, block in self.blocks.items() if ": write" in block]
-        self.assertEqual(writers, ["publish"])
+        # alert writes issues only, and runs nothing from the repo (its own test below).
+        self.assertEqual(writers, ["publish", "alert"])
+        for name in writers:
+            self.assertNotIn("pip install", self.blocks[name], name)
+            self.assertNotIn("curator-docs.mjs --pull", self.blocks[name], name)
+            self.assertNotIn("git add", self.blocks[name], name)
         block = self.blocks["publish"]
-        self.assertNotIn("pip install", block)
-        self.assertNotIn("curator-docs.mjs --pull", block)
-        self.assertNotIn("git add", block)
         self.assertIn("git apply --index", block)
         # The deny-list reaches the opsec gate here, and only here.
         self.assertEqual(self.text.count("secrets.OPSEC_DENYLIST"), 1)
@@ -191,6 +194,72 @@ class CuratorDrift(unittest.TestCase):
         issue = self.blocks["publish"].rsplit("\n      - ", 1)[1]
         self.assertIn("gh issue create", issue)
         self.assertTrue(issue.startswith("if: always() && ("), issue.split("\n", 1)[0])
+
+    def issue_step(self, job: str, listed: str) -> tuple[int, str, list[str]]:
+        """Run *job*'s issue step with a stand-in `gh`: `gh issue list` prints *listed* ("fail" exits 1 with
+        nothing on stdout). Returns the step's exit code, its output and the gh calls it made."""
+        script = textwrap.dedent(self.blocks[job].rsplit("\n      - ", 1)[1].split("run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            calls = Path(tmp) / "calls"
+            gh = Path(tmp) / "gh"
+            gh.write_text('#!/bin/bash\necho "$1 $2" >> "$CALLS"\nif [ "$2" = list ]; then [ "$LISTED" = fail ] && { echo "HTTP 403: rate limit" >&2; exit 1; }; echo "$LISTED"; fi\n')
+            gh.chmod(0o755)
+            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CALLS": str(calls), "LISTED": listed, "HEAD_SHA": "0123456789abcdef0123456789abcdef01234567", "RECORDED": "f" * 40, "WHY": "why", "RUN": "https://example.invalid/run"}
+            # As Actions runs a step with no `shell:` key.
+            done = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True, text=True)
+            return done.returncode, done.stdout + done.stderr, calls.read_text().splitlines() if calls.exists() else []
+
+    def test_an_issue_is_opened_only_when_the_open_ones_were_counted_as_none(self) -> None:
+        for job in ("publish", "alert"):
+            with self.subTest(job=job, listed="0"):
+                self.assertEqual(self.issue_step(job, "0")[::2], (0, ["issue list", "issue create"]))
+            with self.subTest(job=job, listed="1"):
+                code, out, calls = self.issue_step(job, "1")
+                self.assertEqual((code, calls), (0, ["issue list"]), out)
+                self.assertIn("already open", out)
+            # A failed list prints no count. Read as "none open", it opened a new issue on every daily run.
+            for listed in ("fail", "", "not a count"):
+                with self.subTest(job=job, listed=listed):
+                    code, out, calls = self.issue_step(job, listed)
+                    self.assertEqual(calls, ["issue list"], out)
+                    self.assertNotEqual(code, 0, out)
+                    self.assertIn("Could not list the open issues", out)
+
+    def test_a_run_that_fails_before_it_knows_whether_curator_moved_opens_an_issue(self) -> None:
+        # publish waits for moved == 'true', which a failed compare step never sets.
+        self.assertIn("if: always() && needs.record.outputs.moved == 'true'\n", self.blocks["publish"])
+        alert = self.blocks["alert"]
+        self.assertIn("    needs: record\n", alert)
+        self.assertIn("    if: always() && needs.record.result == 'failure' && needs.record.outputs.moved != 'true'\n", alert)
+        self.assertIn("gh issue create", alert)
+        # It may write issues and nothing else, checks nothing out and installs nothing.
+        self.assertEqual(re.findall(r"^      (\S+): (\S+)$", alert.split("    permissions:\n", 1)[1].split("    steps:\n", 1)[0], re.M), [("issues", "write")])
+        for never in ("uses:", "secrets.", "pip install", "npm "):
+            self.assertNotIn(never, alert)
+
+    def test_a_symlink_the_sync_made_is_refused_in_the_job_that_made_it(self) -> None:
+        collect = textwrap.dedent(self.blocks["record"].split("id: collect", 1)[1].split("\n      - ", 1)[0].split("run: |\n", 1)[1])
+        for link in (False, True):
+            with self.subTest(link=link), tempfile.TemporaryDirectory() as tmp:
+                git = ["git", "-C", tmp, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"]
+                docs = Path(tmp) / "web" / "content" / "curator"
+                docs.mkdir(parents=True)
+                (docs / "cli.md").write_text("# CLI\n")
+                subprocess.run([*git, "init", "--quiet"], check=True)
+                subprocess.run([*git, "add", "-A"], check=True)
+                subprocess.run([*git, "commit", "--quiet", "-m", "docs"], check=True)
+                (docs / "cli.md").write_text("# CLI, changed\n")
+                if link:
+                    (docs / "gpu.md").symlink_to("/etc/hostname")
+                done = subprocess.run(["bash", "-e", "-c", collect], cwd=tmp, env={"PATH": os.environ["PATH"], "HOME": tmp, "SYNC_PATHS": "sync web/content/curator"}, capture_output=True, text=True)
+                patch = Path(tmp) / "sync.patch"
+                if link:
+                    self.assertNotEqual(done.returncode, 0, done.stdout)
+                    self.assertIn("The sync staged a symlink", done.stdout)
+                    self.assertFalse(patch.exists())
+                else:
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    self.assertIn("CLI, changed", patch.read_text())
 
 
 class Ci(unittest.TestCase):
