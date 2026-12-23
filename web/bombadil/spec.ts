@@ -23,7 +23,8 @@ import { always, eventually, now } from "@antithesishq/bombadil";
 import { actions, extract, registerCustomAction, weighted } from "@antithesishq/bombadil/browser";
 import { isAction } from "@antithesishq/bombadil/actions";
 import { defaultActions } from "@antithesishq/bombadil/browser/defaults";
-import { staysOnDemoOrigin } from "./origin";
+// The .ts is needed: Bombadil resolves a relative import only by its full file name.
+import { staysOnDemoOrigin } from "./origin.ts";
 
 // Uncaught exceptions, unhandled rejections, console errors and HTTP 4xx/5xx: the static demo should
 // produce none. A call the demo can't make rejects with NotInDemo, so every such call must be caught

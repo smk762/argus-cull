@@ -15,7 +15,7 @@ const patterns = {
 describe("bombadil click filter", () => {
   it("keeps only clicks that resolve to the served origin", () => {
     // The spec filters its clicks with the function tested here, and keeps no copy or string check of its own.
-    expect(source).toContain('import { staysOnDemoOrigin } from "./origin";');
+    expect(source).toContain('import { staysOnDemoOrigin } from "./origin.ts";');
     expect(source).toContain("return staysOnDemoOrigin(action.Click.fingerprint.href);");
     expect(source).not.toMatch(/function staysOnDemoOrigin|startsWith\("http/);
     expect(DEMO_ORIGIN).toBe("http://127.0.0.1:4173");
