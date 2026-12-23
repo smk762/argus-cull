@@ -2,6 +2,7 @@
 // pattern is a literal: a RegExp built from the folder argument is the non-literal-regexp finding.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { DEMO_ORIGIN, staysOnDemoOrigin } from "../../bombadil/origin";
 
 const source = readFileSync(new URL("../../bombadil/spec.ts", import.meta.url), "utf8");
 
@@ -11,21 +12,13 @@ const patterns = {
   veils: /\/data-tape\/veils\/([0-9a-f]+)[-.]/,
 } as const;
 
-const DEMO_ORIGIN = "http://127.0.0.1:4173";
-
-function staysOnDemoOrigin(href: string | null | undefined): boolean {
-  if (!href) return true;
-  try {
-    return new URL(href, `${DEMO_ORIGIN}/`).origin === DEMO_ORIGIN;
-  } catch {
-    return false;
-  }
-}
-
 describe("bombadil click filter", () => {
   it("keeps only clicks that resolve to the served origin", () => {
-    expect(source).toContain('const DEMO_ORIGIN = "http://127.0.0.1:4173"');
-    expect(source).not.toContain('startsWith("http://127.0.0.1:")');
+    // The spec filters its clicks with the function tested here, and keeps no copy or string check of its own.
+    expect(source).toContain('import { staysOnDemoOrigin } from "./origin";');
+    expect(source).toContain("return staysOnDemoOrigin(action.Click.fingerprint.href);");
+    expect(source).not.toMatch(/function staysOnDemoOrigin|startsWith\("http/);
+    expect(DEMO_ORIGIN).toBe("http://127.0.0.1:4173");
     expect(staysOnDemoOrigin(null)).toBe(true);
     expect(staysOnDemoOrigin("/docs")).toBe(true);
     expect(staysOnDemoOrigin("http://127.0.0.1:4173/photo")).toBe(true);

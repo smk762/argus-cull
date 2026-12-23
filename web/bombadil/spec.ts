@@ -23,6 +23,7 @@ import { always, eventually, now } from "@antithesishq/bombadil";
 import { actions, extract, registerCustomAction, weighted } from "@antithesishq/bombadil/browser";
 import { isAction } from "@antithesishq/bombadil/actions";
 import { defaultActions } from "@antithesishq/bombadil/browser/defaults";
+import { staysOnDemoOrigin } from "./origin";
 
 // Uncaught exceptions, unhandled rejections, console errors and HTTP 4xx/5xx: the static demo should
 // produce none. A call the demo can't make rejects with NotInDemo, so every such call must be caught
@@ -182,19 +183,7 @@ export const noRequestLeavesTheOrigin = always(() => page.current.outsideRequest
 
 // Bombadil's default actions, minus clicks on links that leave this origin: the run never reaches
 // the network. Bombadil would refuse the navigation anyway; this keeps it from spending steps there.
-// The CI server and the local instructions both serve the demo at this origin. A string check
-// (`/` or any `127.0.0.1` port) treats `/\\evil.example` and `http://127.0.0.1:8101` as local.
-const DEMO_ORIGIN = "http://127.0.0.1:4173";
-
-function staysOnDemoOrigin(href: string | null | undefined): boolean {
-  if (!href) return true;
-  try {
-    return new URL(href, `${DEMO_ORIGIN}/`).origin === DEMO_ORIGIN;
-  } catch {
-    return false;
-  }
-}
-
+// staysOnDemoOrigin (./origin.ts) resolves the link against the origin the demo is served at.
 const local = defaultActions.filter((action) => {
   if (!isAction(action, "Click")) return true;
   return staysOnDemoOrigin(action.Click.fingerprint.href);
