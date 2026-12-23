@@ -4,6 +4,12 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Fixed
+
+- The `suite-detectors` one-shot exits 0 whatever goes wrong in it, so it can never stop curator from starting: a failure it did not foresee prints its kind and is passed over.
+- `scripts/record_tape.py` no longer reads a file listed as `notes.txt` or `scan.xmp` as its own caption sidecar.
+- `make pages` stops when `TAPE_DIR` is not under `web/public/`, instead of building a page that loads a tape the export does not hold.
+
 ## [0.8.0] - 2026-12-21
 
 **Upgrading a deployment:** compose builds curator 0.28.0 (Python 3.13, argus-cortex 0.23), so run `docker compose up --build`. If the page or `ARGUS_CURATOR_URL` reaches the curator by a DNS name other than `argus-curator`, list it in `CURATOR_TRUSTED_HOSTS` (see Fixed). Curator now refuses an unrecognised `ALLOW_MOVE`/`CURATOR_ALLOW_MOVE`, `CURATOR_ALLOW_DELETE` or `CURATOR_DEVMODE` value at start, and refuses a world-writable GPU lock directory or leftover `0666` `argus-gpu.lock` (delete any old one). A `.env` that sets `RETINA_TAG` keeps that pin.
