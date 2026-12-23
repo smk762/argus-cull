@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import html
+import http.client
 import io
 import ipaddress
 import json
@@ -202,19 +203,32 @@ class Curator:
             # Unredirected: urllib copies ordinary headers onto a redirect, to whatever host it names.
             for name, value in auth_headers(url, os.environ).items():
                 request.add_unredirected_header(name, value)
-        with HTTP_ONLY.open(request, timeout=120) as response:
-            return response.read()
+        try:
+            with HTTP_ONLY.open(request, timeout=120) as response:
+                return response.read()
+        except urllib.error.HTTPError:
+            raise  # an answer from the curator: json() and image() say which one
+        except (OSError, http.client.HTTPException) as err:
+            # No answer: the curator is down or unreachable (URLError), slow (TimeoutError), or hung up mid-reply.
+            raise SystemExit(f"{path}: could not reach the curator at {self.base}: {getattr(err, 'reason', None) or err!r}") from err
 
     def json(self, path: str, body: Any = None, missing_ok: bool = False) -> Any:
         try:
-            return json.loads(self._open(path, body))
+            raw = self._open(path, body)
         except urllib.error.HTTPError as err:
             if missing_ok and err.code == 404:
                 return None
             raise SystemExit(f"{path}: HTTP {err.code} {err.reason}") from err
+        try:
+            return json.loads(raw)
+        except ValueError as err:  # not JSON, or not text at all: something else answers on that port
+            raise SystemExit(f"{path}: the reply from {self.base} is not JSON; is that the curator?") from err
 
     def image(self, scan_id: str, rel_path: str) -> bytes:
-        return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}))
+        try:
+            return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}))
+        except urllib.error.HTTPError as err:
+            raise SystemExit(f"/image {rel_path!r}: HTTP {err.code} {err.reason}") from err
 
 
 def read_json(path: str | None) -> Any:
@@ -239,14 +253,24 @@ def parse_xmp(xml: str) -> tuple[list[str], str]:
     return keywords, description
 
 
+def read_head(path: Path, limit: int = 65536) -> str:
+    """The first *limit* characters of a sidecar, without reading the rest: a huge .txt or .xmp costs no more."""
+    with path.open(errors="replace") as file:
+        return file.read(limit)
+
+
 def read_caption(images: Path, rel_path: str) -> dict | None:
     # The image's own suffix swapped, as web/src/lib/captionStore.ts does: portrait.v2.jpg -> portrait.v2.txt.
     # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
     # would publish another file's text in captions.json.
     inside(images, rel_path)
-    txt, xmp = (inside(images, str(Path(rel_path).with_suffix(suffix))) for suffix in (".txt", ".xmp"))
-    text = txt.read_text(errors="replace")[:65536].strip() if txt.is_file() else ""
-    keywords, description = parse_xmp(xmp.read_text(errors="replace")[:65536]) if xmp.is_file() else ([], "")
+    try:
+        sidecars = [Path(rel_path).with_suffix(suffix) for suffix in (".txt", ".xmp")]
+    except ValueError as err:  # "" or ".": inside() takes it as the folder itself, and it has no name to swap a suffix on
+        raise SystemExit(f"rel_path {rel_path!r} names no file; refusing to read it into the tape") from err
+    txt, xmp = (inside(images, str(sidecar)) for sidecar in sidecars)
+    text = read_head(txt).strip() if txt.is_file() else ""
+    keywords, description = parse_xmp(read_head(xmp)) if xmp.is_file() else ([], "")
     if not txt.is_file() and not xmp.is_file():
         return None
     return {"text": "\n".join(part for part in (text, description) if part), "keywords": keywords}
@@ -288,8 +312,22 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
 
 
 # A key that names an endpoint, or a value that is one (a URL, or host:port).
-# A whole segment, so "security" (contains "uri") and "address_space" (contains "addr") stay.
-ENDPOINT_KEY = re.compile(r"(?:^|[^A-Za-z])(?:url|host|addr|endpoint|uri)(?:[^A-Za-z]|$)", re.I)
+# A whole word of the key, one or many, so "security" (contains "uri") and "address_space" (contains "addr")
+# stay. Words are the runs of letters, and the words of a camelCase one: retina_urls, peer-hosts, baseUrl, peerURLs.
+ENDPOINT_WORDS = frozenset(
+    word + plural for word in ("url", "uri", "host", "hostname", "addr", "endpoint") for plural in ("", "s")
+)
+KEY_WORDS = re.compile(r"[A-Za-z]+")
+CAMEL_WORDS = re.compile(r"[A-Z]+s?(?![a-z])|[A-Z]?[a-z]+")
+
+
+def names_endpoint(key: str) -> bool:
+    """Whether a word of *key* is an endpoint's name."""
+    runs = KEY_WORDS.findall(key)
+    words = {run.lower() for run in runs} | {word.lower() for run in runs for word in CAMEL_WORDS.findall(run)}
+    return not ENDPOINT_WORDS.isdisjoint(words)
+
+
 ENDPOINT_VALUE = re.compile(
     r"""[a-z][a-z0-9+.-]*://                                 # a URL, anywhere in the string
       | ^\s*(?:\[[0-9a-f:]+\]                                # or the whole value is host:port: [ipv6]
@@ -303,7 +341,7 @@ ENDPOINT_VALUE = re.compile(
 def without_endpoints(value: Any) -> Any:
     """*value* with every endpoint dropped, at any depth: keys that name one, and strings that are one."""
     if isinstance(value, dict):
-        return {key: without_endpoints(item) for key, item in value.items() if not ENDPOINT_KEY.search(str(key)) and not (isinstance(item, str) and ENDPOINT_VALUE.search(item))}
+        return {key: without_endpoints(item) for key, item in value.items() if not names_endpoint(str(key)) and not (isinstance(item, str) and ENDPOINT_VALUE.search(item))}
     if isinstance(value, list):
         return [without_endpoints(item) for item in value if not (isinstance(item, str) and ENDPOINT_VALUE.search(item))]
     return value
@@ -367,11 +405,14 @@ def select_from_scan(summary: dict) -> dict:
     recording as from a live select. A scan result's empty keep_reason means kept and a non-empty one
     is why the frame was left out. A result with no keep_reason at all is left out ("unknown"), not
     counted as kept: without curator's selection to say so, the tape does not keep it.
+
+    ``abs_path`` is carried over when the scan has it and left empty when it does not: record() writes
+    every row's own, under the tape's folder, after this.
     """
     rows = []
     for image in summary["results"]:
         reason = image.get("keep_reason", "unknown")
-        rows.append({"rel_path": image["rel_path"], "abs_path": image["abs_path"], "kept": reason == "", "keep_reason": reason})
+        rows.append({"rel_path": image["rel_path"], "abs_path": image.get("abs_path", ""), "kept": reason == "", "keep_reason": reason})
     return {"scan_id": summary["scan_id"], "total": len(rows), "kept": sum(1 for row in rows if row["kept"]), "rows": rows}
 
 
@@ -422,6 +463,9 @@ def rederive_veils(args: argparse.Namespace) -> None:
     # Built beside the old veils and swapped in only once every image has its veils, so a missing
     # or broken image leaves the tape as it was.
     fresh, old = out / "veils.tmp", out / "veils.old"
+    if old.exists() and not (out / "veils").exists():
+        # A swap died between its two renames: `veils.old` holds the only veils. Put them back before anything else.
+        os.replace(old, out / "veils")
     for stale in (fresh, old):
         if stale.exists():
             shutil.rmtree(stale)
