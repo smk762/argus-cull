@@ -82,8 +82,11 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # No install scripts: a dependency's postinstall would run on the runner that later holds the deny-list
+      # and the Cloudflare token (each named on its own step only, never on install, test or build). Nothing
+      # in the lockfile needs one to test or build.
       - if: steps.plan.outputs.go == 'true'
-        run: npm ci
+        run: npm ci --ignore-scripts
         working-directory: web
 
       - if: steps.plan.outputs.go == 'true'

@@ -251,7 +251,9 @@ jobs:
           # Only what the patch staged: SYNC_PATHS, checked above.
           git commit -m "$title"
           git push --force origin "$BRANCH"
-          pr=$(gh pr list --state open --head "$BRANCH" --json number --jq '.[0].number // empty')
+          # This repo's own PR only: a fork's PR can carry the same branch name, and is not this run's to edit.
+          pr=$(gh pr list --state open --base dev --head "$BRANCH" --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           if [ -n "$pr" ]; then
             gh pr edit "$pr" --title "$title" --body "$body"
           else
