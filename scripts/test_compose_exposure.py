@@ -7,12 +7,14 @@ file through a symlink; and SingGuard does not start with its admin routes open.
 
 from __future__ import annotations
 
+import http.server
 import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -150,9 +152,36 @@ class ComposeExposure(unittest.TestCase):
 
     def test_the_labels_owner_never_follows_a_symlink(self) -> None:
         # One find whose own predicates skip links and feed chown -h: nothing after it, no pipe or comment.
-        self.assertRegex(self.labels_owner_script(), r'; find /labels ! -type l(?: ![^;|&#]*?)? -exec chown -h "\$CULL_UID:\$CULL_GID" \{\} \+$')
+        self.assertRegex(self.labels_owner_script(), r'; find /labels ! -type l(?: [^;|&#]*?)? -exec chown -h "\$CULL_UID:\$CULL_GID" \{\} \+$')
+        self.assertEqual(self.labels_owner_script().count("chown"), 1)
         self.assertEqual(self.run_labels_owner("1001", "1002"),
-                         (0, ["/labels", "!", "-type", "l", "!", "-user", "1001", "-exec", "chown", "-h", "1001:1002", "{}", "+"]))
+                         (0, ["/labels", "!", "-type", "l", "!", "-user", "1001", "(", "-type", "d", "-o", "-links", "1", ")", "-exec", "chown", "-h", "1001:1002", "{}", "+"]))
+
+    def test_the_labels_owner_never_re_owns_a_file_through_a_hard_link(self) -> None:
+        # chown changes the inode: a hard link in the folder to a host file outside it would hand that file over.
+        # The script's own find runs on a real folder here; chown is a stand-in that records what it was given.
+        uid = str(os.getuid() + 1)  # not the owner of what this test makes, so find's `! -user` passes every file
+        with tempfile.TemporaryDirectory() as tmp:
+            root, labels, bin_dir = Path(tmp), Path(tmp) / "labels", Path(tmp) / "bin"
+            (labels / "set").mkdir(parents=True)
+            bin_dir.mkdir()
+            (root / "host-file").write_text("not a label")
+            os.link(root / "host-file", labels / "set" / "linked.json")
+            (labels / "set" / "own.json").write_text("{}")
+            (labels / "set" / "link").symlink_to(root / "host-file")
+            log = root / "chowned"
+            (bin_dir / "chown").write_text(f'#!/bin/sh\nshift 2\nfor a in "$@"; do printf "%s\\n" "$a"; done >> {log}\n')
+            (bin_dir / "chown").chmod(0o755)
+            script = self.labels_owner_script().replace("/labels", str(labels))
+            env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "CULL_UID": uid, "CULL_GID": uid}
+            ran = subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True)
+            chowned = sorted(log.read_text().splitlines()) if log.exists() else []
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(chowned, sorted(str(path) for path in (labels, labels / "set", labels / "set" / "own.json")))
+        # The skipped file is named, so a label file hard-linked on purpose is not left unwritable in silence.
+        self.assertIn("another hard link", ran.stdout)
+        self.assertIn(str(labels / "set" / "linked.json"), ran.stdout)
+        self.assertNotIn("own.json", ran.stdout)
 
     def test_the_labels_owner_hands_the_folder_to_the_web_user(self) -> None:
         # The same ids, defaulting to the image's node user, so a host uid other than 1000 keeps its files (#172).
@@ -163,6 +192,36 @@ class ComposeExposure(unittest.TestCase):
     def test_the_labels_owner_refuses_an_id_that_is_not_a_number(self) -> None:
         for uid, gid in (("", "1000"), ("1000", ""), ("smk", "1000"), ("1000", "0 /etc"), ("1:2", "3"), ("-1", "1000"), ("1000", "$(id)")):
             self.assertEqual(self.run_labels_owner(uid, gid), (1, []), (uid, gid))
+
+    def test_a_failed_watermark_download_leaves_no_partial_file(self) -> None:
+        # The one-shot's own script, pointed at a temp folder and at a server that drops the reply part way.
+        class Dropped(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Length", "1000000")
+                self.end_headers()
+                self.wfile.write(b"half a weights file")
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        script = block_scalar(BLOCKS["watermark-weights"], "- |")
+        self.assertIn('"/models/watermark.pt"', script)
+        server = http.server.HTTPServer(("127.0.0.1", 0), Dropped)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                env = {"PATH": os.environ["PATH"], "URL": f"http://127.0.0.1:{server.server_port}/w.pt", "SHA256": "0" * 64}
+                ran = subprocess.run([sys.executable, "-c", script.replace("/models/watermark.pt", f"{tmp}/watermark.pt")], env=env, capture_output=True, text=True, timeout=60)
+                left = sorted(path.name for path in Path(tmp).iterdir())
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("ContentTooShortError", ran.stderr)
+        self.assertEqual(left, [])
 
     def test_singguard_refuses_to_start_without_an_admin_token(self) -> None:
         block = BLOCKS["singguard"]

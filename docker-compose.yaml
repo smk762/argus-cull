@@ -230,7 +230,11 @@ services:
         if path.is_file() and digest(path) == want:
             sys.exit(0)
         tmp = path.with_suffix(".part")
-        urllib.request.urlretrieve(os.environ["URL"], tmp)
+        try:
+            urllib.request.urlretrieve(os.environ["URL"], tmp)
+        except BaseException:  # a dropped or refused download: leave no partial file in the volume
+            tmp.unlink(missing_ok=True)
+            raise
         if digest(tmp) != want:
             tmp.unlink()
             sys.exit(f"watermark weights: sha256 mismatch for {os.environ['URL']}")
@@ -330,7 +334,10 @@ services:
   # web starts after it. Set both to your own ids in .env (`id -u`, `id -g`) and your
   # label files stay yours (#172). Anything but a numeric id stops it before it changes
   # a file. Symlinks are skipped, and chown -h never follows one: a link in the folder
-  # must not hand its target (a host file outside it) to that user.
+  # must not hand its target (a host file outside it) to that user. A file with a second
+  # hard link is skipped for the same reason (chown changes the inode, so the file its
+  # other name is, anywhere on that filesystem) and named in the log; folders, which
+  # cannot be hard-linked, are not.
   labels-owner:  # nosemgrep: service-peer-label  one-shot: gives the labels bind mount to the web container's user, then exits
     image: node:22-alpine
     user: root
@@ -340,7 +347,7 @@ services:
       - CULL_UID=${CULL_UID:-1000}
       - CULL_GID=${CULL_GID:-1000}
     restart: "no"
-    command: ["sh", "-c", "case \"$$CULL_UID:$$CULL_GID\" in ''|*[!0-9:]*|:*|*:|*:*:*) echo \"labels-owner: CULL_UID and CULL_GID must be numeric ids\" >&2; exit 1;; esac; find /labels ! -type l ! -user \"$$CULL_UID\" -exec chown -h \"$$CULL_UID:$$CULL_GID\" {} +"]
+    command: ["sh", "-c", "case \"$$CULL_UID:$$CULL_GID\" in ''|*[!0-9:]*|:*|*:|*:*:*) echo \"labels-owner: CULL_UID and CULL_GID must be numeric ids\" >&2; exit 1;; esac; find /labels -type f -links +1 ! -user \"$$CULL_UID\" -exec echo \"labels-owner: left with its owner, it has another hard link:\" {} +; find /labels ! -type l ! -user \"$$CULL_UID\" \\( -type d -o -links 1 \\) -exec chown -h \"$$CULL_UID:$$CULL_GID\" {} +"]
 
   web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
