@@ -58,7 +58,8 @@ services:
       # through to the next name. The suite file (/etc/argus, mounted below) is
       # read by curator, not by compose: a suite-wide URL only there reaches
       # SingGuard and puppet, which have no bundled default, but not the three
-      # bundled detectors, since compose fills in their default first.
+      # bundled detectors, since compose fills in their default first. The
+      # suite-detectors one-shot at the end of this file warns when that happens.
       # Both nudity checks are on unless set to `off`.
       - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-http://nudenet:8080}}
       # Second detector. When NudeNet returns nothing useful, curator maps
@@ -397,6 +398,41 @@ services:
       labels-owner:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  # One-shot: warns when the suite file names a NudeNet, EraX or watermark URL this stack
+  # will not use. Compose cannot read /etc/argus/suite.env, so it gives curator the bundled
+  # detector before curator reads that file, and the suite's URL would lose without a word.
+  # It only warns (in `docker compose up`, and `docker compose logs suite-detectors`) and
+  # always exits 0: nothing waits on it, and a host with no suite file sees nothing. It
+  # prints the variable's name, never its value. It runs as nobody with the suite file's
+  # group (gid 8120), which is all it takes to read a root:argus 640 file.
+  suite-detectors:  # nosemgrep: service-peer-label  one-shot: warns when the suite file's detector URLs lose to the bundled ones, then exits
+    image: python:3.12-slim
+    user: "65534:8120"
+    environment:
+      # What .env or the shell names for each detector; empty when the bundled one applies.
+      - NUDENET=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-}}
+      - ERAX=${ARGUS_CURATOR_ERAX_URL:-${ARGUS_ERAX_URL:-}}
+      - WATERMARK=${ARGUS_CURATOR_WATERMARK_URL:-${ARGUS_WATERMARK_URL:-}}
+    volumes:
+      - /etc/argus:/etc/argus:ro
+    restart: "no"
+    command:
+      - python
+      - -c
+      - |
+        import os, pathlib, re, sys
+        try:
+            text = pathlib.Path("/etc/argus/suite.env").read_text(errors="replace")
+        except OSError:
+            sys.exit(0)  # no suite file here, or not one this user may read: nothing to compare
+        for peer in ("NUDENET", "ERAX", "WATERMARK"):
+            if os.environ.get(peer, "").strip():
+                continue  # .env or the shell names one, and that is what curator gets
+            for name in (f"ARGUS_CURATOR_{peer}_URL", f"ARGUS_{peer}_URL"):
+                if re.search(rf"^[ \t]*(?:export[ \t]+)?{name}[ \t]*=[ \t]*['\"]?[^\s'\"#]", text, re.M):
+                    print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's.", file=sys.stderr)
+                    break
 
 volumes:
   singguard_weights:
