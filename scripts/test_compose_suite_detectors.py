@@ -1,0 +1,87 @@
+"""docker-compose.yaml says so when the suite file's detector URLs lose to the bundled detectors.
+
+Compose fills ARGUS_CURATOR_{NUDENET,ERAX,WATERMARK}_URL with the bundled service before curator reads
+/etc/argus/suite.env, so a URL set only in the suite file is not used. The suite-detectors one-shot warns
+about each one. Its own script runs here, against a stand-in suite file.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import compose_labels  # noqa: E402
+
+BLOCK = compose_labels.services(compose_labels.COMPOSE.read_text()).get("suite-detectors", "")
+SUITE_FILE = "/etc/argus/suite.env"
+
+
+def script() -> str:
+    """The `|` block under the service's command, as python gets it."""
+    lines = BLOCK.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "- |") + 1
+    indent = len(lines[start]) - len(lines[start].lstrip())
+    return "\n".join(line[indent:] for line in lines[start:] if not line.strip() or len(line) - len(line.lstrip()) >= indent)
+
+
+def run(suite: str | None, **env: str) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "suite.env"
+        if suite is not None:
+            path.write_text(suite)
+        code = script()
+        assert f'Path("{SUITE_FILE}")' in code
+        return subprocess.run([sys.executable, "-c", code.replace(f'Path("{SUITE_FILE}")', f"Path({str(path)!r})")], env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True)
+
+
+class SuiteDetectors(unittest.TestCase):
+    def test_a_suite_url_the_bundled_detector_overrides_is_named(self) -> None:
+        ran = run("ARGUS_NUDENET_URL=http://retina.example:8130\nexport ARGUS_CURATOR_WATERMARK_URL='http://retina.example:8132'\nARGUS_SINGGUARD_URL=http://guard.example:9150\n")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        warnings = ran.stderr.splitlines()
+        self.assertEqual(len(warnings), 2, ran.stderr)
+        self.assertIn("/etc/argus/suite.env sets ARGUS_NUDENET_URL, but this stack uses its bundled nudenet detector", warnings[0])
+        self.assertIn("sets ARGUS_CURATOR_WATERMARK_URL, but this stack uses its bundled watermark detector", warnings[1])
+        # SingGuard has no bundled default, so the suite's URL reaches it; and no URL or host is ever printed.
+        self.assertNotIn("SINGGUARD", ran.stderr)
+        self.assertNotIn("retina.example", ran.stdout + ran.stderr)
+
+    def test_a_detector_env_names_itself_is_not_warned_about(self) -> None:
+        suite = "ARGUS_NUDENET_URL=http://retina.example:8130\nARGUS_ERAX_URL=http://retina.example:8131\n"
+        ran = run(suite, NUDENET="http://other.example:8130", ERAX=" ")
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertNotIn("NUDENET", ran.stderr)
+        self.assertIn("ARGUS_ERAX_URL", ran.stderr)  # blank is unset, as compose's `:-` reads it
+
+    def test_nothing_is_said_without_a_suite_file_or_a_detector_url_in_it(self) -> None:
+        for suite in (None, "", "# ARGUS_NUDENET_URL=http://retina.example:8130\nARGUS_ERAX_URL=\nARGUS_WATERMARK_URL=  # none\nMY_ARGUS_NUDENET_URL=x\nARGUS_NUDENET_URL_OLD=x\n"):
+            with self.subTest(suite=suite):
+                ran = run(suite)
+                self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "", ""))
+
+    def test_the_one_shot_gets_what_env_set_and_reads_the_suite_file_read_only_without_root(self) -> None:
+        for peer in ("NUDENET", "ERAX", "WATERMARK"):
+            # Empty unless .env or the shell names one: the bundled default is not in it.
+            self.assertIn(f"- {peer}=${{ARGUS_CURATOR_{peer}_URL:-${{ARGUS_{peer}_URL:-}}}}\n", BLOCK)
+        self.assertIn("- /etc/argus:/etc/argus:ro\n", BLOCK)
+        self.assertIn('user: "65534:8120"\n', BLOCK)
+        self.assertIn('restart: "no"\n', BLOCK)
+
+    def test_curator_waits_for_the_one_shot_so_up_wait_passes_and_it_can_never_stop_the_start(self) -> None:
+        # `docker compose up --wait` exits 1 when a one-shot no service depends on has exited, even with 0.
+        curator = compose_labels.services(compose_labels.COMPOSE.read_text())["argus-curator"]
+        self.assertIn("      suite-detectors:\n        condition: service_completed_successfully\n        required: false\n", curator)
+        # It can only finish with 0: the one exit it names is 0, and nothing in it raises past the read.
+        self.assertEqual([line.strip() for line in script().splitlines() if "exit(" in line][0].split("#")[0].strip(), "sys.exit(0)")
+        self.assertEqual(script().count("exit("), 1)
+        self.assertEqual(run("ARGUS_ERAX_URL=\x00\xff not text \n", ERAX="").returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
