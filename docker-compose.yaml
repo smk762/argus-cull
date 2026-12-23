@@ -151,6 +151,12 @@ services:
       nsfw-ready:
         condition: service_healthy
         required: false
+      # The warning one-shot at the end of this file. Curator waits for it only so that
+      # `up --wait` passes (a one-shot nothing depends on fails it by exiting) and so that
+      # `up argus-curator` runs it too. It always exits 0, in about a second.
+      suite-detectors:
+        condition: service_completed_successfully
+        required: false
 
   # The detectors are argus-retina's published images (AGPL-3.0), reached only
   # over HTTP: NudeNet 640m, EraX-NSFW and the watermark detector. Each runs on
@@ -403,7 +409,8 @@ services:
   # will not use. Compose cannot read /etc/argus/suite.env, so it gives curator the bundled
   # detector before curator reads that file, and the suite's URL would lose without a word.
   # It only warns (in `docker compose up`, and `docker compose logs suite-detectors`) and
-  # always exits 0: nothing waits on it, and a host with no suite file sees nothing. It
+  # always exits 0, so curator, which waits for it to finish, always starts; a host with
+  # no suite file sees nothing. It
   # prints the variable's name, never its value. It runs as nobody with the suite file's
   # group (gid 8120), which is all it takes to read a root:argus 640 file.
   suite-detectors:  # nosemgrep: service-peer-label  one-shot: warns when the suite file's detector URLs lose to the bundled ones, then exits

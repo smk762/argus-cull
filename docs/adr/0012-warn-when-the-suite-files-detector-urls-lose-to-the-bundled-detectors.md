@@ -45,13 +45,16 @@ Compose runs a one-shot, `suite-detectors`, beside the stack. It mounts `/etc/ar
 with the suite file's group (gid 8120). It gets, for each of the three detectors, what `.env` or the shell names
 (empty when the bundled default applies). For each one left empty it looks in the suite file for curator's variable
 or the suite-wide one, and prints one warning that names the variable and says to put it in `.env`. It prints names,
-never values. It always exits 0, and no service depends on it. With no suite file, or one it may not read, it says
+never values. It always exits 0. Curator waits for it to finish, for two reasons that have nothing to do with
+its answer: `docker compose up --wait` fails on a one-shot that no service depends on, and `docker compose up
+argus-curator` would otherwise skip it. With no suite file, or one it may not read, it says
 nothing. The precedence itself does not change.
 
 ## Consequences
 
 - Good: the override is visible in `docker compose up` and in `docker compose logs suite-detectors`.
-- Good: nothing about how the stack starts or which detector it uses changes.
+- Good: which detector the stack uses does not change, and curator starts about a second later, after the
+  one-shot has run.
 - Bad: one more container reads the directory that holds the suite's tokens, read-only and without root.
 - Bad: a warning in a one-shot's log is easy to miss under `docker compose up -d`.
 - Bad: the service matches the suite file by line pattern (`NAME=value`, an optional `export`), not with cortex's

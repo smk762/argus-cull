@@ -72,8 +72,15 @@ class SuiteDetectors(unittest.TestCase):
         self.assertIn("- /etc/argus:/etc/argus:ro\n", BLOCK)
         self.assertIn('user: "65534:8120"\n', BLOCK)
         self.assertIn('restart: "no"\n', BLOCK)
-        # Nothing waits on a warning.
-        self.assertNotIn("suite-detectors:\n        condition", compose_labels.COMPOSE.read_text())
+
+    def test_curator_waits_for_the_one_shot_so_up_wait_passes_and_it_can_never_stop_the_start(self) -> None:
+        # `docker compose up --wait` exits 1 when a one-shot no service depends on has exited, even with 0.
+        curator = compose_labels.services(compose_labels.COMPOSE.read_text())["argus-curator"]
+        self.assertIn("      suite-detectors:\n        condition: service_completed_successfully\n        required: false\n", curator)
+        # It can only finish with 0: the one exit it names is 0, and nothing in it raises past the read.
+        self.assertEqual([line.strip() for line in script().splitlines() if "exit(" in line][0].split("#")[0].strip(), "sys.exit(0)")
+        self.assertEqual(script().count("exit("), 1)
+        self.assertEqual(run("ARGUS_ERAX_URL=\x00\xff not text \n", ERAX="").returncode, 0)
 
 
 if __name__ == "__main__":
