@@ -169,6 +169,18 @@ class CuratorDrift(unittest.TestCase):
     def test_only_this_repos_old_sync_prs_are_closed(self) -> None:
         self.assertIn("(.isCrossRepository | not) and (.headRefName | startswith(\"sync/curator-\"))", self.blocks["publish"])
 
+    def test_only_this_repos_own_sync_pr_is_edited(self) -> None:
+        # `gh pr list --head` matches a fork's PR from a branch of the same name; editing it would rewrite
+        # someone else's title and body and report it as this run's sync PR.
+        step = self.blocks["publish"].split("id: pr\n", 1)[1].split("\n      - ", 1)[0]
+        lookup = step.split("pr=$(gh pr list", 1)[1].split(")\n", 1)[0]
+        self.assertIn('--head "$BRANCH"', lookup)
+        self.assertIn("--json number,isCrossRepository", lookup)
+        self.assertIn("[.[] | select(.isCrossRepository | not)][0].number // empty", lookup)
+        # Every PR this step lists, it lists with the fork filter.
+        self.assertEqual(step.count("gh pr list"), step.count("isCrossRepository | not"))
+        self.assertLess(step.index("select(.isCrossRepository | not)][0]"), step.index("gh pr edit"))
+
     def test_a_patch_that_adds_a_symlink_is_refused_before_the_checks_read_it(self) -> None:
         gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
         check = gate.index("git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 '")
@@ -243,6 +255,36 @@ class DeployDemo(unittest.TestCase):
     def test_a_running_deploy_is_never_cancelled(self) -> None:
         concurrency = self.deploy.split("concurrency:", 1)[1].split("steps:", 1)[0]
         self.assertIn("cancel-in-progress: false", concurrency)
+
+
+class DeployInstall(unittest.TestCase):
+    deploy = jobs((WORKFLOWS / "pages.yml").read_text())["deploy"]
+    steps = deploy.split("\n    steps:\n", 1)[1].split("\n      - ")
+
+    def test_the_deploy_install_runs_no_dependency_scripts(self) -> None:
+        installs = [step for step in self.steps if "npm ci" in step or "npm install" in step]
+        self.assertEqual(len(installs), 1)
+        self.assertRegex(installs[0], r"(?m)^\s+run: npm ci --ignore-scripts$")
+
+    def test_no_secret_reaches_the_install_the_tests_or_the_build(self) -> None:
+        self.assertNotIn("secrets.", self.deploy.split("\n    steps:\n", 1)[0])  # none on the job
+        named = [step for step in self.steps if "secrets." in step]
+        # The two pages-deploy calls (check, deploy) and the docs gate, and nothing else.
+        self.assertEqual(len(named), 3)
+        for step in named:
+            self.assertTrue("argus-ci/.github/actions/pages-deploy@" in step or "name: Docs pass the opsec gate" in step, step)
+            for command in ("npm ci", "npm test", "make pages"):
+                self.assertNotIn(command, step)
+
+
+class BranchRules(unittest.TestCase):
+    def test_ci_checks_the_branch_rules_at_the_pinned_argus_ci_commit(self) -> None:
+        blocks = jobs((WORKFLOWS / "ci.yml").read_text())
+        uses = re.search(r"^    uses: (\S+)", blocks["branch-rules"], re.MULTILINE)
+        self.assertIsNotNone(uses)
+        self.assertRegex(uses.group(1), r"^smk762/argus-ci/\.github/workflows/branch-rules\.yml@[0-9a-f]{40}$")
+        # Runs on every PR and on pushes to dev and main: no `if:` narrows it here.
+        self.assertNotIn("\n    if:", blocks["branch-rules"])
 
 
 class JobsParser(unittest.TestCase):
