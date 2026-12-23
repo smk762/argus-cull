@@ -253,6 +253,12 @@ def parse_xmp(xml: str) -> tuple[list[str], str]:
     return keywords, description
 
 
+def read_head(path: Path, limit: int = 65536) -> str:
+    """The first *limit* characters of a sidecar, without reading the rest: a huge .txt or .xmp costs no more."""
+    with path.open(errors="replace") as file:
+        return file.read(limit)
+
+
 def read_caption(images: Path, rel_path: str) -> dict | None:
     # The image's own suffix swapped, as web/src/lib/captionStore.ts does: portrait.v2.jpg -> portrait.v2.txt.
     # Both the image and its sidecars must stay in the folder: a rel_path, or a sidecar that is a link out of it,
@@ -263,8 +269,8 @@ def read_caption(images: Path, rel_path: str) -> dict | None:
     except ValueError as err:  # "" or ".": inside() takes it as the folder itself, and it has no name to swap a suffix on
         raise SystemExit(f"rel_path {rel_path!r} names no file; refusing to read it into the tape") from err
     txt, xmp = (inside(images, str(sidecar)) for sidecar in sidecars)
-    text = txt.read_text(errors="replace")[:65536].strip() if txt.is_file() else ""
-    keywords, description = parse_xmp(xmp.read_text(errors="replace")[:65536]) if xmp.is_file() else ([], "")
+    text = read_head(txt).strip() if txt.is_file() else ""
+    keywords, description = parse_xmp(read_head(xmp)) if xmp.is_file() else ([], "")
     if not txt.is_file() and not xmp.is_file():
         return None
     return {"text": "\n".join(part for part in (text, description) if part), "keywords": keywords}
@@ -306,8 +312,22 @@ def scrubber(root: str | None, folder: str) -> tuple[str, Callable[[Any], Any]]:
 
 
 # A key that names an endpoint, or a value that is one (a URL, or host:port).
-# A whole segment, so "security" (contains "uri") and "address_space" (contains "addr") stay.
-ENDPOINT_KEY = re.compile(r"(?:^|[^A-Za-z])(?:url|host|addr|endpoint|uri)(?:[^A-Za-z]|$)", re.I)
+# A whole word of the key, one or many, so "security" (contains "uri") and "address_space" (contains "addr")
+# stay. Words are the runs of letters, and the words of a camelCase one: retina_urls, peer-hosts, baseUrl, peerURLs.
+ENDPOINT_WORDS = frozenset(
+    word + plural for word in ("url", "uri", "host", "hostname", "addr", "endpoint") for plural in ("", "s")
+)
+KEY_WORDS = re.compile(r"[A-Za-z]+")
+CAMEL_WORDS = re.compile(r"[A-Z]+s?(?![a-z])|[A-Z]?[a-z]+")
+
+
+def names_endpoint(key: str) -> bool:
+    """Whether a word of *key* is an endpoint's name."""
+    runs = KEY_WORDS.findall(key)
+    words = {run.lower() for run in runs} | {word.lower() for run in runs for word in CAMEL_WORDS.findall(run)}
+    return not ENDPOINT_WORDS.isdisjoint(words)
+
+
 ENDPOINT_VALUE = re.compile(
     r"""[a-z][a-z0-9+.-]*://                                 # a URL, anywhere in the string
       | ^\s*(?:\[[0-9a-f:]+\]                                # or the whole value is host:port: [ipv6]
@@ -321,7 +341,7 @@ ENDPOINT_VALUE = re.compile(
 def without_endpoints(value: Any) -> Any:
     """*value* with every endpoint dropped, at any depth: keys that name one, and strings that are one."""
     if isinstance(value, dict):
-        return {key: without_endpoints(item) for key, item in value.items() if not ENDPOINT_KEY.search(str(key)) and not (isinstance(item, str) and ENDPOINT_VALUE.search(item))}
+        return {key: without_endpoints(item) for key, item in value.items() if not names_endpoint(str(key)) and not (isinstance(item, str) and ENDPOINT_VALUE.search(item))}
     if isinstance(value, list):
         return [without_endpoints(item) for item in value if not (isinstance(item, str) and ENDPOINT_VALUE.search(item))]
     return value

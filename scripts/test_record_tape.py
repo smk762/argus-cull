@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from unittest import mock
 import urllib.error
@@ -65,6 +66,22 @@ class ReadCaptionTest(unittest.TestCase):
                 with self.subTest(rel=rel), self.assertRaises(SystemExit) as raised:
                     record_tape.read_caption(Path(tmp), rel)
                 self.assertIn("names no file", str(raised.exception))
+
+    def test_only_the_head_of_a_huge_sidecar_is_read(self) -> None:
+        size = 8 * 1024 * 1024
+        with tempfile.TemporaryDirectory() as tmp:
+            images = Path(tmp)
+            (images / "a.txt").write_bytes(b"caption " + b"x" * size)
+            (images / "a.xmp").write_bytes(b"<dc:description>from xmp</dc:description>" + b" " * size)
+            tracemalloc.start()
+            try:
+                caption = record_tape.read_caption(images, "a.jpg")
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+        self.assertEqual(caption, {"text": "caption " + "x" * (65536 - 8) + "\nfrom xmp", "keywords": []})
+        # The 64 KiB that is used, some copies of it and a read buffer: nowhere near either 8 MiB file.
+        self.assertLess(peak, size // 8)
 
     def test_a_sidecar_outside_the_images_folder_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -598,6 +615,22 @@ class WithoutEndpointsTest(unittest.TestCase):
         self.assertEqual(out["address_space"], "local")
         self.assertEqual(out["ghost"], 1)
         self.assertEqual(out["curiosity"], "kept")
+
+    def test_a_plural_or_camel_case_endpoint_key_is_dropped_whatever_its_value(self) -> None:
+        # Bare names: no scheme and no port, so only the key says these are endpoints.
+        named = ("urls", "hosts", "endpoints", "uris", "addrs", "hostname", "hostnames", "retina_urls", "peer-hosts", "HOSTS",
+                 "baseUrl", "peerHosts", "peerURLs", "nudenetURL", "apiEndpoints")
+        kept = ("ghosts", "curls", "security", "address_space", "hostile", "curiosity", "burial", "Hostile", "ok")
+        health = {key: ["retina.internal", "erax"] for key in named} | {key: "kept" for key in kept}
+        out = record_tape.without_endpoints({"detectors": health, **health})
+        self.assertEqual(sorted(out["detectors"]), sorted(kept))
+        self.assertEqual(sorted(key for key in out if key != "detectors"), sorted(kept))
+
+    def test_health_in_the_tape_names_no_host_under_a_plural_key(self) -> None:
+        out = record_tape.public_health({"status": "ok", "retina": {"hosts": ["retina-a", "retina-b"], "ready": True}, "urls": {"nudenet": "nudenet"}})
+        self.assertEqual(out["retina"], {"ready": True})
+        self.assertNotIn("urls", out)
+        self.assertNotIn("retina-a", json.dumps(out))
 
 
 if __name__ == "__main__":
