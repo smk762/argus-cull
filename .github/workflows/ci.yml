@@ -112,12 +112,13 @@ jobs:
         run: python3 scripts/test_runtime_coupling.py
 
   # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
-  # drives a browser around the static demo (the committed tape, no curator) at random for 3
-  # minutes and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
+  # drives a browser around the static demo (the committed tape, no curator) at random for 1
+  # minute and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
   # then bombadil/instrumentable.mjs, which copies it to out-bombadil without the CSP <meta>
   # Bombadil's script rewriting trips over and with links that leave the origin switched off. The
   # run is served that copy: out itself is never changed. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
+  # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
     uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
     with:
@@ -126,7 +127,7 @@ jobs:
       build-command: npm run build:pages && node bombadil/instrumentable.mjs out out-bombadil
       serve-dir: out-bombadil
       specification: bombadil/spec.ts
-      time-limit: 3m
+      time-limit: 1m
       # Matches the devDependency that types the spec.
       bombadil-version: 0.7.10
       continue-on-error: true
