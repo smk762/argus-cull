@@ -3,16 +3,16 @@
   "package": "argus-curator",
   "repo": "smk762/argus-curator",
   "branch": "dev",
-  "commit": "eb4b56dfd96517619c56a4825fff9652c39f09c1",
-  "version": "0.21.1.dev191+geb4b56dfd",
+  "commit": "225a99f7dd34a6057e4b0d46397d7a7bfb79a836",
+  "version": "0.21.1.dev220+g225a99f7d",
   "docs": {
-    "web/content/curator/docs/cli.md": "3218f726cb4a06c7bcc74f7e64bf13f6db6d6d43cc5a175ebfc373415353010c",
+    "web/content/curator/docs/cli.md": "c31edf779b2c106d42523f9ae4d1ade773e1cc7c01263fb70bb4917ac7fe98c5",
     "web/content/curator/docs/crops.md": "cfe78d1a6d3f86d1be700b261869fa4a97bb33dd911ed499e7aff73ef8ed9d32",
     "web/content/curator/docs/face-attributes.md": "ea77a57dd3c166862273fc729284215edac0aa355cda2fd384be26e2e7f2f3bc",
     "web/content/curator/docs/garments.md": "28329b9da6ebe1815ee87b14b1d7dfd984a480298dcfe02c7969f19be9763aa0",
-    "web/content/curator/docs/gpu.md": "c09faf2a1a8f62ee434fd5cff862f3acb3371806f36863a68026816e4354dfda",
-    "web/content/curator/docs/http-api.md": "533f0e19972eac9ff4558de949a8854da6f6ecb0e7be50c1ece765fcef5f61d9",
-    "web/content/curator/docs/manifest.md": "c0346489b62e2ebb0eebd249a691ce10639a6b59710e09518acb3fb902b724ef",
+    "web/content/curator/docs/gpu.md": "bd03c9a4cecbaeecc35fc7828cf809ad2d242d8b92991ef0c2a8e8e579a91b95",
+    "web/content/curator/docs/http-api.md": "f6bfe70652304537d61ddd8ba7bdd7f4774b580771651c65d22cd8233ad13d97",
+    "web/content/curator/docs/manifest.md": "bf9050e6aa2a9b3cad558f97e735720bfc23319482cf8a17f1b6ad0ee06e3936",
     "web/content/curator/docs/moderation.md": "91ff5feef378bceaf8dd979c176fca46452327aacd39e2795e422076aadf24eb",
     "web/content/curator/docs/nudity.md": "4e3982301d13bee8bc140c67175cf8c605ac98977b81a1e4fc0235a97a329923",
     "web/content/curator/docs/policy-check.md": "1f04f90d235ef98dcee2d1c7682d5aa0b141a1ddf85ad38f42aa018b4a858e8d",
@@ -21,7 +21,7 @@
     "web/content/curator/docs/scoring.md": "7bb8185d77128bbef826f1de4274e726b657b9192b575cf646ab9f6196e0d716",
     "web/content/curator/docs/sidecars.md": "8409eca19e63333f822b378150e3d7f66c9b1c43e1c23c9d7b23aac3fd496d12",
     "web/content/curator/docs/xmp.md": "ce452fd82a1d2827740755c4144852ed56c2f5d68ce905b5e29edd9c2dff654f",
-    "web/content/curator/README.md": "69e46d7d5fa5d0f831e46175a24f2207bee9bce91bd41e8dd98fa02cd4dc00b4",
+    "web/content/curator/README.md": "79b4fefafe9cbd1686635bde972aa86caa96e517922026ac95bd7a18fed31471",
     "web/schema/curator-wire.schema.json": "b57c4e4e207742e9175846f94439b4b2bdcb0cf16d9e098136ec088f9835e5bc"
   }
 }
