@@ -4,8 +4,12 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+**Upgrading a deployment:** if your `.env` sets `RETINA_TAG=0.4.0` (the old `.env.example` did), delete the line or set it to `0.5.0`: it keeps the detectors on the old images. With a SingGuard setting in `.env` and an image that old, the `singguard` container refuses to start. If you run it with `SINGGUARD_GPU_COORDINATOR=broker` and the broker is on plain `http://`, list its `host:port` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Nothing else is needed: the volumes and their contents carry over.
+
 ### Changed
 
+- **The default detector images are argus-retina 0.5.0** (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`), from 0.4.0 (argus-cortex#409). The models, their weights and thresholds are the same. SingGuard now judges a check whose output holds disagreeing `<answer>` tags unsafe. The nudity and watermark detectors now refuse an image file over 32 MiB: its check fails, so the frame stays blurred, an NSFW filter leaves it out, and a watermark scan rejects it. Curator's under-18 exposure rule needs a reading, so it can't refuse such a frame: look at it before you export.
+- Compose passes SingGuard retina's new setting names, `ARGUS_RETINA_SINGGUARD_*`. An existing `.env` keeps working: `SINGGUARD_QUANT`, `SINGGUARD_MAX_NEW_TOKENS`, `SINGGUARD_MAX_NEW_TOKENS_FAST` and `SINGGUARD_FORCE_THINKING` are still read, after the new names. `SINGGUARD_GPU_COORDINATOR`, `SINGGUARD_PORT` and `WATERMARK_WEIGHTS_*` are compose's own and keep their names. `.env.example` no longer sets `RETINA_TAG`, so a new `.env` follows compose's default.
 - Compose and the page's server use curator's new setting names, `ARGUS_CURATOR_*`, so curator no longer logs deprecation warnings at start. An existing `.env` keeps working: `CURATOR_CORS_ORIGINS`, `CURATOR_TRUSTED_HOSTS`, `CURATOR_ALLOW_DELETE` and `CURATOR_ALLOW_MOVE` are still read, after the new names. `CURATOR_SOURCE_PATH`, the host folder to scan, and `CURATOR_PORT` are compose's own and keep their names. If you merge the new `.env.example` into your `.env`, drop the old line for each setting you copy.
 
 ### Added
