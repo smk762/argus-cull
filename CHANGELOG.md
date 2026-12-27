@@ -4,6 +4,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
+**Upgrading a deployment:** compose builds curator `dev` at 499a0bab0, the code of curator v0.29.0, so run `docker compose up --build`. Curator now reads every one of its settings from the suite file (`/etc/argus/suite.env`), after the environment, so a line there that did nothing before may take effect. A SingGuard judge URL with a non-ASCII host name needs its `xn--` form. Curator logs a deprecation warning for the `CURATOR_*` names compose still sets; they keep working.
+
 ### Fixed
 
 - A scan stream that ends in lone-CR line endings no longer drops its last frame and reports "ended without a result" (#233).
@@ -12,6 +16,15 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - `make pages` stops when `TAPE_DIR` is not under `web/public/`, instead of building a page that loads a tape the export does not hold.
 - The daily Curator drift run opens an issue when it fails before it knows whether curator moved, and no longer opens a new issue every day when it cannot list the open ones.
 - `curator-docs.mjs --pull` refuses a doc, image or schema that is a symlink or a folder in curator, instead of importing the link's target path as the file's text. The drift run's `record` job refuses a symlink in its patch, as `publish` does.
+
+### Changed
+
+- **Curator moves to `dev` at 499a0bab0** (`0.21.1.dev231+g499a0bab0`, the tree of curator v0.29.0), from a277df451 (#219, #232, #234). The compose build, the fixture's recorded scan, the imported docs and the wire schema move with it. Curator's variables are now `ARGUS_CURATOR_*`, with the old names still read, and it requires argus-cortex 0.24. Its [v0.29.0 notes](https://github.com/smk762/argus-curator/releases/tag/v0.29.0) list the rest.
+
+### Internal
+
+- `knip` runs in CI and `make check`, and fails on a dead file, export or dependency, or an export only a test imports (#233).
+- A test fails when a type in `web/src/lib/types.ts` is named after a curator model without building on it (#233).
 
 ## [0.8.0] - 2026-12-21
 
