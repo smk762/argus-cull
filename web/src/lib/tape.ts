@@ -321,11 +321,3 @@ export function resetBrowserLabels(store: KeyValueStore | null, folder: string):
     // Nothing stored.
   }
 }
-
-export function hasBrowserLabels(store: KeyValueStore | null, folder: string): boolean {
-  try {
-    return store?.getItem(LABEL_STORAGE_PREFIX + folder) != null;
-  } catch {
-    return false;
-  }
-}

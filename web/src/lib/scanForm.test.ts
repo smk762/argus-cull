@@ -260,6 +260,13 @@ describe("run stats", () => {
     expect(young.age.frames_minor_exposed).toBe(1);
   });
 
+  it("reads the youngest and oldest face of a scan too large to pass as arguments", () => {
+    // 300,000 faces: more than a call can take as arguments, so Math.min(...ages) throws a RangeError here.
+    const results = Array.from({ length: 300_000 }, (_, i) => faced("a.jpg", 18 + (i % 50)));
+    const large = runStats({ ...SUMMARY, results }, null, new Map(), new Map(), NO_TAGS, []);
+    expect(large.age).toMatchObject({ faces_measured: 300_000, min_years: 18, max_years: 67 });
+  });
+
   it("counts an under-18 set age on a faceless frame as aged and under 18", () => {
     const set = { ...SET_AGE, years: 16.4 };
     const minor = runStats(

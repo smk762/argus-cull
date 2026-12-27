@@ -43,7 +43,6 @@ export const GENDERS = ["male", "female"] as const;
 export type FaceGender = (typeof GENDERS)[number];
 
 export const AGE_BRACKETS = ["0-2", "3-9", "10-19", "20-29", "30-39", "40-49", "50-59", "60-69", "70+"] as const;
-export type FaceAge = (typeof AGE_BRACKETS)[number];
 
 export const ENVIRONMENTS = ["indoor", "outdoor"] as const;
 export type SceneEnvironment = (typeof ENVIRONMENTS)[number];
@@ -105,7 +104,8 @@ export type NudeNetLabel = (typeof NUDENET_LABELS)[number];
 /**
  * Classes the exposed score starts from, and the sidebar's starting selection. A copy of argus-cortex's
  * DEFAULT_EXPOSED_LABELS, which owns the set: the select request always names the set it filters on rather
- * than leaving it to the server's default, so a drift here cannot change what a keep set reads.
+ * than leaving it to the server's default, so a drift here cannot change what a keep set reads. The wire
+ * schema carries no default to compare with, so taxonomyCopies.test.ts holds this copy to curator's pinned docs.
  */
 export const EXPOSED_LABELS = [
   "BUTTOCKS_EXPOSED",
@@ -114,7 +114,6 @@ export const EXPOSED_LABELS = [
   "MALE_GENITALIA_EXPOSED",
   "ANUS_EXPOSED",
 ] as const satisfies readonly NudeNetLabel[];
-export type ExposedLabel = (typeof EXPOSED_LABELS)[number];
 
 /** Covered intimate classes. A detection here, with none of the exposed set, is suggestive. */
 export const SUGGESTIVE_LABELS = [
@@ -128,7 +127,10 @@ export const SUGGESTIVE_LABELS = [
 export const CONTENT_RATINGS = ["safe", "suggestive", "explicit"] as const;
 export type ContentRating = (typeof CONTENT_RATINGS)[number];
 
-/** SingGuard's default policy, addressed by letter the way `--guard-rules` accepts. */
+/**
+ * SingGuard's default policy, addressed by letter the way `--guard-rules` accepts. Display names for letters
+ * the curator sends: taxonomyCopies.test.ts holds them to the rules table in curator's pinned policy page.
+ */
 export const GUARD_RULES = [
   { id: "A", label: "A. Sexual Content Risk" },
   { id: "B", label: "B. Real-World Crimes & Public Safety" },
@@ -281,14 +283,9 @@ export type FaceAttributes = Sparse<Wire.FaceAttributes, "gender" | "gender_conf
 
 export type SceneLabel = Wire.SceneLabel;
 
-export type SceneTags = Wire.SceneTags;
-
 export type GarmentDetection = Override<Wire.GarmentDetection, { bbox: number[] }>;
 
 export type FaceDetection = Override<Sparse<Wire.FaceDetection>, { bbox?: number[]; attributes: FaceAttributes | null }>;
-
-/** A crop in displayed pixels of the source, `right`/`bottom` exclusive. */
-export type CropBox = Wire.CropBox;
 
 /** `bbox` is `[x, y, w, h]` on the uncropped frame. */
 export type WatermarkDetection = Override<Wire.WatermarkDetection, { bbox: number[] }>;
@@ -367,13 +364,8 @@ export type PoseCheck = NonNullable<Wire.ImageResult["pose_check"]>;
 /** argus-puppet's geometry-rule labels. `unknown` is a real reading: the joints a rule needs were not confident. */
 export type BodyPoseLabels = Wire.BodyPoseLabels;
 
-/** One scan-level body-pose cluster (average linkage over the whole scan). */
-export type PoseCluster = Wire.PoseCluster;
-
 /** What the body-pose stage found over the whole scan. Null on the summary when the stage did not run. */
 export type PoseSummary = Wire.PoseSummary;
-
-export type PeopleCheck = NonNullable<Wire.ImageResult["people_check"]>;
 
 /**
  * A person box from the curator's body detector. `face_index` is the face it
@@ -387,23 +379,17 @@ export type FaceCluster = Override<Wire.FaceCluster, { representative_bbox: numb
 /** `set_age` (curator 0.7) and `mivolo_body` (0.10) are absent from older scans. */
 export type FaceConfig = Filled<Wire.FaceConfig, "enabled" | "fairface" | "mivolo">;
 
-/**
- * An age for a frame with no face, read off the set it belongs to: the median
- * MiVOLO age of the scan's dominant identity. An inference about the set, not
- * a reading of the frame; shown as such, and counted where a wrong age would
- * be the costlier mistake (the under-18 hold and the delete mark).
- */
-export type SetAge = Wire.SetAge;
-
 export type SceneConfig = Filled<Wire.SceneConfig, "enabled">;
 
 export type GarmentConfig = Filled<Wire.GarmentConfig, "enabled" | "min_conf">;
 
 /**
  * The scan's target profile as the curator sends it. argus-cortex owns the taxonomy
- * (`argus_cortex.taxonomy`, `taxonomy-schema.json`); cull does not restate its literals,
- * so a category cortex adds (as it did `concept`) passes through, and code that
- * reads one compares it with the names it knows.
+ * (`argus_cortex.taxonomy`, `taxonomy-schema.json`); cull does not restate the target
+ * styles and categories, so one cortex adds (as it did `concept`) passes through, and
+ * code that reads one compares it with the names it knows. The lists the page does keep
+ * (poses, ages, garments, NudeNet classes and the rest, above) are the values its filters
+ * offer: wire.ts fails the typecheck when one differs from the generated wire union.
  */
 export type TargetProfile = Override<Wire.TargetProfile, { target_style?: string; target_category?: string }>;
 

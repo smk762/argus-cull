@@ -83,7 +83,6 @@ describe("static demo api", () => {
       () => api.purgeScans(),
       () => api.deleteCachedScan(scan.scan_id),
       () => api.deleteImages(scan.scan_id, [scan.results[0].rel_path]),
-      () => api.deleteImage(scan.scan_id, scan.results[0].rel_path),
       () => api.exportScan(scan.scan_id, "out", "copy", {} as never, () => {}),
       () => api.getFolders(""),
       () => api.selectScan("another-scan", { min_score: 0.9 } as never),

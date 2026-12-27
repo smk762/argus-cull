@@ -11,14 +11,7 @@ import {
   GENDERS,
   POSES,
   PREFILTERS,
-  type ContentRating,
-  type ExposedLabel,
-  type FaceAge,
-  type FaceGender,
-  type FacePose,
   type FilterState,
-  type GarmentLabel,
-  type SceneEnvironment,
   type ViewState,
 } from "./types";
 
@@ -283,6 +276,3 @@ export function isDefaultFilter(filter: FilterState): boolean {
 export function withFilter(view: ViewState, patch: Partial<FilterState>): ViewState {
   return { ...view, page: 1, filter: { ...view.filter, ...patch } };
 }
-
-export type { ContentRating, ExposedLabel, FaceAge, FaceGender, FacePose, GarmentLabel, SceneEnvironment };
-export { DEFAULT_VIEW };

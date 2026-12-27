@@ -53,6 +53,28 @@ describe("isProxiedWrite", () => {
       expect(isProxiedWrite(method, path), `${method} ${path}`).toBe(false);
     }
   });
+
+  it("refuses a dot segment where the scan id goes, which the sender's URL would resolve onto another route", () => {
+    for (const [method, path] of [
+      ["DELETE", "/scan/.."],
+      ["DELETE", "/scan/."],
+      ["DELETE", "/scan/%2e%2e"],
+      ["POST", "/scan/../cancel"],
+      ["POST", "/scan/../select"],
+      ["POST", "/scan/../delete"],
+      ["POST", "/scan/%2E%2e/delete"],
+      ["POST", "/scan/.%2e/cancel"],
+      ["POST", "/scan/.\t./cancel"],
+      ["DELETE", "/scan/..\\..\\scans"],
+    ]) {
+      expect(isProxiedWrite(method, path), `${method} ${JSON.stringify(path)}`).toBe(false);
+    }
+    // Ids that only look like one stay ids.
+    for (const id of ["...", "..a", "a..", ".hidden", "v1.2", "%2e%2e%2e"]) {
+      expect(isProxiedWrite("DELETE", `/scan/${id}`), id).toBe(true);
+      expect(isProxiedWrite("POST", `/scan/${id}/select`), id).toBe(true);
+    }
+  });
 });
 
 describe("plaintextCredentialHost (cortex net.plaintext_credential_host)", () => {

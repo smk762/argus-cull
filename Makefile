@@ -10,7 +10,7 @@ sync-check:
 	node web/scripts/curator-docs.mjs --check
 
 web-check:
-	cd web && npm run lint && npm run wire:check && npm run typecheck && npm test
+	cd web && npm run lint && npm run knip && npm run wire:check && npm run typecheck && npm test
 
 # Move cull to curator dev HEAD (or COMMIT=<sha>): install it in .venv-curator,
 # re-check and re-record the fixture, update the sync record and the compose
@@ -19,6 +19,7 @@ web-check:
 # end is what the schema changed: fix it in the same PR.
 COMMIT ?= $(shell gh api repos/smk762/argus-curator/commits/dev --jq .sha)
 sync-curator:
+	$(if $(strip $(COMMIT)),,$(error COMMIT is empty: gh could not read the dev HEAD of argus-curator. Sign in with gh or pass COMMIT=<sha>))
 	uv venv -q --clear --python 3.12 .venv-curator
 	VIRTUAL_ENV=.venv-curator uv pip install -q "argus-curator @ git+https://github.com/smk762/argus-curator@$(COMMIT)"
 	.venv-curator/bin/python scripts/check_fixture.py
@@ -62,10 +63,14 @@ tape-sample:
 # The demo's origin: og:image and og:url are absolute (web/src/lib/siteMetadata.ts); unset, the share card is left out.
 SITE_URL ?= https://cull.dragonhound.dev
 
-# Static export (CULL_STATIC=1) of the tape to web/out/, with a hash CSP on every page.
+# Static export (CULL_STATIC=1) of the tape to web/out/, with a hash CSP on every page. The page loads the tape from
+# its own origin, at TAPE_DIR's path under web/public: a tape written anywhere else is not in the export, so that stops here.
 pages:
+	$(if $(filter web/public/%,$(TAPE_DIR)),,$(error TAPE_DIR is $(TAPE_DIR), which is not under web/public/: the export would point the page at a tape that is not in it))
 	cd web && NEXT_PUBLIC_SITE_URL=$(SITE_URL) NEXT_PUBLIC_CULL_TAPE_URL=/$(patsubst web/public/%,%,$(TAPE_DIR)) npm run build:pages
 
-# The vendored Dragonhound shared layer is unedited and matches the published v1 manifest.
+# The vendored Dragonhound shared layer is unedited, and is the published v1 layer at the version it records. A newer
+# published version is a warning, not a failure (--allow-outdated): dragonhound.dev publishing one must not turn this
+# repo red. An edited file, or a copy that differs from the published one at the same version, fails.
 shared-check:
 	node web/vendor/dh/sync-shared.mjs --check . --against https://dragonhound.dev/brand/v1/manifest.json --allow-outdated

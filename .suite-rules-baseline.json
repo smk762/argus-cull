@@ -32,18 +32,6 @@
  ],
  "entries": [
   {
-   "rule": "agent-instruction-owners",
-   "path": ".cursor/rules/agent-coding-packs.mdc",
-   "text": "---",
-   "count": 1
-  },
-  {
-   "rule": "agent-instruction-owners",
-   "path": "AGENTS.md",
-   "text": "<!-- ai-audit:agent-packs:start -->",
-   "count": 1
-  },
-  {
    "rule": "cortex-fs-copy",
    "path": "scripts/record_tape.py",
    "text": "def inside(images_dir: Path, rel: str) -> Path:",

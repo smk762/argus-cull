@@ -105,12 +105,25 @@ function gateOrThrow(label, text) {
   throw new Error(`opsec gate refused ${label}; fix it in curator, nothing is redacted here:\n${lines.join("\n")}`);
 }
 
+/**
+ * A file's bytes at *commit* in the clone at *work*, refused unless it is a regular file there. `git show` prints
+ * a symlink's target path, and a submodule's commit, as if that were the file: a doc that is a link in curator
+ * would be imported as one line naming a path.
+ */
+export function blobAt(work, commit, path) {
+  const git = (...args) => execFileSync("git", ["-C", work, ...args], { maxBuffer: 64 << 20 });
+  const mode = git("ls-tree", commit, "--", path).toString().split(/\s/)[0];
+  if (mode !== "100644" && mode !== "100755") {
+    throw new Error(`${path} is not a regular file at ${commit.slice(0, 9)} (${mode ? `mode ${mode}` : "no such path"}); fix it in curator, nothing is written`);
+  }
+  return git("show", `${commit}:${path}`);
+}
+
 async function pull(record, source) {
   const work = await mkdtemp(join(tmpdir(), "curator-docs-"));
   try {
-    const git = (...args) => execFileSync("git", ["-C", work, ...args], { maxBuffer: 64 << 20 });
     execFileSync("git", ["clone", "--quiet", "--filter=blob:none", "--no-checkout", "--branch", record.branch, source ?? `https://github.com/${record.repo}.git`, work], { stdio: "inherit" });
-    const show = (path) => git("show", `${record.commit}:${path}`);
+    const show = (path) => blobAt(work, record.commit, path);
     // Gate everything first, so a refusal writes nothing.
     const docs = Object.fromEntries(DOCS.map((path) => [path, show(path).toString()]));
     for (const [path, text] of Object.entries(docs)) gateOrThrow(path, text);

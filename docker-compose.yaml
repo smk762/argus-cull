@@ -11,11 +11,11 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-a277df451
+    image: argus-curator:dev-499a0bab0
     build:
-      context: https://github.com/smk762/argus-curator.git#a277df45166c3c1ff82ee205d461eebd320a900c
+      context: https://github.com/smk762/argus-curator.git#499a0bab03207de3aac3d439efe7909de7bca470
       args:
-        VERSION: 0.21.1.dev185+ga277df451
+        VERSION: 0.21.1.dev231+g499a0bab0
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
@@ -58,7 +58,8 @@ services:
       # through to the next name. The suite file (/etc/argus, mounted below) is
       # read by curator, not by compose: a suite-wide URL only there reaches
       # SingGuard and puppet, which have no bundled default, but not the three
-      # bundled detectors, since compose fills in their default first.
+      # bundled detectors, since compose fills in their default first. The
+      # suite-detectors one-shot at the end of this file warns when that happens.
       # Both nudity checks are on unless set to `off`.
       - ARGUS_CURATOR_NUDENET_URL=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-http://nudenet:8080}}
       # Second detector. When NudeNet returns nothing useful, curator maps
@@ -150,6 +151,12 @@ services:
       nsfw-ready:
         condition: service_healthy
         required: false
+      # The warning one-shot at the end of this file. Curator waits for it only so that
+      # `up --wait` passes (a one-shot nothing depends on fails it by exiting) and so that
+      # `up argus-curator` runs it too. It always exits 0, in about a second.
+      suite-detectors:
+        condition: service_completed_successfully
+        required: false
 
   # The detectors are argus-retina's published images (AGPL-3.0), reached only
   # over HTTP: NudeNet 640m, EraX-NSFW and the watermark detector. Each runs on
@@ -230,7 +237,11 @@ services:
         if path.is_file() and digest(path) == want:
             sys.exit(0)
         tmp = path.with_suffix(".part")
-        urllib.request.urlretrieve(os.environ["URL"], tmp)
+        try:
+            urllib.request.urlretrieve(os.environ["URL"], tmp)
+        except BaseException:  # a dropped or refused download: leave no partial file in the volume
+            tmp.unlink(missing_ok=True)
+            raise
         if digest(tmp) != want:
             tmp.unlink()
             sys.exit(f"watermark weights: sha256 mismatch for {os.environ['URL']}")
@@ -330,7 +341,10 @@ services:
   # web starts after it. Set both to your own ids in .env (`id -u`, `id -g`) and your
   # label files stay yours (#172). Anything but a numeric id stops it before it changes
   # a file. Symlinks are skipped, and chown -h never follows one: a link in the folder
-  # must not hand its target (a host file outside it) to that user.
+  # must not hand its target (a host file outside it) to that user. A file with a second
+  # hard link is skipped for the same reason (chown changes the inode, so the file its
+  # other name is, anywhere on that filesystem) and named in the log; folders, which
+  # cannot be hard-linked, are not.
   labels-owner:  # nosemgrep: service-peer-label  one-shot: gives the labels bind mount to the web container's user, then exits
     image: node:22-alpine
     user: root
@@ -340,7 +354,7 @@ services:
       - CULL_UID=${CULL_UID:-1000}
       - CULL_GID=${CULL_GID:-1000}
     restart: "no"
-    command: ["sh", "-c", "case \"$$CULL_UID:$$CULL_GID\" in ''|*[!0-9:]*|:*|*:|*:*:*) echo \"labels-owner: CULL_UID and CULL_GID must be numeric ids\" >&2; exit 1;; esac; find /labels ! -type l ! -user \"$$CULL_UID\" -exec chown -h \"$$CULL_UID:$$CULL_GID\" {} +"]
+    command: ["sh", "-c", "case \"$$CULL_UID:$$CULL_GID\" in ''|*[!0-9:]*|:*|*:|*:*:*) echo \"labels-owner: CULL_UID and CULL_GID must be numeric ids\" >&2; exit 1;; esac; find /labels -type f -links +1 ! -user \"$$CULL_UID\" -exec echo \"labels-owner: left with its owner, it has another hard link:\" {} +; find /labels ! -type l ! -user \"$$CULL_UID\" \\( -type d -o -links 1 \\) -exec chown -h \"$$CULL_UID:$$CULL_GID\" {} +"]
 
   web:  # nosemgrep: service-peer-label  UI only: the Next.js cull app, no ServiceHealth /health for the directory to list
     build:
@@ -397,6 +411,45 @@ services:
       labels-owner:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  # One-shot: warns when the suite file names a NudeNet, EraX or watermark URL this stack
+  # will not use. Compose cannot read /etc/argus/suite.env, so it gives curator the bundled
+  # detector before curator reads that file, and the suite's URL would lose without a word.
+  # It only warns (in `docker compose up`, and `docker compose logs suite-detectors`) and
+  # always exits 0, so curator, which waits for it to finish, always starts: the whole check
+  # sits under one try, and a failure it did not foresee is named by its kind and passed over.
+  # A host with no suite file sees nothing. It
+  # prints the variable's name, never its value. It runs as nobody with the suite file's
+  # group (gid 8120), which is all it takes to read a root:argus 640 file.
+  suite-detectors:  # nosemgrep: service-peer-label  one-shot: warns when the suite file's detector URLs lose to the bundled ones, then exits
+    image: python:3.12-slim
+    user: "65534:8120"
+    environment:
+      # What .env or the shell names for each detector; empty when the bundled one applies.
+      - NUDENET=${ARGUS_CURATOR_NUDENET_URL:-${ARGUS_NUDENET_URL:-}}
+      - ERAX=${ARGUS_CURATOR_ERAX_URL:-${ARGUS_ERAX_URL:-}}
+      - WATERMARK=${ARGUS_CURATOR_WATERMARK_URL:-${ARGUS_WATERMARK_URL:-}}
+    volumes:
+      - /etc/argus:/etc/argus:ro
+    restart: "no"
+    command:
+      - python
+      - -c
+      - |
+        import os, pathlib, re, sys
+        try:
+            text = pathlib.Path("/etc/argus/suite.env").read_text(errors="replace")
+            for peer in ("NUDENET", "ERAX", "WATERMARK"):
+                if os.environ.get(peer, "").strip():
+                    continue  # .env or the shell names one, and that is what curator gets
+                for name in (f"ARGUS_CURATOR_{peer}_URL", f"ARGUS_{peer}_URL"):
+                    if re.search(rf"^[ \t]*(?:export[ \t]+)?{name}[ \t]*=[ \t]*['\"]?[^\s'\"#]", text, re.M):
+                        print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's.", file=sys.stderr)
+                        break
+        except OSError:
+            pass  # no suite file here, or not one this user may read: nothing to compare
+        except Exception as err:  # it only warns: curator waits for this to exit 0, so nothing in it may stop the start
+            print(f"suite-detectors: could not check /etc/argus/suite.env ({type(err).__name__})", file=sys.stderr)
 
 volumes:
   singguard_weights:

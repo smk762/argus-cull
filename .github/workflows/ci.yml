@@ -23,6 +23,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Dead files, exports and dependencies; the second pass also fails an export only a test imports.
+      - run: npm run knip
       # The imported curator docs: every file recorded in sync/argus-curator.json, the pin at its commit,
       # and the opsec gate (private IPs, home paths, emails, the private denylist). Hashes: the fixture job.
       # The denylist is required: an empty one fails the run. The exceptions are a fork's or Dependabot's pull
@@ -112,20 +114,22 @@ jobs:
         run: python3 scripts/test_runtime_coupling.py
 
   # Property-based UI testing (Bombadil) through argus-ci's reusable bombadil.yml (argus-ci#12):
-  # drives a browser around the static demo (the committed tape, no curator) at random for 3
-  # minutes and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
-  # then bombadil/instrumentable.mjs, which takes out the CSP <meta> Bombadil's script rewriting
-  # trips over and switches off links that leave the origin. Not required yet: continue-on-error
+  # drives a browser around the static demo (the committed tape, no curator) at random for 1
+  # minute and checks web/bombadil/spec.ts in every state. The build is `npm run build:pages`,
+  # then bombadil/instrumentable.mjs, which copies it to out-bombadil without the CSP <meta>
+  # Bombadil's script rewriting trips over and with links that leave the origin switched off. The
+  # run is served that copy: out itself is never changed. Not required yet: continue-on-error
   # stays until about two weeks of runs without a spurious failure.
+  # The long run is bombadil-nightly.yml: 45 minutes, every night.
   bombadil:
     uses: smk762/argus-ci/.github/workflows/bombadil.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
     with:
       working-directory: web
       node-version: "22"
-      build-command: npm run build:pages && node bombadil/instrumentable.mjs out
-      serve-dir: out
+      build-command: npm run build:pages && node bombadil/instrumentable.mjs out out-bombadil
+      serve-dir: out-bombadil
       specification: bombadil/spec.ts
-      time-limit: 3m
+      time-limit: 1m
       # Matches the devDependency that types the spec.
       bombadil-version: 0.7.10
       continue-on-error: true
@@ -134,3 +138,8 @@ jobs:
     # argus-ci suite rules: lint rules that each eliminate a finding class. New violations fail;
     # existing ones are in .suite-rules-baseline.json, which may only shrink.
     uses: smk762/argus-ci/.github/workflows/suite-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0
+
+  branch-rules:
+    # CLAUDE.md "Branches": a PR into main comes only from dev, main's tree never differs from dev's
+    # at their merge base (the release merge commit passes), and no branch carries a main-only commit.
+    uses: smk762/argus-ci/.github/workflows/branch-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0

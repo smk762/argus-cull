@@ -1142,50 +1142,7 @@ export function CullApp() {
             onName={(cluster, name) => replaceView(withFaceName(view, cluster, name))}
           />
         ) : null}
-        {summary && view.view === "grid" ? (
-          <PhotoGrid
-            images={gallery}
-            reasons={reasons}
-            scanId={summary.scan_id}
-            page={page}
-            pending={pending}
-            scanning={liveScan}
-            blur={displayBlur}
-            sort={sort}
-            direction={sortDirection}
-            ageFrom={ageFrom}
-            ageTo={ageTo}
-            unfilteredCount={visible.length}
-            onSort={(next) => changeGallery({ sort: next })}
-            onDirection={(next) => changeGallery({ direction: next })}
-            onAge={(from, to) => changeGallery({ ageFrom: from, ageTo: to })}
-            faceView={faceView}
-            onFaceView={(next) => changeGallery({ faceView: next })}
-            shieldView={shieldView}
-            onShieldView={(next) => changeGallery({ shieldView: next })}
-            facesRan={facesKnown}
-            tag={tag}
-            tagOptions={tagOptions}
-            onTag={(next) => changeGallery({ tag: next })}
-            keepView={keepView}
-            onPage={(nextPage) => replaceView({ ...view, page: nextPage })}
-            onOpen={openPhoto}
-            selected={selected}
-            onToggleSelected={toggleSelected}
-            onSelectAll={selectAll}
-            onSelectFlagged={selectFlagged}
-            onSelectShield={selectShield}
-            onDeleteSelected={() => void deleteSelected()}
-            deleteConfirm={deleteConfirm}
-            deleting={batchDeleting}
-            deleteError={batchError}
-            labels={labels}
-            policies={gridPolicies}
-            deleteAny={deleteAny}
-            deleteOff={STATIC ? OFF.delete : null}
-          />
-        ) : null}
-        {summary && view.view === "people" && view.cluster ? (
+        {summary && (view.view === "grid" || (view.view === "people" && view.cluster)) ? (
           <PhotoGrid
             images={gallery}
             reasons={reasons}

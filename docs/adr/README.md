@@ -34,5 +34,6 @@ person accepts each one.
 | [0009](0009-keep-the-react-tooltip-and-skip-content-visibility.md) | Keep the React tooltip, and skip `content-visibility` on the grid | proposed | 2026-11-13 |
 | [0010](0010-publish-compose-ports-on-loopback-by-default.md) | Publish compose's ports on loopback by default, and keep delete-any off | proposed | 2026-12-07 |
 | [0011](0011-send-curator-writes-through-the-page-server-with-the-service-token.md) | Send curator writes through the page's server, which holds the service token | proposed | 2026-12-09 |
+| [0012](0012-warn-when-the-suite-files-detector-urls-lose-to-the-bundled-detectors.md) | Warn when the suite file's detector URLs lose to the bundled detectors | proposed | 2026-12-23 |
 
 `0000-template.md` is cortex's template, not a decision; its link to ADR-0001 points at cortex's record.
