@@ -43,10 +43,12 @@ services:
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
       # Plain-http hosts the curator may send a sibling's token to (argus-cortex's allow-list).
       - ARGUS_PLAIN_HTTP_KEY_HOSTS=${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
-      - CURATOR_SOURCE_PATH=/data/images
-      - CURATOR_EXPORT_PATH=/data/out
+      # Curator's own names are ARGUS_CURATOR_*. A .env that still sets the older CURATOR_* ones keeps working:
+      # each line below that has one falls back to it.
+      - ARGUS_CURATOR_SCAN_ROOT=/data/images
+      - ARGUS_CURATOR_EXPORT_ROOT=/data/out
       # The image runs as uid 1000 with HOME=/home/curator, so its caches are mounted there: it cannot enter /root.
-      - CURATOR_CACHE_DIR=/home/curator/.cache/argus_curator/scans
+      - ARGUS_CURATOR_CACHE_DIR=/home/curator/.cache/argus_curator/scans
       - HF_HOME=/home/curator/.cache/huggingface
       - ARGUS_CURATOR_MIVOLO_MODEL=/home/curator/.cache/argus_curator/models/mivolo_v2_d1_384.onnx
       - ARGUS_CURATOR_PLACES365_MODEL=/home/curator/.cache/argus_curator/models/places365_resnet18.onnx
@@ -86,23 +88,23 @@ services:
       - ARGUS_CURATOR_SINGGUARD_CONTEXT=${ARGUS_CURATOR_SINGGUARD_CONTEXT-age,folder,caption}
       # Empty keeps the curator's localhost:3000 allow-list. A set value replaces
       # that list, so name every origin the page is opened as.
-      - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
+      - ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}
       # Host names (no port) the curator is reached by. Curator 0.27 refuses any
       # request, reads included, whose Host is a DNS name not listed here (403
       # "untrusted Host"); IP addresses and localhost need no entry. The page's
       # server reaches it as argus-curator, so that is listed. Anything .env adds
       # is kept: list every other name it is reached by (a host name the page is
       # opened as, the Host a reverse proxy forwards, a name in ARGUS_CURATOR_URL).
-      - CURATOR_TRUSTED_HOSTS=argus-curator,${CURATOR_TRUSTED_HOSTS-}
+      - ARGUS_CURATOR_TRUSTED_HOSTS=argus-curator,${ARGUS_CURATOR_TRUSTED_HOSTS:-${CURATOR_TRUSTED_HOSTS:-}}
       # Export's Move: each kept file (and its .txt / .xmp / .json sidecars)
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
-      - CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}
+      - ARGUS_CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
       # with an exposed reading, the rule before 0.12. The page has no login, so 1
       # lets any client that reaches it delete source images.
-      - CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}
+      - ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
       # each lease, falling back to the host lock below while iris is down.
@@ -384,7 +386,7 @@ services:
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
       # A page opened by a DNS name may write only if its origin is in this list (the curator's own, above): under
       # DNS rebinding another site's name is both Origin and Host. localhost and IP addresses need no entry.
-      - CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}
+      - ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}
       # The token goes over plain http only to loopback or a host listed here; the bundled curator is on
       # this compose network, so it is listed. Anything .env adds is kept.
       - ARGUS_PLAIN_HTTP_KEY_HOSTS=argus-curator:8101,${ARGUS_PLAIN_HTTP_KEY_HOSTS-}

@@ -17,7 +17,9 @@ export const PLAIN_HTTP_KEY_HOSTS_VAR = "ARGUS_PLAIN_HTTP_KEY_HOSTS";
 export const URL_VAR = "ARGUS_CURATOR_URL";
 export const DEFAULT_SERVER_URL = "http://localhost:8101";
 /** The page origins the curator takes calls from; a page opened by a DNS name must be in it to write. */
-export const ORIGINS_VAR = "CURATOR_CORS_ORIGINS";
+export const ORIGINS_VAR = "ARGUS_CURATOR_CORS_ORIGINS";
+/** Its older name, read when the new one is unset or blank, as the curator does. */
+const OLD_ORIGINS_VAR = "CURATOR_CORS_ORIGINS";
 
 /** Request bodies are small JSON (a scan request, a filter, a list of paths). */
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -132,7 +134,7 @@ export function curatorAuthHeaders(url: string, env: Env): { headers: Record<str
 the Origin header must name this host, and `Sec-Fetch-Site`, when sent, must say same-origin.
 
 That alone passes DNS rebinding, where another site's name resolves here and is both Origin and Host. So, as the
-curator's own write guard does, a DNS name must also be listed, in CURATOR_CORS_ORIGINS (the curator refuses such a
+curator's own write guard does, a DNS name must also be listed, in ARGUS_CURATOR_CORS_ORIGINS (the curator refuses such a
 page's reads without it anyway). localhost and IP addresses cannot be rebound, and need no entry. */
 export function sameOrigin(headers: Headers, env: Env): boolean {
   const site = headers.get("sec-fetch-site");
@@ -148,7 +150,7 @@ export function sameOrigin(headers: Headers, env: Env): boolean {
   const host = headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host");
   if (!host || from.host !== host.toLowerCase()) return false;
   if (from.hostname === "localhost" || from.hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(from.hostname)) return true;
-  return (env[ORIGINS_VAR] ?? "").split(",").some((entry) => entry.trim().toLowerCase().replace(/\/$/, "") === from.origin);
+  return (env[ORIGINS_VAR]?.trim() || env[OLD_ORIGINS_VAR] || "").split(",").some((entry) => entry.trim().toLowerCase().replace(/\/$/, "") === from.origin);
 }
 
 export interface Upstream {
