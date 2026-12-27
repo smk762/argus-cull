@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { readSse } from "./api";
 import { parseSseFrames } from "./sse";
 
 describe("parseSseFrames", () => {
@@ -38,5 +39,13 @@ describe("parseSseFrames", () => {
   it("keeps a non-JSON error frame's text as its detail", () => {
     const { events } = parseSseFrames("event: error\ndata: upstream timed out\n\n");
     expect(events).toEqual([{ event: "error", data: { detail: "upstream timed out" } }]);
+  });
+});
+
+describe("readSse", () => {
+  it("delivers a last frame whose lines end in a bare CR", async () => {
+    const seen: [string, unknown][] = [];
+    await readSse(new Response('event: complete\rdata: {"ok":true}\r\r'), (event, data) => seen.push([event, data]));
+    expect(seen).toEqual([["complete", { ok: true }]]);
   });
 });

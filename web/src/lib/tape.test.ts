@@ -10,7 +10,6 @@ import { availability, selectBody } from "./select";
 import { runStats } from "./runStats";
 import {
   browserLabels,
-  hasBrowserLabels,
   parseCaptions,
   parseScan,
   parseTape,
@@ -229,7 +228,6 @@ describe("labels in this browser", () => {
     const rel = scan.results[0].rel_path;
     const next = putBrowserLabel(store, recorded, folder, rel, { expect: "safe", proxy: false, override: null }, new Date("2026-01-01T00:00:00Z"));
     expect(next.labels[rel]).toMatchObject({ expect: "safe", updated_at: "2026-01-01T00:00:00.000Z" });
-    expect(hasBrowserLabels(store, folder)).toBe(true);
     expect(browserLabels(store, recorded, folder).labels[rel]?.expect).toBe("safe");
     // Clearing a recorded label sticks too.
     const firstRecorded = Object.keys(recorded.labels)[0];

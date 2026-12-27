@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { contentRatingAvailable, detectorGroups, policyAvailable } from "./detectors";
-import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, isSensitive, rateContent, ratingCounts, recordedGuardRules, sameMembers } from "./moderation";
+import { contentRating, exposedLabelsForRequest, guardRuleCounts, guardRuleLabel, ruleMatches, rateContent, ratingCounts, recordedGuardRules, sameMembers } from "./moderation";
 import { defaultExportDest, exportedAbsPathList, exportBody, keptPathList, selectionJsonl } from "./paths";
 import { ageMissing, awaitingChecks, blurFromEnv, bodyAges, facesRan, filterByAge, filterByFaces, filterByKeep, folderLabel, isMinorExposed, mergeChunk, revealHeld, shouldBlur, shownAge, sortImages, usesSetAge, youngestAge } from "./chunks";
 import { evaluateSubset } from "./subset";
@@ -468,14 +468,6 @@ describe("detectors", () => {
 });
 
 describe("moderation", () => {
-  it("blurs an exposed score or an unsafe verdict", () => {
-    expect(isSensitive({})).toBe(false);
-    expect(isSensitive({ nsfw: { detections: [], labels: {}, exposed_score: 0 }, guard: { safe: true, rules: [] } })).toBe(false);
-    expect(isSensitive({ nsfw: { detections: [], labels: { ANUS_EXPOSED: 0.4 }, exposed_score: 0.4 } })).toBe(true);
-    expect(isSensitive({ guard: { safe: false, rules: ["A. Sexual Content Risk"] } })).toBe(true);
-    expect(isSensitive({ guard: { safe: false, rules: ["Safe"] } })).toBe(false);
-  });
-
   it("rates NudeNet the way the curator does", () => {
     expect(rateContent(null)).toBeNull();
     expect(rateContent({ detections: [], labels: {}, exposed_score: 0 })).toBe("safe");

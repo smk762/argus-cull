@@ -71,11 +71,6 @@ export function loadTape(): Promise<Loaded> {
   return loading;
 }
 
-/** The tape, once loaded; null before. */
-export function loadedTape(): Tape | null {
-  return loaded?.tape ?? null;
-}
-
 export const thumbUrl = (relPath: string): string => tapeFileUrl(tapeBase(), loaded?.tape ?? null, "thumbs", relPath);
 export const imageUrl = (relPath: string): string => tapeFileUrl(tapeBase(), loaded?.tape ?? null, "images", relPath);
 export const veilUrl = (relPath: string, strength: VeilStrength): string | null => tapeVeilUrl(tapeBase(), loaded?.tape ?? null, relPath, strength);
