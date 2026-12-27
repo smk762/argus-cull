@@ -1,4 +1,4 @@
-// Generated from smk762/argus-curator@499a0bab0 (0.21.1.dev231+g499a0bab0) schema/curator-wire.schema.json.
+// Generated from smk762/argus-curator@cec8bce00 (0.21.1.dev240+gcec8bce00) schema/curator-wire.schema.json.
 // Do not edit: `make sync-curator` moves the pin, `npm run wire:types` regenerates.
 
 export interface CuratorWire {
@@ -13,6 +13,7 @@ export interface CuratorWire {
   EraxConfig?: EraxConfig;
   EraxDetection?: EraxDetection;
   EraxResult?: EraxResult;
+  ExportConflict?: ExportConflict;
   ExportRequest?: ExportRequest;
   ExportResult?: ExportResult;
   FaceAttributes?: FaceAttributes;
@@ -311,6 +312,13 @@ export interface EraxResult {
     [k: string]: number;
   };
 }
+/**
+ * A file a move left in the source, because a different one already has its name at the destination.
+ */
+export interface ExportConflict {
+  kept: string;
+  source: string;
+}
 export interface ExportRequest {
   caption_url?: string | null;
   carry_sidecars?: boolean;
@@ -574,6 +582,7 @@ export interface SplitConfig {
 }
 export interface ExportResult {
   captioned: boolean;
+  conflicts: ExportConflict[];
   copied: number;
   cropped: number;
   dest: string;

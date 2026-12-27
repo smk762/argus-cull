@@ -576,7 +576,10 @@ export type SelectRow = Sparse<Wire.SelectRow, "rel_path" | "abs_path" | "keep_r
 
 export type SelectResult = Override<Sparse<Wire.SelectResult, "scan_id" | "total" | "kept">, { rows: SelectRow[] }>;
 
-/** `xmp_written`, and the sidecar counts and `run_stats_path` (curator 0.13), are absent on an older curator. */
+/**
+ * `xmp_written`, the sidecar counts and `run_stats_path` (curator 0.13), and `conflicts` (what a move left in the source,
+ * argus-curator#350) are absent on an older curator.
+ */
 export type ExportResult = Override<
   Sparse<
     Wire.ExportResult,
