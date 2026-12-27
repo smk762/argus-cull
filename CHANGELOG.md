@@ -8,6 +8,14 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 - Compose and the page's server use curator's new setting names, `ARGUS_CURATOR_*`, so curator no longer logs deprecation warnings at start. An existing `.env` keeps working: `CURATOR_CORS_ORIGINS`, `CURATOR_TRUSTED_HOSTS`, `CURATOR_ALLOW_DELETE` and `CURATOR_ALLOW_MOVE` are still read, after the new names. `CURATOR_SOURCE_PATH`, the host folder to scan, and `CURATOR_PORT` are compose's own and keep their names. If you merge the new `.env.example` into your `.env`, drop the old line for each setting you copy.
 
+### Added
+
+- The export dialog lists each image a move left in the source folder, with the file in its way. It said only how many were skipped.
+
+### Changed
+
+- **Curator moves to `dev` at cec8bce00** (`0.21.1.dev240+gcec8bce00`), from 499a0bab0. A move export no longer replaces a different file in the output folder, or puts an image beside another image's sidecars: the image stays in the source folder and `ExportResult.conflicts` names it (argus-curator#350). The compose build, the fixture's recorded scan, the imported docs and the wire schema move with it.
+
 ## [0.9.0] - 2026-12-27
 
 **Upgrading a deployment:** compose builds curator `dev` at 499a0bab0, the code of curator v0.29.0, so run `docker compose up --build`. Curator now reads every one of its settings from the suite file (`/etc/argus/suite.env`), after the environment, so a line there that did nothing before may take effect. A SingGuard judge URL with a non-ASCII host name needs its `xn--` form. Curator logs a deprecation warning for the `CURATOR_*` names compose still sets; they keep working.
