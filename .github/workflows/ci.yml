@@ -23,6 +23,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # Dead files, exports and dependencies; the second pass also fails an export only a test imports.
+      - run: npm run knip
       # The imported curator docs: every file recorded in sync/argus-curator.json, the pin at its commit,
       # and the opsec gate (private IPs, home paths, emails, the private denylist). Hashes: the fixture job.
       # The denylist is required: an empty one fails the run. The exceptions are a fork's or Dependabot's pull

@@ -6,6 +6,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Fixed
 
+- A scan stream that ends in lone-CR line endings no longer drops its last frame and reports "ended without a result" (#233).
 - The `suite-detectors` one-shot exits 0 whatever goes wrong in it, so it can never stop curator from starting: a failure it did not foresee prints its kind and is passed over.
 - `scripts/record_tape.py` no longer reads a file listed as `notes.txt` or `scan.xmp` as its own caption sidecar.
 - `make pages` stops when `TAPE_DIR` is not under `web/public/`, instead of building a page that loads a tape the export does not hold.

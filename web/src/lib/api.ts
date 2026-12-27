@@ -106,7 +106,8 @@ export async function readSse(response: Response, onEvent: (event: string, data:
   while (true) {
     const { done, value } = await reader.read();
     rest += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    const parsed = parseSseFrames(rest);
+    // At the end, a CR held back for a possible CRLF is a line end after all: the last frame may end in one.
+    const parsed = parseSseFrames(done && rest.endsWith("\r") ? `${rest.slice(0, -1)}\n` : rest);
     rest = parsed.rest;
     for (const frame of parsed.events) onEvent(frame.event, frame.data);
     if (done) break;
@@ -214,10 +215,6 @@ export async function getCaptions(paths: string[]): Promise<Record<string, Capti
   });
   if (!response.ok) throw new ApiError(await readError(response));
   return ((await response.json()) as { captions: Record<string, Caption | null> }).captions;
-}
-
-export async function deleteImage(scanId: string, relPath: string): Promise<void> {
-  await deleteImages(scanId, [relPath]);
 }
 
 export async function deleteImages(scanId: string, relPaths: string[]): Promise<void> {

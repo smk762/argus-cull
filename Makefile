@@ -10,7 +10,7 @@ sync-check:
 	node web/scripts/curator-docs.mjs --check
 
 web-check:
-	cd web && npm run lint && npm run wire:check && npm run typecheck && npm test
+	cd web && npm run lint && npm run knip && npm run wire:check && npm run typecheck && npm test
 
 # Move cull to curator dev HEAD (or COMMIT=<sha>): install it in .venv-curator,
 # re-check and re-record the fixture, update the sync record and the compose

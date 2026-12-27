@@ -43,7 +43,6 @@ export const GENDERS = ["male", "female"] as const;
 export type FaceGender = (typeof GENDERS)[number];
 
 export const AGE_BRACKETS = ["0-2", "3-9", "10-19", "20-29", "30-39", "40-49", "50-59", "60-69", "70+"] as const;
-export type FaceAge = (typeof AGE_BRACKETS)[number];
 
 export const ENVIRONMENTS = ["indoor", "outdoor"] as const;
 export type SceneEnvironment = (typeof ENVIRONMENTS)[number];
@@ -115,7 +114,6 @@ export const EXPOSED_LABELS = [
   "MALE_GENITALIA_EXPOSED",
   "ANUS_EXPOSED",
 ] as const satisfies readonly NudeNetLabel[];
-export type ExposedLabel = (typeof EXPOSED_LABELS)[number];
 
 /** Covered intimate classes. A detection here, with none of the exposed set, is suggestive. */
 export const SUGGESTIVE_LABELS = [
@@ -285,14 +283,9 @@ export type FaceAttributes = Sparse<Wire.FaceAttributes, "gender" | "gender_conf
 
 export type SceneLabel = Wire.SceneLabel;
 
-export type SceneTags = Wire.SceneTags;
-
 export type GarmentDetection = Override<Wire.GarmentDetection, { bbox: number[] }>;
 
 export type FaceDetection = Override<Sparse<Wire.FaceDetection>, { bbox?: number[]; attributes: FaceAttributes | null }>;
-
-/** A crop in displayed pixels of the source, `right`/`bottom` exclusive. */
-export type CropBox = Wire.CropBox;
 
 /** `bbox` is `[x, y, w, h]` on the uncropped frame. */
 export type WatermarkDetection = Override<Wire.WatermarkDetection, { bbox: number[] }>;
@@ -371,13 +364,8 @@ export type PoseCheck = NonNullable<Wire.ImageResult["pose_check"]>;
 /** argus-puppet's geometry-rule labels. `unknown` is a real reading: the joints a rule needs were not confident. */
 export type BodyPoseLabels = Wire.BodyPoseLabels;
 
-/** One scan-level body-pose cluster (average linkage over the whole scan). */
-export type PoseCluster = Wire.PoseCluster;
-
 /** What the body-pose stage found over the whole scan. Null on the summary when the stage did not run. */
 export type PoseSummary = Wire.PoseSummary;
-
-export type PeopleCheck = NonNullable<Wire.ImageResult["people_check"]>;
 
 /**
  * A person box from the curator's body detector. `face_index` is the face it
@@ -390,14 +378,6 @@ export type FaceCluster = Override<Wire.FaceCluster, { representative_bbox: numb
 
 /** `set_age` (curator 0.7) and `mivolo_body` (0.10) are absent from older scans. */
 export type FaceConfig = Filled<Wire.FaceConfig, "enabled" | "fairface" | "mivolo">;
-
-/**
- * An age for a frame with no face, read off the set it belongs to: the median
- * MiVOLO age of the scan's dominant identity. An inference about the set, not
- * a reading of the frame; shown as such, and counted where a wrong age would
- * be the costlier mistake (the under-18 hold and the delete mark).
- */
-export type SetAge = Wire.SetAge;
 
 export type SceneConfig = Filled<Wire.SceneConfig, "enabled">;
 

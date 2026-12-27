@@ -1,0 +1,9 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["bombadil/*.{ts,mjs}!", "scripts/*.mjs!"],
+  "project": ["**/*.{ts,tsx,mjs}!", "!src/lib/pbt.ts!"],
+  "ignore": ["vendor/**", "src/lib/generated/**"],
+  "ignoreDependencies": ["playwright", "tailwindcss"],
+  "ignoreIssues": { "src/lib/wire.ts": ["types"] },
+  "ignoreExportsUsedInFile": true
+}

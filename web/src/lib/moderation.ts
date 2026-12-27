@@ -1,4 +1,4 @@
-import { policyVerdicts, resolvedGuard } from "./policies";
+import { policyVerdicts } from "./policies";
 import {
   ADULT_CINEMATIC_RULES,
   ADULT_RULE_A,
@@ -24,12 +24,6 @@ export function sameMembers(left: readonly string[], right: readonly string[]): 
   const mine = new Set(left);
   const theirs = new Set(right);
   return mine.size === theirs.size && [...mine].every((item) => theirs.has(item));
-}
-
-/** Blur until the viewer asks. An exposed score or an unsafe verdict is enough. */
-export function isSensitive(image: Pick<ImageResult, "nsfw" | "guard">): boolean {
-  if ((image.nsfw?.exposed_score ?? 0) > 0) return true;
-  return image.guard != null && !resolvedGuard(image.guard).safe;
 }
 
 export function nudeNetLabel(label: string): string {
