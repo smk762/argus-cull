@@ -123,7 +123,7 @@ describe("curatorAuthHeaders: where the service token may go", () => {
 const site = fc.constantFrom("same-site", "cross-site", "none", "", "Same-Origin", "same-origin, same-origin", "same-origin;x");
 const hostName = fc.oneof(fc.constantFrom("localhost", "127.0.0.1", "10.0.0.5", "[::1]"), label.map((name) => `${name}.example`));
 const scheme = fc.constantFrom("http", "https");
-/** A CURATOR_CORS_ORIGINS that lists everything asked of it, so no refusal below can be for a missing entry. */
+/** An ARGUS_CURATOR_CORS_ORIGINS that lists everything asked of it, so no refusal below can be for a missing entry. */
 const listing = (...origins: string[]) => ({ [ORIGINS_VAR]: origins.join(",") });
 
 describe("sameOrigin: a write must come from this page", () => {

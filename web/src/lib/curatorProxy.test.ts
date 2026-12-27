@@ -130,7 +130,15 @@ describe("curatorAuthHeaders", () => {
 });
 
 describe("proxyCuratorWrite", () => {
-  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101", CURATOR_CORS_ORIGINS: "http://localhost:3000, http://cull.test/" };
+  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101", ARGUS_CURATOR_CORS_ORIGINS: "http://localhost:3000, http://cull.test/" };
+
+  it("reads the listed origins from the old name only while the new one is blank", async () => {
+    const status = async (origins: Record<string, string>) =>
+      (await proxyCuratorWrite(pageRequest("DELETE", "/scan/abc"), { ...env, ARGUS_CURATOR_CORS_ORIGINS: "", ...origins }, recorder().send)).status;
+    expect(await status({ CURATOR_CORS_ORIGINS: "http://cull.test" })).toBe(200);
+    expect(await status({ CURATOR_CORS_ORIGINS: "http://cull.test", ARGUS_CURATOR_CORS_ORIGINS: "http://other.test" })).toBe(403);
+    expect(await status({})).toBe(403);
+  });
 
   it("forwards a page write to ARGUS_CURATOR_URL with the token and the body", async () => {
     const { send, calls } = recorder();

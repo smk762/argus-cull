@@ -4,6 +4,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Changed
+
+- Compose and the page's server use curator's new setting names, `ARGUS_CURATOR_*`, so curator no longer logs deprecation warnings at start. An existing `.env` keeps working: `CURATOR_CORS_ORIGINS`, `CURATOR_TRUSTED_HOSTS`, `CURATOR_ALLOW_DELETE` and `CURATOR_ALLOW_MOVE` are still read, after the new names. `CURATOR_SOURCE_PATH`, the host folder to scan, and `CURATOR_PORT` are compose's own and keep their names. If you merge the new `.env.example` into your `.env`, drop the old line for each setting you copy.
+
 ### Added
 
 - The export dialog lists each image a move left in the source folder, with the file in its way. It said only how many were skipped.

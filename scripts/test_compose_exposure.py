@@ -97,7 +97,7 @@ class ComposeExposure(unittest.TestCase):
                 self.assertRegex(mapping, r"^(127\.0\.0\.1|\$\{CULL_PUBLISH_IP:-127\.0\.0\.1\}):", f"{name} publishes {mapping!r} on every interface")
 
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
-        self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
+        self.assertIn("- ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS["argus-curator"])
 
     def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
         # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
@@ -105,7 +105,16 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn(":/home/curator/.cache/argus_curator\n", BLOCKS["argus-curator"])
 
     def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
-        self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
+        line = "- ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}\n"
+        self.assertIn(line, BLOCKS["web"])
+        self.assertIn(line, BLOCKS["argus-curator"])  # the two must agree on who may write
+
+    def test_the_containers_get_only_curators_new_names(self) -> None:
+        # Curator logs a warning for each old name it is given; an old one in .env is still read as a fallback.
+        for name in ("argus-curator", "web"):
+            self.assertNotRegex(BLOCKS[name], r"(?m)^\s*- CURATOR_[A-Z_]+=")
+        self.assertIn("${ARGUS_CURATOR_TRUSTED_HOSTS:-${CURATOR_TRUSTED_HOSTS:-}}\n", BLOCKS["argus-curator"])
+        self.assertIn("${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}\n", BLOCKS["argus-curator"])
 
     def test_the_readme_says_what_publishing_the_ports_exposes(self) -> None:
         text = (ROOT / "README.md").read_text()
