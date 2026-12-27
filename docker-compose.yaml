@@ -163,11 +163,13 @@ services:
   # The detectors are argus-retina's published images (AGPL-3.0), reached only
   # over HTTP: NudeNet 640m, EraX-NSFW and the watermark detector. Each runs on
   # the CPU, has its own HEALTHCHECK (healthy once its model has loaded) and
-  # publishes no host port. RETINA_TAG in .env picks another release.
+  # publishes no host port. RETINA_TAG in .env picks another release. Retina's
+  # own settings are ARGUS_RETINA_* from 0.5.0, and an older image ignores those
+  # names. Set one for these three in compose.override.yaml.
   # Each carries retina's discovery labels (argus.peer and the rest). The suite
   # directory builds a URL from a published port, and these publish none.
   nudenet:
-    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.4.0}
+    image: ghcr.io/smk762/argus-retina-nudenet:${RETINA_TAG:-0.5.0}
     labels:
       argus.peer: nudenet
       argus.service: argus-retina
@@ -180,7 +182,7 @@ services:
   # EraX-NSFW-V1.0 (YOLO11s). Optional: set ARGUS_CURATOR_ERAX_URL=off to
   # stop the curator calling it (empty falls through to the default).
   erax:
-    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.4.0}
+    image: ghcr.io/smk762/argus-retina-erax:${RETINA_TAG:-0.5.0}
     labels:
       argus.peer: erax
       argus.service: argus-retina
@@ -196,7 +198,7 @@ services:
   # detection while this is down. The image ships no weights (fancyfeast's
   # YOLO11x states no licence), so watermark-weights fetches them first.
   watermark:
-    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.4.0}
+    image: ghcr.io/smk762/argus-retina-watermark:${RETINA_TAG:-0.5.0}
     labels:
       argus.peer: watermark
       argus.service: argus-retina
@@ -220,7 +222,7 @@ services:
   # CC-BY-4.0 YOLOv8s instead, set in .env:
   #   WATERMARK_WEIGHTS_URL=https://huggingface.co/mnemic/watermarks_yolov8/resolve/8e764d6b715afab10f27908f111a906486affafb/watermarks_s_yolov8_v1.pt
   #   WATERMARK_WEIGHTS_SHA256=234f6ab07701dcc45127758b2e111e6c288f2fdcf6c96438ec508297b4264a49
-  # and WATERMARK_IMGSZ=640 under watermark's environment in compose.override.yaml.
+  # and ARGUS_RETINA_WATERMARK_IMGSZ=640 under watermark's environment in compose.override.yaml.
   watermark-weights:  # nosemgrep: service-peer-label  one-shot: fetches the pinned watermark weights into a volume, then exits
     image: python:3.12-slim
     environment:
@@ -287,7 +289,7 @@ services:
   # pinned Hub commit and checks every file's sha256; later starts reuse it.
   singguard:
     profiles: ["local-singguard"]
-    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.4.0}
+    image: ghcr.io/smk762/argus-retina-singguard:${RETINA_TAG:-0.5.0}
     labels:
       argus.peer: singguard
       argus.service: argus-retina
@@ -295,16 +297,21 @@ services:
       argus.port: "8080"
     environment:
       - ARGUS_PEER=singguard
-      # 4bit (about 3.5 GB of VRAM) or bf16 (about 9 GB).
-      - SINGGUARD_QUANT=${SINGGUARD_QUANT:-4bit}
+      # Retina's names from 0.5.0. A .env that still sets the older SINGGUARD_*
+      # ones keeps working: each line falls back to it. Empty is the image's own
+      # default. An image older than 0.5.0 ignores these names, so with one set
+      # and RETINA_TAG that old, the entrypoint below refuses to start.
+      # 4bit (the default, about 3.5 GB of VRAM) or bf16 (about 9 GB).
+      - ARGUS_RETINA_SINGGUARD_QUANT=${ARGUS_RETINA_SINGGUARD_QUANT:-${SINGGUARD_QUANT:-}}
       # Generation budget for the reasoning modes (fast-slow, slow) and for
-      # fast. A generation cut off before its <answer> tag is a failed check.
-      - SINGGUARD_MAX_NEW_TOKENS=${SINGGUARD_MAX_NEW_TOKENS:-2048}
-      - SINGGUARD_MAX_NEW_TOKENS_FAST=${SINGGUARD_MAX_NEW_TOKENS_FAST:-256}
+      # fast: 2048 and 256 by default. A generation cut off before its <answer>
+      # tag is a failed check.
+      - ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS=${ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS:-${SINGGUARD_MAX_NEW_TOKENS:-}}
+      - ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS_FAST=${ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS_FAST:-${SINGGUARD_MAX_NEW_TOKENS_FAST:-}}
       # fast, fast-slow, slow or cascade: judge every request in this mode
       # whatever the client asked for, for experiments. Empty honours the
       # request.
-      - SINGGUARD_FORCE_THINKING=${SINGGUARD_FORCE_THINKING:-}
+      - ARGUS_RETINA_SINGGUARD_FORCE_THINKING=${ARGUS_RETINA_SINGGUARD_FORCE_THINKING:-${SINGGUARD_FORCE_THINKING:-}}
       # Guards /admin/unload and /admin/wake, so only argus-iris can unload the
       # model. Required: retina before 0.4 leaves those routes open when it is
       # empty, so the entrypoint below refuses to start without it.
@@ -312,22 +319,32 @@ services:
       # GPU leases are off here by default: the curator takes the host lease
       # for its own models during a scan and calls SingGuard inside it, so a
       # SingGuard lease on the same lock would wait on the scan. Set
-      # SINGGUARD_GPU_COORDINATOR=broker to have argus-iris place it.
+      # SINGGUARD_GPU_COORDINATOR=broker to have argus-iris place it (compose's
+      # own name, as SINGGUARD_PORT is, so neither is renamed).
       - ARGUS_GPU_COORDINATOR=${SINGGUARD_GPU_COORDINATOR:-none}
       - ARGUS_GPU_BROKER_URL=${ARGUS_GPU_BROKER_URL-}
       - ARGUS_GPU_BROKER_TOKEN=${ARGUS_GPU_BROKER_TOKEN-}
+      # Retina 0.5.0 sends the broker's token over plain http only to a host:port
+      # listed here; a plain-http broker that is not counts as unreachable.
+      - ARGUS_PLAIN_HTTP_KEY_HOSTS=${ARGUS_PLAIN_HTTP_KEY_HOSTS-}
     volumes:
       - singguard_weights:/models/singguard
     ports:
       - "127.0.0.1:${SINGGUARD_PORT:-8134}:8080"
     gpus: all
-    # The image's own command, behind a check that ARGUS_ADMIN_TOKEN is set ($$ is a literal $ to compose).
+    # The image's own command, behind two checks ($$ is a literal $ to compose): that ARGUS_ADMIN_TOKEN is set, and that
+    # an image given a SingGuard setting reads it. Retina before 0.5.0 has no argus_retina.declared, and would judge
+    # without the setting and say nothing.
     entrypoint:
       - sh
       - -c
       - |
         if [ -z "$${ARGUS_ADMIN_TOKEN}" ]; then
           echo "singguard: set ARGUS_ADMIN_TOKEN in .env; without it the admin routes are open to the compose network" >&2
+          exit 1
+        fi
+        if [ -n "$${ARGUS_RETINA_SINGGUARD_QUANT}$${ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS}$${ARGUS_RETINA_SINGGUARD_MAX_NEW_TOKENS_FAST}$${ARGUS_RETINA_SINGGUARD_FORCE_THINKING}" ] && ! python -c "import argus_retina.declared"; then
+          echo "singguard: this image is older than argus-retina 0.5.0 and would ignore the SingGuard settings in .env; set RETINA_TAG to 0.5.0 or later" >&2
           exit 1
         fi
         exec "$$@"
