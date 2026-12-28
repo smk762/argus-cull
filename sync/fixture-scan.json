@@ -1,7 +1,7 @@
 {
   "curator": {
-    "version": "0.21.1.dev244+g0a59da49c",
-    "commit": "0a59da49c283293a4c39836dfbdc733195deab40"
+    "version": "0.21.1.dev263+gfb791bd2c",
+    "commit": "fb791bd2c226b41916ee6a1fc740271e6695d363"
   },
   "scan": {
     "total": 10,

@@ -29,11 +29,11 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-0a59da49c
+    image: argus-curator:dev-fb791bd2c
     build:
-      context: https://github.com/smk762/argus-curator.git#0a59da49c283293a4c39836dfbdc733195deab40
+      context: https://github.com/smk762/argus-curator.git#fb791bd2c226b41916ee6a1fc740271e6695d363
       args:
-        VERSION: 0.21.1.dev244+g0a59da49c
+        VERSION: 0.21.1.dev263+gfb791bd2c
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
