@@ -3,6 +3,7 @@ tape targets pass on what they are given as text, never as shell."""
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -76,9 +77,30 @@ class PagesTest(unittest.TestCase):
     def test_a_tape_dir_under_web_public_gives_its_url(self) -> None:
         for tape_dir, url in (("web/public/data-tape", "/data-tape"), ("web/public/tapes/demo", "/tapes/demo")):
             with self.subTest(tape_dir=tape_dir):
-                done = dry_run("pages", f"TAPE_DIR={tape_dir}")
+                with tempfile.TemporaryDirectory() as tmp:
+                    write_stub(tmp, "npm", "import os, sys\nprint(os.environ['NEXT_PUBLIC_CULL_TAPE_URL'], *sys.argv[1:])\n")
+                    env = {**os.environ, "PATH": f"{tmp}:{os.environ['PATH']}"}
+                    done = subprocess.run(["make", "-s", "-C", str(ROOT), "pages", f"TAPE_DIR={tape_dir}"], env=env, capture_output=True, text=True)
                 self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertIn(f"NEXT_PUBLIC_CULL_TAPE_URL={url} npm run build:pages", done.stdout)
+                self.assertIn(f"{url} run build:pages\n", done.stdout)
+
+
+@unittest.skipUnless(shutil.which("make"), "needs make")
+class TapeTest(unittest.TestCase):
+    def test_every_value_reaches_the_recorder_as_written_and_none_is_run(self) -> None:
+        flags = {"TAPE_DIR": "--out", "CURATOR_URL": "--curator", "SCAN_ID": "--scan-id", "IMAGES": "--images", "LABELS": "--labels",
+                 "NOTE": "--note", "ABOUT": "--about", "PROVENANCE": "--provenance-doc", "CURATOR_COMMIT": "--curator-commit"}
+        with tempfile.TemporaryDirectory() as tmp:
+            got, ran = Path(tmp) / "argv.json", Path(tmp) / "ran"
+            python = write_stub(tmp, "python", f"import json, sys\njson.dump(sys.argv[1:], open({str(got)!r}, 'w'))\n")
+            values = {name: f"{name} \"; touch {ran}; `touch {ran}` $(touch {ran}) $(shell touch {ran}) '" for name in flags}
+            done = subprocess.run(["make", "-C", str(ROOT), "tape", f"PYTHON={python}"], env={**os.environ, **values}, capture_output=True, text=True)
+            self.assertFalse(ran.exists(), done.stdout)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            argv = json.loads(got.read_text())
+        for name, flag in flags.items():
+            with self.subTest(name=name):
+                self.assertEqual(argv[argv.index(flag) + 1], values[name])
 
 
 if __name__ == "__main__":
