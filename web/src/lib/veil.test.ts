@@ -46,6 +46,8 @@ describe("rejectWords", () => {
     expect(rejectWords("resolution too low (160px short side)").detail).toMatch(/^Rejected for low resolution: 160 px on the short side, so/);
     expect(rejectWords("aspect ratio 5.00 > 3.0").detail).toMatch(/^Rejected for its shape: an aspect ratio of 5.00, over the 3.0 limit, so/);
     expect(rejectWords("similar-to:personA/A_cafe.jpg").short).toBe("Near-duplicate of A_cafe.jpg");
+    // The scan did run the age check on this one, so the default "never ran" line would be wrong.
+    expect(rejectWords("minor-unchecked").detail).toMatch(/^MiVOLO reads an age under 18 and NudeNet's check failed/);
     expect(rejectWords("prefilter:no-face").headline).toBe("Held: dropped before the slow checks");
     expect(rejectWords("prefilter:nsfw").detail).toMatch(/exposed reading of 0.2 or more \(prefilter:nsfw\)/);
     expect(rejectWords("blurry (sharpness=3.9 < 100.0)").short).toBe("Blurry: sharpness 3.9 < 100.0");
