@@ -106,6 +106,12 @@ services:
       # lets any client that reaches it delete source images: publish-guard refuses
       # 1 with the ports open beyond loopback.
       - ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
+      # Curator's other name for delete-any. Held off here so the suite file, which
+      # publish-guard cannot see, does not turn it on: the switch above is the only one.
+      - ARGUS_CURATOR_DEVMODE=0
+      # Curator does not read this. It is here so that a change to it recreates curator:
+      # compose leaves an unchanged running container up when publish-guard refuses.
+      - CULL_LAN_DELETE_OK=${CULL_LAN_DELETE_OK:-0}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
       # each lease, falling back to the host lock below while iris is down.

@@ -130,6 +130,15 @@ class ComposeExposure(unittest.TestCase):
         self.assertRegex(BLOCKS["argus-curator"], r"      publish-guard:\n        condition: service_completed_successfully\n(?!        required)")
         self.assertRegex(BLOCKS["web"], r"      argus-curator:\n        condition: service_started\n(?!        required)")
 
+    def test_the_suite_file_cannot_turn_delete_any_on_past_the_publish_guard(self) -> None:
+        # Curator takes DEVMODE as delete-any too, and reads the suite file for whatever its environment leaves unset.
+        self.assertIn("      - ARGUS_CURATOR_DEVMODE=0\n", BLOCKS["argus-curator"])
+
+    def test_withdrawing_the_acceptance_recreates_a_running_curator(self) -> None:
+        # Compose ignores depends_on when it decides what to recreate, so the value must be in curator's own config.
+        for name, key in (("argus-curator", "CULL_LAN_DELETE_OK"), ("publish-guard", "ACCEPTED")):
+            self.assertIn(f"      - {key}=${{CULL_LAN_DELETE_OK:-0}}\n", BLOCKS[name])
+
     def test_the_example_env_holds_the_broker_token_to_the_plain_http_rule(self) -> None:
         text = (ROOT / ".env.example").read_text()
         broker = text.split("# The GPU. The URL and token of argus-iris", 1)[1].split("# ARGUS_GPU_BROKER_TOKEN=", 1)[0]
