@@ -17,7 +17,8 @@ web-check:
 # build, import curator's docs and wire schema at that commit, and regenerate the
 # page's wire types. Needs network and web/node_modules. A typecheck failure at the
 # end is what the schema changed: fix it in the same PR.
-COMMIT ?= $(shell gh api repos/smk762/argus-curator/commits/dev --jq .sha)
+# The dev HEAD is looked up once, on first use: a dev that moves mid-run must not install one commit and record another.
+COMMIT ?= $(eval COMMIT := $$(shell gh api repos/smk762/argus-curator/commits/dev --jq .sha))$(COMMIT)
 sync-curator:
 	$(if $(strip $(COMMIT)),,$(error COMMIT is empty: gh could not read the dev HEAD of argus-curator. Sign in with gh or pass COMMIT=<sha>))
 	uv venv -q --clear --python 3.12 .venv-curator
