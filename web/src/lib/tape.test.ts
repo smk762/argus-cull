@@ -256,4 +256,36 @@ describe("labels in this browser", () => {
     expect(browserLabels(store, recorded, recorded.folder).labels).toEqual(recorded.labels);
     expect(browserLabels(null, recorded, "/elsewhere").labels).toEqual({});
   });
+
+  it("keep every edit storage would not take, until a write lands or they are reset", () => {
+    const folder = recorded.folder;
+    const adult = { expect: "adult", proxy: false, override: null } as const;
+    const safe = { expect: "safe", proxy: false, override: null } as const;
+    // Full but readable: what it held before is still there, and is stale once an edit fails to save.
+    const kept = memoryStore();
+    putBrowserLabel(kept, recorded, folder, "old.png", safe);
+    let full = true;
+    const store: KeyValueStore = {
+      getItem: (key) => kept.getItem(key),
+      setItem: (key, value) => {
+        if (full) throw new Error("full");
+        kept.setItem(key, value);
+      },
+      removeItem: (key) => kept.removeItem(key),
+    };
+    putBrowserLabel(store, recorded, folder, "a.png", adult);
+    const second = putBrowserLabel(store, recorded, folder, "b.png", safe);
+    for (const labels of [second.labels, browserLabels(store, recorded, folder).labels]) {
+      expect([labels["old.png"]?.expect, labels["a.png"]?.expect, labels["b.png"]?.expect]).toEqual(["safe", "adult", "safe"]);
+    }
+    full = false;
+    putBrowserLabel(store, recorded, folder, "c.png", safe);
+    expect(Object.keys(JSON.parse(kept.getItem(`argus-cull-demo:labels:${folder}`) ?? "{}").labels)).toEqual(expect.arrayContaining(["old.png", "a.png", "b.png", "c.png"]));
+
+    // No storage at all, then a reset.
+    putBrowserLabel(null, recorded, "/elsewhere", "a.png", adult);
+    expect(Object.keys(putBrowserLabel(null, recorded, "/elsewhere", "b.png", safe).labels)).toEqual(["a.png", "b.png"]);
+    resetBrowserLabels(null, "/elsewhere");
+    expect(browserLabels(null, recorded, "/elsewhere").labels).toEqual({});
+  });
 });

@@ -279,8 +279,13 @@ export interface KeyValueStore {
   removeItem(key: string): void;
 }
 
+/** Edits storage would not take, by folder: they last until the page is closed, and stand in for the stale stored copy. */
+const unsavedLabels = new Map<string, LabelFile>();
+
 /** Labels for the folder: this browser's copy when it has one, else the tape's. */
 export function browserLabels(store: KeyValueStore | null, recorded: LabelFile, folder: string): LabelFile {
+  const unsaved = unsavedLabels.get(folder);
+  if (unsaved) return { folder, labels: Object.assign(Object.create(null), unsaved.labels) as Record<string, ImageLabel> };
   try {
     const raw = store?.getItem(LABEL_STORAGE_PREFIX + folder);
     if (raw) {
@@ -306,8 +311,12 @@ export function putBrowserLabel(
   const current = browserLabels(store, recorded, folder);
   if (label == null || emptyLabel(label)) delete current.labels[relPath];
   else current.labels[relPath] = { ...label, updated_at: now.toISOString() };
+  unsavedLabels.set(folder, { folder, labels: Object.assign(Object.create(null), current.labels) as Record<string, ImageLabel> });
   try {
-    store?.setItem(LABEL_STORAGE_PREFIX + folder, JSON.stringify(current));
+    if (store) {
+      store.setItem(LABEL_STORAGE_PREFIX + folder, JSON.stringify(current));
+      unsavedLabels.delete(folder);
+    }
   } catch {
     // Storage full or blocked: the change lasts until the page is closed.
   }
@@ -315,6 +324,7 @@ export function putBrowserLabel(
 }
 
 export function resetBrowserLabels(store: KeyValueStore | null, folder: string): void {
+  unsavedLabels.delete(folder);
   try {
     store?.removeItem(LABEL_STORAGE_PREFIX + folder);
   } catch {
