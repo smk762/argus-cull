@@ -674,17 +674,20 @@ export function CullApp() {
   const onStop = useCallback(async () => {
     setStopping(true);
     setError(null);
+    let cancelled = false;
     try {
       const list = await getScans();
       const id = list?.active?.scan_id;
       if (!id) return;
       await cancelScan(id);
+      cancelled = true;
       if (list?.active) setScanList({ ...list, active: { ...list.active, cancelling: true } });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Could not stop the scan.");
     } finally {
-      // Our own stream ends with the stop; another tab's shows up on the next /scans poll.
-      if (!scanning) setStopping(false);
+      // Our own stream ends with the stop, and onScan clears this then; another tab's shows up on the next /scans
+      // poll. A Stop that cancelled nothing (no scan listed yet, or a failed call) gives the button back to try again.
+      if (!cancelled || !scanning) setStopping(false);
     }
   }, [scanning]);
 
