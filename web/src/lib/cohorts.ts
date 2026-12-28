@@ -71,10 +71,17 @@ export interface Caption {
   keywords: string[];
 }
 
-/** Whole-word, case-insensitive match. Spaces in the phrase also match a hyphen or underscore. */
+/** Whole-word, case-insensitive match. Spaces in the phrase also match a hyphen or underscore.
+
+Hyphens and underscores at a word's edge ("red - dress") are part of that gap: left in the word, they could match
+the same run of separators as the joiner, and a long run would then backtrack polynomially. */
 export function matchesPhrase(text: string, phrase: string): boolean {
-  const words = phrase.trim().split(/\s+/).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (words.length === 0 || words[0] === "") return false;
+  const words = phrase
+    .split(/\s+/)
+    .map((word) => word.replace(/^[_-]+/, "").replace(/(?<![_-])[_-]+$/, ""))
+    .filter((word) => word !== "")
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (words.length === 0) return false;
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${words.join("[\\s_-]+")}(?![\\p{L}\\p{N}])`, "iu");
   return pattern.test(text);
 }
