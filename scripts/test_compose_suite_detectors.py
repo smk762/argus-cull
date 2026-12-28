@@ -60,6 +60,9 @@ class SuiteDetectors(unittest.TestCase):
         self.assertEqual(len(warnings), 2, ran.stderr)
         self.assertIn("/etc/argus/suite.env sets ARGUS_NUDENET_URL, but this stack uses its bundled nudenet detector", warnings[0])
         self.assertIn("sets ARGUS_CURATOR_WATERMARK_URL, but this stack uses its bundled watermark detector", warnings[1])
+        # The check reads the file by line pattern, not with cortex's reader (ADR 0012), and says so.
+        for warning in warnings:
+            self.assertIn("Best effort", warning)
         # SingGuard has no bundled default, so the suite's URL reaches it; and no URL or host is ever printed.
         self.assertNotIn("SINGGUARD", ran.stderr)
         self.assertNotIn("retina.example", ran.stdout + ran.stderr)

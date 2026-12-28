@@ -60,11 +60,14 @@ nothing. The precedence itself does not change.
 - Bad: one more container reads the directory that holds the suite's tokens, read-only and without root.
 - Bad: a warning in a one-shot's log is easy to miss under `docker compose up -d`.
 - Bad: the service matches the suite file by line pattern (`NAME=value`, an optional `export`), not with cortex's
-  own reader. A form cortex accepts and the pattern does not would go unwarned.
+  own reader (`argus_cortex.settings.read_suite_file`), which the stock `python:3.12-slim` image does not have. The two
+  can differ: a form cortex accepts and the pattern does not goes unwarned, and a URL that a later blank line for the
+  same name unsets is still warned about. So the check is best effort, and each warning says so.
 
 ## When to revisit
 
-When compose can read the suite file, when curator gains a default that sits below the suite file, or if the
+When this one-shot can run in an image that has argus-cortex (then read the file with cortex's reader, not the
+pattern), when compose can read the suite file, when curator gains a default that sits below the suite file, or if the
 warning proves too easy to miss and failing the start is wanted instead.
 
 ## Sources

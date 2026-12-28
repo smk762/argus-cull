@@ -464,7 +464,7 @@ services:
                     continue  # .env or the shell names one, and that is what curator gets
                 for name in (f"ARGUS_CURATOR_{peer}_URL", f"ARGUS_{peer}_URL"):
                     if re.search(rf"^[ \t]*(?:export[ \t]+)?{name}[ \t]*=[ \t]*['\"]?[^\s'\"#]", text, re.M):
-                        print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's.", file=sys.stderr)
+                        print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's. (Best effort: this check matches plain NAME=value lines and does not read the file as curator does.)", file=sys.stderr)
                         break
         except OSError:
             pass  # no suite file here, or not one this user may read: nothing to compare
