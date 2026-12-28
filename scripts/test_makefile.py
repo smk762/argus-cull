@@ -67,7 +67,8 @@ class PagesTest(unittest.TestCase):
     def test_a_tape_dir_outside_web_public_stops_the_export(self) -> None:
         # The tape URL is TAPE_DIR with web/public/ taken off: any other path would be passed on whole, and the
         # page would be built to load a tape that is not in the export.
-        for tape_dir in ("/srv/tapes/demo", "tape/sample", "web/publicity/data-tape", "web/public"):
+        for tape_dir in ("/srv/tapes/demo", "tape/sample", "web/publicity/data-tape", "web/public",
+                         "web/public/../../elsewhere", "web/public/..", "web/public//elsewhere.example", "web/public/a ../b"):
             with self.subTest(tape_dir=tape_dir):
                 done = dry_run("pages", f"TAPE_DIR={tape_dir}")
                 self.assertNotEqual(done.returncode, 0, done.stdout)

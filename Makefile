@@ -66,10 +66,14 @@ tape-sample:
 		--note "The repo's drawn-shape fixture with hand-written detector results, standing in until the demo set is approved." \
 		--out "$$TAPE_DIR"
 
+# TAPE_DIR when it is one path under web/public/, else empty: a `..` could climb back out, and `//` would make the
+# URL name another host.
+PUBLIC_TAPE_DIR = $(if $(filter ..,$(subst /, ,$(value TAPE_DIR)))$(findstring //,$(value TAPE_DIR))$(word 2,$(value TAPE_DIR)),,$(filter web/public/%,$(value TAPE_DIR)))
+
 # Static export (CULL_STATIC=1) of the tape to web/out/, with a hash CSP on every page. The page loads the tape from
 # its own origin, at TAPE_DIR's path under web/public: a tape written anywhere else is not in the export, so that stops here.
 pages:
-	$(if $(filter web/public/%,$(value TAPE_DIR)),,$(error TAPE_DIR is $(value TAPE_DIR), which is not under web/public/: the export would point the page at a tape that is not in it))
+	$(if $(PUBLIC_TAPE_DIR),,$(error TAPE_DIR is $(value TAPE_DIR), which is not under web/public/: the export would point the page at a tape that is not in it))
 	cd web && NEXT_PUBLIC_SITE_URL="$$SITE_URL" NEXT_PUBLIC_CULL_TAPE_URL="/$${TAPE_DIR#web/public/}" npm run build:pages
 
 # The vendored Dragonhound shared layer is unedited, and is the published v1 layer at the version it records. A newer
