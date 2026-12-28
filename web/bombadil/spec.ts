@@ -84,7 +84,17 @@ const page = extract((state) => {
   if (headline !== null && ["Held: not safety-checked", "Held: dropped before the slow checks", "Held: under 18 with exposure"].includes(headline)) {
     heldIds.push(frameId(dialogVeil?.querySelector("img")?.getAttribute("src") ?? null, "veils"));
   }
-  const requests = [...state.window.performance.getEntriesByType("resource"), ...state.window.performance.getEntriesByType("navigation")].map((entry) => entry.name);
+  // A browser keeps 250 resource entries by default and drops later ones in silence. Raise that early in each page
+  // load, and report a buffer that filled (before or after), since a fetch past it would go unseen.
+  const RESOURCE_BUFFER = 10_000;
+  const buffered = state.window as unknown as { cullResourceBuffer?: number };
+  const resources = state.window.performance.getEntriesByType("resource");
+  const requestsDropped = resources.length >= (buffered.cullResourceBuffer ?? 250);
+  if (!requestsDropped && buffered.cullResourceBuffer === undefined) {
+    state.window.performance.setResourceTimingBufferSize(RESOURCE_BUFFER);
+    buffered.cullResourceBuffer = RESOURCE_BUFFER;
+  }
+  const requests = [...resources, ...state.window.performance.getEntriesByType("navigation")].map((entry) => entry.name);
   const heldFetched = heldIds.filter((id) => id !== null && requests.some((url) => frameId(url, "thumbs") === id || frameId(url, "images") === id)).length;
 
   // Apparent ages: the tile's age cell, the dialog's Age line and its Appearance rows in years.
@@ -112,6 +122,7 @@ const page = extract((state) => {
     path,
     veilLeaks,
     heldFetched,
+    requestsDropped,
     heldCouldUnblur: headline?.startsWith("Held") === true && Array.from(photoDialog?.querySelectorAll("button") ?? []).some((button) => /^(Unblur|Blur)$/.test(words(button))),
     badAges,
     chips,
@@ -136,6 +147,9 @@ export const veiledFrameShowsOnlyItsVeil = always(() => page.current.veilLeaks =
 // A frame held for good (rejected, or under 18 with exposure) is one no setting or click lifts, so
 // its thumbnail and full view are never fetched at all, at any point in this page load.
 export const heldFrameNeverFetched = always(() => page.current.heldFetched === 0);
+
+// The two checks on what was fetched read the browser's resource entries: they only hold while none was dropped.
+export const everyRequestIsSeen = always(() => !page.current.requestsDropped);
 
 // A photo dialog that says Held offers no Unblur.
 export const heldDialogHasNoUnblur = always(() => !page.current.heldCouldUnblur);
