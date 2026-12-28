@@ -12,7 +12,7 @@
 // scripts/wire-types.mjs generates src/lib/generated/curator.ts from it. web/content/curator/pin.json repeats the record's
 // commit and version inside web/, which is all the web image is built from.
 //
-// Every fetched file goes through the opsec gate (scripts/opsec.mjs) first. It fails closed: a
+// Every fetched file goes through the opsec gate (argus-cortex's npm package) first. It fails closed: a
 // hit writes nothing and is fixed in curator, never redacted here.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { denylistFromEnv, opsecHits } from "./opsec.mjs";
+import { denylistFromEnv, opsecFindings } from "@dragonhound/argus-cortex/opsec";
 
 const web = dirname(dirname(fileURLToPath(import.meta.url)));
 const repoRoot = dirname(web);
@@ -99,9 +99,9 @@ const gateText = (path, text) =>
     : text;
 
 function gateOrThrow(label, text) {
-  const hits = opsecHits(gateText(label, text), denylistFromEnv());
+  const hits = opsecFindings(gateText(label, text), denylistFromEnv(process.env));
   if (hits.length === 0) return;
-  const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.kind}: ${hit.match}`);
+  const lines = hits.map((hit) => `  ${label}:${hit.line}: ${hit.rule}: ${hit.match}`);
   throw new Error(`opsec gate refused ${label}; fix it in curator, nothing is redacted here:\n${lines.join("\n")}`);
 }
 
@@ -186,7 +186,7 @@ export async function check(record) {
     if (file === pinPath) continue;
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
     else if (file.endsWith(".md") || file.endsWith(".json") || isTextImage(file)) {
-      for (const hit of opsecHits(gateText(file, await readFile(file, "utf8")), denylistFromEnv())) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.kind}: ${hit.match}`);
+      for (const hit of opsecFindings(gateText(file, await readFile(file, "utf8")), denylistFromEnv(process.env))) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.rule}: ${hit.match}`);
     }
   }
   // Hashes and missing files: scripts/sync_check.py, which make check runs beside this.

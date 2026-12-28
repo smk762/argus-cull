@@ -37,6 +37,7 @@ jobs:
               exit 1
             fi
             echo "::warning::A fork's or Dependabot's pull request gets no secrets: the docs are checked against the built-in patterns only. The push to dev re-checks them."
+            export OPSEC_NO_DENYLIST=1
           fi
           npm run docs:check
         env:

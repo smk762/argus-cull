@@ -40,6 +40,9 @@ link-local addresses, paths that name a user or a server, email addresses and th
 secret, whose hits are withheld from the log (#78, #143). `npm run docs:check` re-runs it offline in CI over the
 committed docs and SVGs, and `docsLinks.test.tsx` runs it over the rendered pages (#78, #143).
 
+**2026-12-28:** the rules moved to argus-cortex's npm package, `@dragonhound/argus-cortex/opsec` (argus-cortex ADR-0021), and `web/scripts/opsec.mjs` is gone.
+Every suite UI now runs the same rules, so cull's no longer differ from Safelight's.
+
 ## Consequences
 
 - Good: a leak in curator's docs fails cull's sync PR instead of reaching the public demo (#78).

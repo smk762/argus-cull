@@ -4,12 +4,16 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { blobAt, check, relativeImages } from "../../scripts/curator-docs.mjs";
 
 const web = join(__dirname, "..", "..");
 const repoRoot = dirname(web);
+
+// The gate refuses to run in GitHub Actions without the private denylist. These tests bring their own terms, or none.
+beforeAll(() => void vi.stubEnv("OPSEC_NO_DENYLIST", "1"));
+afterAll(() => void vi.unstubAllEnvs());
 
 describe("curator docs import", () => {
   it("reads only regular files from curator's commit: a link or a folder is refused, not imported as text", () => {
@@ -61,8 +65,8 @@ describe("curator docs import", () => {
       record.docs = { ...record.docs, [file.slice(repoRoot.length + 1)]: createHash("sha256").update(data).digest("hex") };
       const problems: string[] = await check(record);
       expect(problems.filter((problem) => problem.includes("zz-opsec-check.json"))).toEqual([
-        "web/schema/zz-opsec-check.json:2: opsec: denylisted term: (withheld)",
-        "web/schema/zz-opsec-check.json:2: opsec: private IPv4 address: 10.1.2.3",
+        "web/schema/zz-opsec-check.json:2: opsec: private-ip: 10.1.2.3",
+        "web/schema/zz-opsec-check.json:2: opsec: denylist: denylist entry #1",
       ]);
     } finally {
       if (denylist === undefined) delete process.env.OPSEC_DENYLIST;
@@ -84,7 +88,7 @@ describe("curator docs import", () => {
       record.docs = { ...record.docs, [svg.slice(repoRoot.length + 1)]: createHash("sha256").update(data).digest("hex") };
       const problems: string[] = await check(record);
       expect(problems.filter((problem) => problem.includes("zz-opsec-check.svg"))).toEqual([
-        "web/public/docs/curator/zz-opsec-check.svg:1: opsec: home directory path: /home/someone",
+        "web/public/docs/curator/zz-opsec-check.svg:1: opsec: home-path: /home/someone",
       ]);
     } finally {
       rmSync(made ?? svg, { recursive: true, force: true });
