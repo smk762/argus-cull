@@ -14,11 +14,14 @@ function declarations(source: string): Declaration[] {
   return file.statements.filter((node): node is Declaration => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node));
 }
 
-/** Whether the declaration mentions `Wire.<its own name>` as a type. A comment or a string does not count. */
+/** Whether the declaration mentions `Wire.<its own name>` as a type, or extends it. A comment or a string does not count. */
 function buildsOnModel(declaration: Declaration): boolean {
   const wanted = `Wire.${declaration.name.text}`;
   const visit = (node: ts.Node): boolean =>
-    (ts.isTypeReferenceNode(node) && node.typeName.getText() === wanted) || (ts.forEachChild(node, visit) ?? false);
+    (ts.isTypeReferenceNode(node) && node.typeName.getText() === wanted) ||
+    // `interface X extends Wire.X` names it as an expression, not a type reference.
+    (ts.isExpressionWithTypeArguments(node) && node.expression.getText() === wanted) ||
+    (ts.forEachChild(node, visit) ?? false);
   return visit(declaration);
 }
 
@@ -41,6 +44,11 @@ describe("wire types", () => {
       "export interface Health { status: string }",
     ].join("\n");
     expect(restated(source, models)).toEqual(["CropBox", "SetAge", "SceneTags"]);
+  });
+
+  it("takes an interface that extends its own model, and not one that extends another", () => {
+    const source = ["export interface CropBox extends Wire.CropBox { note: string }", "export interface SetAge extends Wire.CropBox { years: number }"].join("\n");
+    expect(restated(source, models)).toEqual(["SetAge"]);
   });
 
   it("builds every type named after a curator model on that model", () => {
