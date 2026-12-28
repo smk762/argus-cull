@@ -281,6 +281,44 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("ContentTooShortError", ran.stderr)
         self.assertEqual(left, [])
 
+    def test_a_stalled_watermark_download_fails_instead_of_hanging(self) -> None:
+        release = threading.Event()
+
+        class Stalled(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Length", "1000000")
+                self.end_headers()
+                self.wfile.write(b"half a weights file")
+                self.wfile.flush()
+                release.wait(60)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        # The script's own timeout, cut from a minute to a second.
+        script = block_scalar(BLOCKS["watermark-weights"], "- |").replace("setdefaulttimeout(60)", "setdefaulttimeout(1)")
+        server = http.server.HTTPServer(("127.0.0.1", 0), Stalled)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                env = {"PATH": os.environ["PATH"], "URL": f"http://127.0.0.1:{server.server_port}/w.pt", "SHA256": "0" * 64}
+                command = [sys.executable, "-c", script.replace("/models/watermark.pt", f"{tmp}/watermark.pt")]
+                try:
+                    ran = subprocess.run(command, env=env, capture_output=True, text=True, timeout=20)
+                except subprocess.TimeoutExpired:
+                    self.fail("the download was still waiting on a stalled server after 20 s")
+                left = sorted(path.name for path in Path(tmp).iterdir())
+        finally:
+            release.set()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertNotEqual(ran.returncode, 0)
+        self.assertIn("TimeoutError", ran.stderr)
+        self.assertEqual(left, [])
+
     def test_singguard_refuses_to_start_without_an_admin_token(self) -> None:
         block = BLOCKS["singguard"]
         # The entrypoint script as sh runs it ($$ is compose's escape for $), with a stand-in for the command.

@@ -235,7 +235,8 @@ services:
       - python
       - -c
       - |
-        import hashlib, os, pathlib, sys, urllib.request
+        import hashlib, os, pathlib, socket, sys, urllib.request
+        socket.setdefaulttimeout(60)  # a server that goes quiet for a minute fails the download; it must not hang it
         path, want = pathlib.Path("/models/watermark.pt"), os.environ["SHA256"]
         digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
         if path.is_file() and digest(path) == want:
