@@ -132,6 +132,8 @@ export function CullApp() {
   const [blur, setBlur] = useState<BlurPolicy>(DEFAULT_BLUR);
   const [unblurNsfw, setUnblurNsfw] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Why this tab's last scan failed, while `error` may still show it: the filter request that follows must not replace it.
+  const scanFailure = useRef<string | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportProgress, setExportProgress] = useState<Progress | null>(null);
@@ -389,10 +391,12 @@ export function CullApp() {
         if (cancel) return;
         selectionRequest.current = request;
         setSelection(body);
-        setError(null);
+        setError((current) => (current === scanFailure.current ? current : null));
       })
       .catch((err: unknown) => {
-        if (!cancel) setError(err instanceof Error ? err.message : "Could not apply the filter.");
+        if (cancel) return;
+        const message = err instanceof Error ? err.message : "Could not apply the filter.";
+        setError((current) => (current !== null && current === scanFailure.current ? current : message));
       });
     return () => {
       cancel = true;
@@ -590,7 +594,8 @@ export function CullApp() {
         setPendingChecks([]);
         replaceView(withoutScan(viewFromSearch(currentSearch())));
       } else {
-        setError(err instanceof Error ? err.message : "Scan failed.");
+        scanFailure.current = err instanceof Error ? err.message : "Scan failed.";
+        setError(scanFailure.current);
       }
     } finally {
       setScanning(false);
