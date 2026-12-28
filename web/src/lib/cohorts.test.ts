@@ -53,6 +53,17 @@ describe("cohorts.json", () => {
     expect(matchesPhrase("lollypop", "lolly")).toBe(false);
     expect(matchesPhrase("embraces", "braces")).toBe(false);
     expect(matchesPhrase("wearing braces.", "braces")).toBe(true);
+    expect(matchesPhrase("a t-shirt", "t-shirt")).toBe(true);
+    expect(matchesPhrase("a t shirt", "t-shirt")).toBe(false);
+  });
+
+  it("reads a separator on its own in a phrase as the gap between words, in linear time", () => {
+    for (const text of ["red - dress", "red dress", "red_dress"]) expect(matchesPhrase(text, "red - dress")).toBe(true);
+    expect(matchesPhrase("a - b", "-")).toBe(false);
+    // Each lone hyphen used to compete with the joiners for the same run: this took seconds, more with every hyphen.
+    const start = performance.now();
+    expect(matchesPhrase("-".repeat(350), "- - - x")).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
   });
 
   it("tags from scene categories at the threshold and from caption text or keywords", () => {
