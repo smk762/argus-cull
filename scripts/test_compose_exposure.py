@@ -130,6 +130,12 @@ class ComposeExposure(unittest.TestCase):
         self.assertRegex(BLOCKS["argus-curator"], r"      publish-guard:\n        condition: service_completed_successfully\n(?!        required)")
         self.assertRegex(BLOCKS["web"], r"      argus-curator:\n        condition: service_started\n(?!        required)")
 
+    def test_the_example_env_holds_the_broker_token_to_the_plain_http_rule(self) -> None:
+        text = (ROOT / ".env.example").read_text()
+        broker = text.split("# The GPU. The URL and token of argus-iris", 1)[1].split("# ARGUS_GPU_BROKER_TOKEN=", 1)[0]
+        self.assertIn("ARGUS_PLAIN_HTTP_KEY_HOSTS lists <GPU_BROKER_HOST>:8120", broker)
+        self.assertIn("cleartext", broker)
+
     def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
         # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
         self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))
