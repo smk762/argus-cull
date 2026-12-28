@@ -4,6 +4,27 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+**Upgrading a deployment:** compose builds curator `dev` at 0a59da49c, the code of curator v0.29.1, so run `docker compose up --build`. If your `.env` sets `RETINA_TAG=0.4.0` (the old `.env.example` did), delete the line or set it to `0.5.0`: it keeps the detectors on the old images. With a SingGuard setting in `.env` and an image that old, the `singguard` container refuses to start. If you run it with `SINGGUARD_GPU_COORDINATOR=broker` and the broker is on plain `http://`, list its `host:port` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Nothing else is needed: the volumes and their contents carry over.
+
+### Changed
+
+- **The default detector images are argus-retina 0.5.0** (`RETINA_TAG` for `nudenet`, `erax`, `watermark` and `singguard`), from 0.4.0 (argus-cortex#409). The models, their weights and thresholds are the same. SingGuard now judges a check whose output holds disagreeing `<answer>` tags unsafe. The nudity and watermark detectors now refuse an image file over 32 MiB: its check fails, so the frame stays blurred, an NSFW filter leaves it out, and a watermark scan rejects it. Curator never keeps or exports such a frame when its age reads under 18 (next entry).
+- **Curator moves to `dev` at 0a59da49c** (`0.21.1.dev244+g0a59da49c`, the tree of curator v0.29.1), from 499a0bab0. The compose build, the fixture's recorded scan, the imported docs and the wire schema move with it. Its [v0.29.1 notes](https://github.com/smk762/argus-curator/releases/tag/v0.29.1) list the rest.
+  - An image with an age under 18 whose NudeNet check failed is never kept or exported, with or without an NSFW filter. The page says so, where it would have said no check ran.
+  - A move export no longer replaces a different file in the output folder, or puts an image beside another image's sidecars: the image stays in the source folder and `ExportResult.conflicts` names it (argus-curator#350).
+- Compose passes SingGuard retina's new setting names, `ARGUS_RETINA_SINGGUARD_*`. An existing `.env` keeps working: `SINGGUARD_QUANT`, `SINGGUARD_MAX_NEW_TOKENS`, `SINGGUARD_MAX_NEW_TOKENS_FAST` and `SINGGUARD_FORCE_THINKING` are still read, after the new names. `SINGGUARD_GPU_COORDINATOR`, `SINGGUARD_PORT` and `WATERMARK_WEIGHTS_*` are compose's own and keep their names. `.env.example` no longer sets `RETINA_TAG`, so a new `.env` follows compose's default.
+- Compose and the page's server use curator's new setting names, `ARGUS_CURATOR_*`, so curator no longer logs deprecation warnings at start. An existing `.env` keeps working: `CURATOR_CORS_ORIGINS`, `CURATOR_TRUSTED_HOSTS`, `CURATOR_ALLOW_DELETE` and `CURATOR_ALLOW_MOVE` are still read, after the new names. `CURATOR_SOURCE_PATH`, the host folder to scan, and `CURATOR_PORT` are compose's own and keep their names. If you merge the new `.env.example` into your `.env`, drop the old line for each setting you copy.
+
+### Added
+
+- The export dialog lists each image a move left in the source folder, with the file in its way. It said only how many were skipped.
+
+### Internal
+
+- The shared Dragonhound layer moves to dh-shared 1.2.14: the demo bar's Iris link is now vramstoker.
+
 ## [0.9.0] - 2026-12-27
 
 **Upgrading a deployment:** compose builds curator `dev` at 499a0bab0, the code of curator v0.29.0, so run `docker compose up --build`. Curator now reads every one of its settings from the suite file (`/etc/argus/suite.env`), after the environment, so a line there that did nothing before may take effect. A SingGuard judge URL with a non-ASCII host name needs its `xn--` form. Curator logs a deprecation warning for the `CURATOR_*` names compose still sets; they keep working.

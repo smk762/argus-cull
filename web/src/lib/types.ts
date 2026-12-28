@@ -319,7 +319,7 @@ export type CropConfig = Filled<Wire.CropConfig, "enabled">;
  * - `set_age` is only on a passing frame with no face, when the scan asked for `faces.set_age` and found one subject.
  * - `content_rating` is null when NudeNet did not check the image.
  * - `erax_filled`: `nsfw` was filled from EraX because NudeNet scored nothing exposed. `nudenet_failed`: NudeNet's check
- *   failed and `nsfw` holds EraX's hits alone. EraX has no buttocks class, so a low score is not a clean bill.
+ *   failed, and `nsfw` is null or holds EraX's hits alone. EraX has no buttocks class, so a low score is not a clean bill.
  * - `people_check` is null when it was not asked for; an empty `people` means "none found" only when it is `ok`.
  * - `pose_check` is null when not checked. `pose_cluster` 0 is the largest; null when unusable, not posed or not clustered.
  */
@@ -576,7 +576,10 @@ export type SelectRow = Sparse<Wire.SelectRow, "rel_path" | "abs_path" | "keep_r
 
 export type SelectResult = Override<Sparse<Wire.SelectResult, "scan_id" | "total" | "kept">, { rows: SelectRow[] }>;
 
-/** `xmp_written`, and the sidecar counts and `run_stats_path` (curator 0.13), are absent on an older curator. */
+/**
+ * `xmp_written`, the sidecar counts and `run_stats_path` (curator 0.13), and `conflicts` (what a move left in the source,
+ * argus-curator#350) are absent on an older curator.
+ */
 export type ExportResult = Override<
   Sparse<
     Wire.ExportResult,

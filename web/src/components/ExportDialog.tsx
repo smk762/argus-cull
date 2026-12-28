@@ -24,6 +24,26 @@ function destProblem(dest: string): string | null {
   return null;
 }
 
+/** What a move left in the source folder, and the file in its way: the curator never moves over a different file. */
+function Conflicts({ dest, conflicts }: { dest: string; conflicts: NonNullable<ExportResult["conflicts"]> }) {
+  const one = conflicts.length === 1;
+  return (
+    <div className="space-y-1 text-small text-warning">
+      <p id="export-conflicts">
+        {conflicts.length} {one ? "file was" : "files were"} not moved, because a different file is in the way in {dest}. Nothing was overwritten: {one ? "it is" : "they are"} still in
+        the source folder, with any sidecars. To move {one ? "it" : "them"}, export to another folder.
+      </p>
+      <ul aria-labelledby="export-conflicts" tabIndex={0} className="max-h-60 space-y-1 overflow-y-auto rounded-md border border-base-700 p-2 text-caption text-text-secondary">
+        {conflicts.map(({ source, kept }) => (
+          <li key={source} className="break-all">
+            {source}: {kept} is already there
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ExportDialog({
   allowMove,
   copyOnly = false,
@@ -129,6 +149,7 @@ export function ExportDialog({
           {result.sidecars_failed ? <span className="block text-warning">{result.sidecars_failed} {result.sidecars_failed === 1 ? "sidecar" : "sidecars"} could not be carried; the curator log names them.</span> : null}
         </p>
       ) : null}
+      {result?.conflicts?.length ? <Conflicts dest={result.dest} conflicts={result.conflicts} /> : null}
       <div className="flex flex-wrap gap-2">
         <button
           type="button"

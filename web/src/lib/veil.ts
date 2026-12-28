@@ -257,6 +257,13 @@ export function rejectWords(reason: string): { headline: string; detail: string;
     return { headline: "Left out: duplicate", detail: `A near-duplicate of ${base}; the scan keeps one frame of each group.`, short: `Near-duplicate of ${base}` };
   }
   if (raw === "below-score") return { headline: "Left out: low quality", detail: "Its quality score is under the keep set's minimum.", short: "Quality under the minimum" };
+  if (raw === "minor-unchecked") {
+    return {
+      headline: "Left out: under 18, not checked by NudeNet",
+      detail: "MiVOLO reads an age under 18 and NudeNet's check failed, so nothing rules out exposure. It is never kept. Scan again to check it.",
+      short: "Under 18, NudeNet's check failed",
+    };
+  }
   const filtered = filterWords(raw);
   if (filtered) return { headline: "Left out: filtered", detail: `A sidebar filter left it out (${raw}).`, short: filtered };
   if (raw === "") return { headline: held, detail: `Rejected, ${never}`, short: "Rejected" };

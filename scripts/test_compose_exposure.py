@@ -2,7 +2,8 @@
 
 Neither the page nor the curator authenticates, so their ports stay on loopback unless .env names
 CULL_PUBLISH_IP; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
-file through a symlink; and SingGuard does not start with its admin routes open.
+file through a symlink; and SingGuard does not start with its admin routes open, or on an image that
+would ignore its settings.
 """
 
 from __future__ import annotations
@@ -64,6 +65,10 @@ def block_scalar(block: str, opener: str) -> str:
     return "\n".join(body).rstrip() + "\n"
 
 
+# Retina settings compose passes to SingGuard, by the name each had before retina 0.5.0.
+SINGGUARD_SETTINGS = ("SINGGUARD_QUANT", "SINGGUARD_MAX_NEW_TOKENS", "SINGGUARD_MAX_NEW_TOKENS_FAST", "SINGGUARD_FORCE_THINKING")
+
+
 class Published(unittest.TestCase):
     def test_reads_every_form_of_a_short_mapping(self) -> None:
         block = """    ports:  # on the host
@@ -97,7 +102,7 @@ class ComposeExposure(unittest.TestCase):
                 self.assertRegex(mapping, r"^(127\.0\.0\.1|\$\{CULL_PUBLISH_IP:-127\.0\.0\.1\}):", f"{name} publishes {mapping!r} on every interface")
 
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
-        self.assertIn("- CURATOR_ALLOW_DELETE=${CURATOR_ALLOW_DELETE:-0}\n", BLOCKS["argus-curator"])
+        self.assertIn("- ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS["argus-curator"])
 
     def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
         # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
@@ -105,7 +110,48 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn(":/home/curator/.cache/argus_curator\n", BLOCKS["argus-curator"])
 
     def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
-        self.assertIn("- CURATOR_CORS_ORIGINS=${CURATOR_CORS_ORIGINS-}\n", BLOCKS["web"])
+        line = "- ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}\n"
+        self.assertIn(line, BLOCKS["web"])
+        self.assertIn(line, BLOCKS["argus-curator"])  # the two must agree on who may write
+
+    def test_the_containers_get_only_curators_new_names(self) -> None:
+        # Curator logs a warning for each old name it is given; an old one in .env is still read as a fallback.
+        for name in ("argus-curator", "web"):
+            self.assertNotRegex(BLOCKS[name], r"(?m)^\s*- CURATOR_[A-Z_]+=")
+        self.assertIn("${ARGUS_CURATOR_TRUSTED_HOSTS:-${CURATOR_TRUSTED_HOSTS:-}}\n", BLOCKS["argus-curator"])
+        self.assertIn("${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}\n", BLOCKS["argus-curator"])
+
+    def test_the_detectors_get_only_retinas_new_names(self) -> None:
+        # From retina 0.5.0. An old name in .env is still read as a fallback, and blank is the image's own default.
+        for name in ("nudenet", "erax", "watermark", "singguard"):
+            self.assertIn(f"image: ghcr.io/smk762/argus-retina-{name}:${{RETINA_TAG:-0.5.0}}\n", BLOCKS[name])
+            self.assertNotRegex(BLOCKS[name], r"(?m)^\s*- (NUDENET|ERAX|WATERMARK|SINGGUARD)_[A-Z_]+=")
+        for name in SINGGUARD_SETTINGS:
+            self.assertIn(f"- ARGUS_RETINA_{name}=${{ARGUS_RETINA_{name}:-${{{name}:-}}}}\n", BLOCKS["singguard"])
+        # A pin copied from the example would keep a deployment on the image it named.
+        self.assertNotRegex((ROOT / ".env.example").read_text(), r"(?m)^RETINA_TAG=")
+
+    def test_singguard_refuses_an_image_too_old_to_read_its_settings(self) -> None:
+        # Retina before 0.5.0 ignores ARGUS_RETINA_*: it would judge in another mode or size and say nothing.
+        script = block_scalar(BLOCKS["singguard"], "- |").replace("$$", "$")
+        with tempfile.TemporaryDirectory() as tmp:
+            python = Path(tmp) / "python"
+
+            def run(declared: bool, extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+                """The entrypoint with a python that can, or cannot, import argus_retina.declared."""
+                python.write_text(f'#!/bin/sh\n[ "$2" = "import argus_retina.declared" ] && exit {0 if declared else 1}\nexit 9\n')
+                python.chmod(0o755)
+                env = {"PATH": f"{tmp}:{os.environ['PATH']}", "ARGUS_ADMIN_TOKEN": "t", **extra}
+                return subprocess.run(["sh", "-c", script, "singguard", "echo", "started"], env=env, capture_output=True, text=True)
+
+            blank = {f"ARGUS_RETINA_{name}": "" for name in SINGGUARD_SETTINGS}
+            self.assertEqual(run(False, blank).stdout, "started\n")  # nothing set, so nothing is lost
+            for name in SINGGUARD_SETTINGS:
+                setting = {**blank, f"ARGUS_RETINA_{name}": "x"}
+                refused = run(False, setting)
+                self.assertEqual((refused.returncode, refused.stdout), (1, ""), name)
+                self.assertIn("RETINA_TAG", refused.stderr)
+                self.assertEqual(run(True, setting).stdout, "started\n", name)
 
     def test_the_readme_says_what_publishing_the_ports_exposes(self) -> None:
         text = (ROOT / "README.md").read_text()
