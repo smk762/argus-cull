@@ -73,6 +73,9 @@ function sameJson(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+/** One string for a set of files, whatever order the grid lists them in. */
+const deletionKey = (paths: readonly string[]): string => JSON.stringify([...paths].sort());
+
 const CULL_VERSION = packageJson.version;
 const NO_POLICIES_OFF: string[] = [];
 const DEMO_INTRO = "A content-safety screen for training images, on argus-curator: every frame stays blurred until its NudeNet, MiVOLO age and SingGuard policy results are in, and a frame the policy would not keep stays veiled.";
@@ -412,7 +415,8 @@ export function CullApp() {
   const keepView: KeepView = view.show;
   const [subsetOpen, setSubsetOpen] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  // The files a first click on Delete selected asked about, as `deletionKey` names them; null when none is waiting.
+  const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
   const [batchDeleting, setBatchDeleting] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
   // A selection is a set of rel paths, which repeat across folders and rescans: another scan or
@@ -422,7 +426,7 @@ export function CullApp() {
   if (selectedScope !== selectionScope) {
     setSelectedScope(selectionScope);
     setSelected(new Set());
-    setDeleteConfirm(false);
+    setDeleteArmed(null);
     setBatchError(null);
   }
 
@@ -762,7 +766,7 @@ export function CullApp() {
   }
 
   function toggleSelected(relPath: string) {
-    setDeleteConfirm(false);
+    setDeleteArmed(null);
     setBatchError(null);
     setSelected((prev) => {
       const next = new Set(prev);
@@ -773,7 +777,7 @@ export function CullApp() {
   }
 
   function selectAll() {
-    setDeleteConfirm(false);
+    setDeleteArmed(null);
     setBatchError(null);
     const paths = gallery.map((image) => image.rel_path);
     setSelected((prev) => {
@@ -789,25 +793,30 @@ export function CullApp() {
   }
 
   function selectFlagged() {
-    setDeleteConfirm(false);
+    setDeleteArmed(null);
     setBatchError(null);
     setSelected((prev) => (flagged.every((rel) => prev.has(rel)) ? new Set() : new Set(flagged)));
   }
 
   function selectShield(pick: ShieldPick) {
-    setDeleteConfirm(false);
+    setDeleteArmed(null);
     setBatchError(null);
     const paths = pathsByShield(gallery, pick, (rel) => labels.get(rel)?.override ?? null);
     setSelected((prev) => (paths.length > 0 && paths.every((rel) => prev.has(rel)) ? new Set() : new Set(paths)));
   }
 
+  // What Delete selected would take now. An older curator deletes only under-18 exposed images; one with `delete_any`
+  // takes any selected image in view.
+  const deletable = (deleteAny ? gallery.map((image) => image.rel_path) : flagged).filter((rel) => selected.has(rel));
+  // The confirmation is for those exact files: a filter or view change that alters them asks again.
+  const deleteConfirm = deleteArmed !== null && deleteArmed === deletionKey(deletable);
+
   async function deleteSelected() {
     if (!summary) return;
-    // An older curator deletes only under-18 exposed images; one with `delete_any` takes any selected image in view.
-    const paths = (deleteAny ? gallery.map((image) => image.rel_path) : flagged).filter((rel) => selected.has(rel));
+    const paths = deletable;
     if (paths.length === 0) return;
     if (!deleteConfirm) {
-      setDeleteConfirm(true);
+      setDeleteArmed(deletionKey(paths));
       return;
     }
     setBatchDeleting(true);
@@ -815,10 +824,10 @@ export function CullApp() {
     try {
       await deleteImages(summary.scan_id, paths);
       dropDeleted(summary.scan_id, paths);
-      setDeleteConfirm(false);
+      setDeleteArmed(null);
     } catch (err: unknown) {
       setBatchError(err instanceof Error ? err.message : "Could not delete the selected files.");
-      setDeleteConfirm(false);
+      setDeleteArmed(null);
     } finally {
       setBatchDeleting(false);
     }
