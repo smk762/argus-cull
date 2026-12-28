@@ -40,7 +40,8 @@ exposed reading unless `.env` sets `1`. README, `.env.example` and the compose c
 login and what an open port allows. `scripts/test_compose_exposure.py` holds compose to this.
 
 The two switches are safe apart and not together: with the ports open and delete-any on, every device on the network
-can delete source images. A one-shot, `publish-guard`, refuses that start, and curator waits for it. Setting
+can delete source images. A one-shot, `publish-guard`, refuses that start, and curator waits for it. Curator's
+entrypoint runs the same check, since `docker compose restart` ignores the wait. Setting
 `CULL_LAN_DELETE_OK=1` accepts the exposure and starts with a warning.
 
 ## Consequences

@@ -105,27 +105,33 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("- ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS["argus-curator"])
 
     def publish_guard(self, **env: str) -> subprocess.CompletedProcess[str]:
-        script = block_scalar(BLOCKS["publish-guard"], "- |").replace("$$", "$")
-        return subprocess.run(["sh", "-c", script], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
+        """The shared check, as the entrypoint of a container whose command says it started."""
+        text = compose_labels.COMPOSE.read_text().split("x-publish-check: &publish-check\n", 1)[1].split("\nservices:\n", 1)[0]
+        script = block_scalar(text, "- |").replace("$$", "$")
+        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
 
     def test_delete_any_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
             for delete in ("1", "true", "yes", "on", "2"):
                 refused = self.publish_guard(PUBLISH=publish, DELETE=delete)
-                self.assertEqual(refused.returncode, 1, (publish, delete))
+                self.assertEqual((refused.returncode, refused.stdout), (1, ""), (publish, delete))
                 self.assertIn("anyone who reaches it could delete source images", refused.stderr)
         # Either switch alone starts, in silence.
         for env in ({"PUBLISH": "0.0.0.0"}, {"PUBLISH": "0.0.0.0", "DELETE": "false"}, {"PUBLISH": "0.0.0.0", "DELETE": ""}, {"DELETE": "1"}, {"PUBLISH": "127.0.0.2", "DELETE": "1"}):
             ran = self.publish_guard(**env)
-            self.assertEqual((ran.returncode, ran.stderr), (0, ""), env)
+            self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "started\n", ""), env)
         accepted = self.publish_guard(PUBLISH="0.0.0.0", DELETE="1", ACCEPTED="1")
-        self.assertEqual(accepted.returncode, 0)
+        self.assertEqual((accepted.returncode, accepted.stdout), (0, "started\n"))
         self.assertIn("WARNING", accepted.stderr)
 
     def test_the_publish_guard_reads_the_switches_compose_acts_on_and_curator_waits_for_it(self) -> None:
-        guard = BLOCKS["publish-guard"]
-        self.assertIn("- PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", guard)
-        self.assertIn("- DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", guard)
+        # Curator runs the check itself too: `docker compose restart` starts it without waiting for the one-shot.
+        for name in ("publish-guard", "argus-curator"):
+            self.assertIn("    entrypoint: *publish-check\n", BLOCKS[name])
+            self.assertIn("      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", BLOCKS[name])
+            self.assertIn("      - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS[name])
+            self.assertIn("      - ACCEPTED=${CULL_LAN_DELETE_OK:-0}\n", BLOCKS[name])
+        self.assertIn('    command: ["argus-curator", "serve", "--host", "0.0.0.0", "--port", "8101", "--cors"]\n', BLOCKS["argus-curator"])
         # Not `required: false`: a guard that failed must stop curator, and web waits for curator.
         self.assertRegex(BLOCKS["argus-curator"], r"      publish-guard:\n        condition: service_completed_successfully\n(?!        required)")
         self.assertRegex(BLOCKS["web"], r"      argus-curator:\n        condition: service_started\n(?!        required)")
@@ -133,11 +139,6 @@ class ComposeExposure(unittest.TestCase):
     def test_the_suite_file_cannot_turn_delete_any_on_past_the_publish_guard(self) -> None:
         # Curator takes DEVMODE as delete-any too, and reads the suite file for whatever its environment leaves unset.
         self.assertIn("      - ARGUS_CURATOR_DEVMODE=0\n", BLOCKS["argus-curator"])
-
-    def test_withdrawing_the_acceptance_recreates_a_running_curator(self) -> None:
-        # Compose ignores depends_on when it decides what to recreate, so the value must be in curator's own config.
-        for name, key in (("argus-curator", "CULL_LAN_DELETE_OK"), ("publish-guard", "ACCEPTED")):
-            self.assertIn(f"      - {key}=${{CULL_LAN_DELETE_OK:-0}}\n", BLOCKS[name])
 
     def test_the_example_env_holds_the_broker_token_to_the_plain_http_rule(self) -> None:
         text = (ROOT / ".env.example").read_text()
