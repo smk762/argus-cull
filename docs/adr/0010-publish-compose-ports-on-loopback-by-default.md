@@ -39,11 +39,17 @@ address, or `0.0.0.0`, opens both. `CURATOR_ALLOW_DELETE` defaults to `0`, so De
 exposed reading unless `.env` sets `1`. README, `.env.example` and the compose comments say that neither service has a
 login and what an open port allows. `scripts/test_compose_exposure.py` holds compose to this.
 
+The two switches are safe apart and not together: with the ports open and delete-any on, every device on the network
+can delete source images. A one-shot, `publish-guard`, refuses that start, and curator waits for it. Curator's
+entrypoint runs the same check, since `docker compose restart` ignores the wait. Setting
+`CULL_LAN_DELETE_OK=1` accepts the exposure and starts with a warning.
+
 ## Consequences
 
 - Good: a fresh `docker compose up` exposes nothing to the LAN, and deletes nothing beyond the under-18 rule.
 - Bad: a setup that opened the page from another device needs `CULL_PUBLISH_IP` in `.env` after upgrading.
-- Still open: once `CULL_PUBLISH_IP` opens the ports, anyone on that network has full access. Publish them only on a
+- Bad: one that also turned delete-any on no longer starts until `.env` drops one of the two or accepts both.
+- Still open: once `CULL_PUBLISH_IP` opens the ports, anyone on that network can scan, export and label. Publish them only on a
   trusted network.
 
 ## When to revisit
