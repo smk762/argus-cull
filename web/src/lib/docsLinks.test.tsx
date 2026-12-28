@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { renderToStaticMarkup } from "react-dom/server";
+import { opsecFindings } from "@dragonhound/argus-cortex/opsec";
 import { describe, expect, it } from "vitest";
 
 import { DocArticle } from "@/components/DocArticle";
 
 import { DOCS as ALLOWLIST } from "../../scripts/curator-docs.mjs";
-import { opsecHits } from "../../scripts/opsec.mjs";
 import { curatorDoc, docHeadings, docTitle, slugger } from "./docs";
 import { CURATOR, DOC_FILES, DOC_PAGES, DOCS, MODEL_SETUP, docsHref, type DocPage } from "./docsLinks";
 
@@ -53,7 +53,7 @@ describe("the imported docs", () => {
   });
 
   it("pass the opsec gate as rendered", () => {
-    for (const [page, markup] of html) expect(opsecHits(markup), page.file).toEqual([]);
+    for (const [page, markup] of html) expect(opsecFindings(markup, []), page.file).toEqual([]);
   });
 
   it("drop the page's own title, and list its sections", async () => {

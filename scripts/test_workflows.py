@@ -1,8 +1,8 @@
 """The workflows keep secrets and write tokens away from code that has not been reviewed.
 
 - Curator drift: the job that installs and runs argus-curator's new commit has no secret, no write
-  permission and no persisted token; the job that writes never installs curator, and commits only
-  what the patch staged, after refusing a patch that reaches past the sync paths.
+  permission and no persisted token; the job with the deny-list cannot write; the job that writes never
+  installs curator or an npm package, and commits only what the patch staged, after refusing a patch that reaches past the sync paths.
 - Deploy demo: a dispatch runs only from dev, main or a v* tag; a tag or dispatch deploys only a
   commit CI passed on a push to dev or main; the docs are re-checked with the deny-list before a
   deploy, and a production deploy fails without it; a running deploy is never cancelled.
@@ -79,7 +79,16 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("git apply --index", block)
         # The deny-list reaches the opsec gate here, and only here.
         self.assertEqual(self.text.count("secrets.OPSEC_DENYLIST"), 1)
-        self.assertIn("secrets.OPSEC_DENYLIST", block)
+        gate = self.blocks["gate"]
+        self.assertIn("secrets.OPSEC_DENYLIST", gate)
+        # npm packages run there, so it cannot write, installs without their scripts, and does so before the patch.
+        self.assertNotIn(": write", gate)
+        self.assertNotIn("github.token", gate)
+        self.assertIn("persist-credentials: false", gate)
+        self.assertEqual(re.findall(r"npm (?:ci|install).*", gate), ["npm ci --ignore-scripts"])
+        self.assertLess(gate.index("npm ci"), gate.index("git apply"))
+        # The deny-list is on the last step alone, never on the install.
+        self.assertIn("secrets.OPSEC_DENYLIST", gate.rsplit("\n      - ", 1)[1])
         self.assertIn("SYNC_PATHS", block)
 
     def test_the_wire_types_move_with_the_schema_and_must_typecheck_before_a_pr(self) -> None:
@@ -89,7 +98,7 @@ class CuratorDrift(unittest.TestCase):
             self.assertIn(path, paths.group(1).split())
         # The sync PR runs no CI (the job's own token opens it), so this job is the only check before a merge.
         step = self.blocks["record"].split("id: record", 1)[1].split("\n      - ", 1)[0]
-        order = [step.index(cmd) for cmd in ("curator-docs.mjs --pull", "npm ci", "npm run wire:types", "npm run typecheck")]
+        order = [step.index(cmd) for cmd in ("npm ci", "curator-docs.mjs --pull", "npm run wire:types", "npm run typecheck")]
         self.assertEqual(order, sorted(order))
 
     def test_the_patchs_wire_types_are_regenerated_before_a_pr(self) -> None:
@@ -101,11 +110,12 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("persist-credentials: false", wire)
         publish = self.blocks["publish"]
         self.assertNotRegex(publish, r"\bnpm (ci|install|run)\b")
-        self.assertIn("needs: [record, wire]", publish)
+        self.assertIn("needs: [record, wire, gate]", publish)
         steps = publish.split("\n      - ")
         pr = next(step for step in steps if step.startswith("id: pr"))
-        self.assertIn("needs.wire.result == 'success'", pr.split("\n", 2)[1])
-        self.assertIn("needs.wire.result != 'success'", steps[-1].split("\n", 1)[0])
+        for job in ("wire", "gate"):
+            self.assertIn(f"needs.{job}.result == 'success'", pr.split("\n", 2)[1])
+            self.assertIn(f"needs.{job}.result != 'success'", steps[-1].split("\n", 1)[0])
 
     def test_the_write_token_reaches_only_the_steps_that_push_or_call_gh(self) -> None:
         block = self.blocks["publish"]
@@ -122,14 +132,16 @@ class CuratorDrift(unittest.TestCase):
         self.assertIn("gh issue create", issue)
 
     def test_the_patch_is_refused_if_it_reaches_past_the_sync_paths(self) -> None:
-        for name in ("record", "publish"):
+        for name in ("record", "gate", "publish"):
             self.assertIn('others+=(":!$path")', self.blocks[name], name)
             self.assertIn("outside SYNC_PATHS", self.blocks[name], name)
         # A rename lists only its new path unless renames are off: a file moved in from outside would pass.
         self.assertIn('git diff --cached --name-only --no-renames -- "${others[@]}"', self.blocks["publish"])
+        # Before the gate runs a script the patch could otherwise have replaced.
+        self.assertLess(self.blocks["gate"].index("exit 1\n          fi\n          # A symlink"), self.blocks["gate"].index("node web/scripts/"))
 
     def test_no_pr_opens_without_the_deny_list(self) -> None:
-        gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
+        gate = self.blocks["gate"]
         empty = gate.split('if [ -z "$OPSEC_DENYLIST" ]; then', 1)[1].split("fi\n", 1)[0]
         self.assertIn("exit 1", empty)
         self.assertNotIn("::warning::", empty)
@@ -185,10 +197,12 @@ class CuratorDrift(unittest.TestCase):
         self.assertLess(step.index("select(.isCrossRepository | not)][0]"), step.index("gh pr edit"))
 
     def test_a_patch_that_adds_a_symlink_is_refused_before_the_checks_read_it(self) -> None:
-        gate = self.blocks["publish"].split("id: gate", 1)[1].split("\n      - ", 1)[0]
-        check = gate.index("git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 '")
-        self.assertIn("exit 1", gate[check:].split("fi\n", 1)[0])
-        self.assertLess(check, gate.index("python3 scripts/sync_check.py"))
+        for job, reader in (("publish", "python3 scripts/sync_check.py"), ("gate", "node web/scripts/curator-docs.mjs --check")):
+            with self.subTest(job=job):
+                block = self.blocks[job]
+                check = block.index("git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 '")
+                self.assertIn("exit 1", block[check:].split("fi\n", 1)[0])
+                self.assertLess(check, block.index(reader))
 
     def test_a_failed_publish_step_still_opens_the_issue(self) -> None:
         issue = self.blocks["publish"].rsplit("\n      - ", 1)[1]

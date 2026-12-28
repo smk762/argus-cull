@@ -4,6 +4,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ## [Unreleased]
 
+### Internal
+
+- The docs gate's rules come from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). It now also refuses `user@host`, and allows reserved example addresses such as `you@example.org`. The daily curator sync checks the docs in its own job, which can't write to the repo.
+
 ## [0.10.0] - 2026-12-28
 
 **Upgrading a deployment:** compose builds curator `dev` at 0a59da49c, the code of curator v0.29.1, so run `docker compose up --build`. If your `.env` sets `RETINA_TAG=0.4.0` (the old `.env.example` did), delete the line or set it to `0.5.0`: it keeps the detectors on the old images. With a SingGuard setting in `.env` and an image that old, the `singguard` container refuses to start. If you run it with `SINGGUARD_GPU_COORDINATOR=broker` and the broker is on plain `http://`, list its `host:port` in `ARGUS_PLAIN_HTTP_KEY_HOSTS`. Nothing else is needed: the volumes and their contents carry over.

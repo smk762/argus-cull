@@ -11,14 +11,15 @@ name: Curator drift
 # If the run fails before it knows whether curator moved (the record names no commit, the API
 # gives no HEAD, the sync branch cannot be read), `alert` opens an issue for that instead.
 #
-# Three jobs, so curator's code never runs beside a secret or a write token. `record`
+# Four jobs, so curator's code never runs beside a secret or a write token. `record`
 # installs and runs the new curator commit with a read-only token and no secrets,
 # and hands on only a patch of the paths a sync may change (SYNC_PATHS). `wire` regenerates
 # the types from the patched schema on a clean runner, also with no secret or write token,
-# and fails if the patch's differ. `publish`
-# never installs or runs curator code: it applies that patch to a fresh dev checkout,
-# refuses it if it touches any other path, runs the docs' opsec gate with the private
-# denylist (cull's own script, reading the docs as data), and stages only those paths.
+# and fails if the patch's differ. `gate` runs the docs' opsec
+# gate over the patched docs with the private denylist (cull's own script and argus-cortex's npm
+# package, reading the docs as data) and a read-only token. `publish` never installs or runs
+# curator code, nor any npm package: it applies that patch to a fresh dev checkout, refuses it if it
+# touches any other path, and stages only those paths.
 #
 # There is one sync branch, sync/curator, and at most one open sync PR: when
 # curator moves again before it merges, the branch is rebuilt from dev and
@@ -112,14 +113,17 @@ jobs:
         continue-on-error: true
         env:
           HEAD_SHA: ${{ steps.compare.outputs.head }}
+          # No secret here, so the docs meet the built-in patterns only. The gate job adds the private denylist.
+          OPSEC_NO_DENYLIST: "1"
         run: |
           pip install "argus-curator @ git+https://github.com/smk762/argus-curator@${HEAD_SHA}"
           python scripts/check_fixture.py
           python scripts/record_fixture.py --commit "$HEAD_SHA"
+          # The import runs argus-cortex's opsec gate, an npm package.
+          npm ci --prefix web
           node web/scripts/curator-docs.mjs --pull
           python scripts/sync_check.py
           cd web
-          npm ci
           npm run wire:types
           npm run typecheck
       # The patch holds SYNC_PATHS alone. Anything else the steps above changed or left behind
@@ -183,39 +187,30 @@ jobs:
           npm ci --ignore-scripts
           npm run wire:check
 
-  publish:
-    needs: [record, wire]
-    if: always() && needs.record.outputs.moved == 'true'
+  # Beside the private denylist run cull's own script from dev and dev's locked npm packages, whose install scripts don't.
+  # No write token: publish has that.
+  gate:
+    needs: record
+    if: needs.record.outputs.ok == 'true'
     runs-on: ubuntu-latest
-    # Writes the sync branch, the PR and the issue. Never installs or runs curator's code.
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
-    # No GH_TOKEN here: only the steps that push or call gh get it, never the gate, which reads the patch.
-    env:
-      RECORDED: ${{ needs.record.outputs.recorded }}
-      HEAD_SHA: ${{ needs.record.outputs.head }}
-      BRANCH: ${{ needs.record.outputs.branch }}
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: dev
-          # The write token stays out of .git/config, where the gate's scripts could read it.
           persist-credentials: false
-      - if: needs.record.outputs.ok == 'true'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - if: needs.record.outputs.ok == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # From dev's lockfile, before the patch and without the deny-list.
+      - run: npm ci --ignore-scripts
+        working-directory: web
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: sync-patch
           path: ${{ runner.temp }}/sync
-      - id: gate
-        if: needs.record.outputs.ok == 'true'
-        continue-on-error: true
-        env:
+      - env:
           # Private terms the docs' opsec gate refuses (never committed, never echoed).
           OPSEC_DENYLIST: ${{ secrets.OPSEC_DENYLIST }}
           PATCH: ${{ runner.temp }}/sync/sync.patch
@@ -226,7 +221,7 @@ jobs:
             exit 1
           fi
           git apply --index --binary "$PATCH"
-          # The record job checked this too; checked again here, where the token can write.
+          # The record job checked this too; checked again before anything from the patch is read beside the deny-list.
           read -ra paths <<< "$SYNC_PATHS"
           others=(.); for path in "${paths[@]}"; do others+=(":!$path"); done
           # --no-renames lists both sides of a rename, so a file moved in from outside SYNC_PATHS is caught too.
@@ -244,11 +239,63 @@ jobs:
             echo "$links"
             exit 1
           fi
-          # cull's own scripts from dev, reading the patched files as data.
-          python3 scripts/sync_check.py
+          # cull's own script from dev, reading the patched files as data.
           node web/scripts/curator-docs.mjs --check
+
+  publish:
+    needs: [record, wire, gate]
+    if: always() && needs.record.outputs.moved == 'true'
+    runs-on: ubuntu-latest
+    # Writes the sync branch, the PR and the issue. Never installs or runs curator's code or an npm package.
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    # No GH_TOKEN here: only the steps that push or call gh get it, never the one that reads the patch.
+    env:
+      RECORDED: ${{ needs.record.outputs.recorded }}
+      HEAD_SHA: ${{ needs.record.outputs.head }}
+      BRANCH: ${{ needs.record.outputs.branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          # The write token stays out of .git/config, where the check's script could read it.
+          persist-credentials: false
+      - if: needs.record.outputs.ok == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sync-patch
+          path: ${{ runner.temp }}/sync
+      - id: patch
+        if: needs.record.outputs.ok == 'true'
+        continue-on-error: true
+        env:
+          PATCH: ${{ runner.temp }}/sync/sync.patch
+        run: |
+          git apply --index --binary "$PATCH"
+          # The record job checked this too; checked again here, where the token can write.
+          read -ra paths <<< "$SYNC_PATHS"
+          others=(.); for path in "${paths[@]}"; do others+=(":!$path"); done
+          # --no-renames lists both sides of a rename, so a file moved in from outside SYNC_PATHS is caught too.
+          stray=$(git diff --cached --name-only --no-renames -- "${others[@]}")
+          if [ -n "$stray" ]; then
+            echo "::error::The sync patch touches files outside SYNC_PATHS:"
+            echo "$stray"
+            exit 1
+          fi
+          # A symlink would let the checks below read a file outside the checkout.
+          # "create mode 120000 <path>" or "mode change 100644 => 120000 <path>".
+          links=$(git diff --cached --summary --no-renames | grep -E '(mode|=>) 120000 ' || true)
+          if [ -n "$links" ]; then
+            echo "::error::The sync patch adds or changes a symlink:"
+            echo "$links"
+            exit 1
+          fi
+          # cull's own script from dev, reading the patched files as data.
+          python3 scripts/sync_check.py
       - id: pr
-        if: steps.gate.outcome == 'success' && needs.wire.result == 'success'
+        if: steps.patch.outcome == 'success' && needs.gate.result == 'success' && needs.wire.result == 'success'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -285,12 +332,12 @@ jobs:
                 echo "Could not close #$old; close it by hand."
             done
       # always(): a failed checkout or artifact download above must still leave an issue, not only a red run.
-      - if: always() && (needs.record.outputs.ok != 'true' || steps.gate.outcome != 'success' || needs.wire.result != 'success' || steps.pr.outcome != 'success')
+      - if: always() && (needs.record.outputs.ok != 'true' || steps.patch.outcome != 'success' || needs.gate.result != 'success' || needs.wire.result != 'success' || steps.pr.outcome != 'success')
         env:
           GH_TOKEN: ${{ github.token }}
           # gh reads the repo from here: a failed checkout leaves no git remote to take it from.
           GH_REPO: ${{ github.repository }}
-          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check, the re-record or the typecheck against the new wire schema failed at the new commit, or it changed files outside the sync paths' || steps.gate.outcome != 'success' && 'The sync patch failed the sync check or the docs opsec gate, or OPSEC_DENYLIST is not set' || needs.wire.result != 'success' && 'The wire types in the sync patch are not what its schema generates, or they could not be checked' || 'The sync PR could not be opened' }}
+          WHY: ${{ needs.record.outputs.ok != 'true' && 'The fixture check, the re-record or the typecheck against the new wire schema failed at the new commit, or it changed files outside the sync paths' || steps.patch.outcome != 'success' && 'The sync patch failed the sync check' || needs.gate.result != 'success' && 'The docs in the sync patch failed the opsec gate, or OPSEC_DENYLIST is not set' || needs.wire.result != 'success' && 'The wire types in the sync patch are not what its schema generates, or they could not be checked' || 'The sync PR could not be opened' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Curator dev moved to ${HEAD_SHA:0:9}"
