@@ -104,6 +104,32 @@ class ComposeExposure(unittest.TestCase):
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
         self.assertIn("- ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS["argus-curator"])
 
+    def publish_guard(self, **env: str) -> subprocess.CompletedProcess[str]:
+        script = block_scalar(BLOCKS["publish-guard"], "- |").replace("$$", "$")
+        return subprocess.run(["sh", "-c", script], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
+
+    def test_delete_any_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
+        for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
+            for delete in ("1", "true", "yes", "on", "2"):
+                refused = self.publish_guard(PUBLISH=publish, DELETE=delete)
+                self.assertEqual(refused.returncode, 1, (publish, delete))
+                self.assertIn("anyone who reaches it could delete source images", refused.stderr)
+        # Either switch alone starts, in silence.
+        for env in ({"PUBLISH": "0.0.0.0"}, {"PUBLISH": "0.0.0.0", "DELETE": "false"}, {"PUBLISH": "0.0.0.0", "DELETE": ""}, {"DELETE": "1"}, {"PUBLISH": "127.0.0.2", "DELETE": "1"}):
+            ran = self.publish_guard(**env)
+            self.assertEqual((ran.returncode, ran.stderr), (0, ""), env)
+        accepted = self.publish_guard(PUBLISH="0.0.0.0", DELETE="1", ACCEPTED="1")
+        self.assertEqual(accepted.returncode, 0)
+        self.assertIn("WARNING", accepted.stderr)
+
+    def test_the_publish_guard_reads_the_switches_compose_acts_on_and_curator_waits_for_it(self) -> None:
+        guard = BLOCKS["publish-guard"]
+        self.assertIn("- PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", guard)
+        self.assertIn("- DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", guard)
+        # Not `required: false`: a guard that failed must stop curator, and web waits for curator.
+        self.assertRegex(BLOCKS["argus-curator"], r"      publish-guard:\n        condition: service_completed_successfully\n(?!        required)")
+        self.assertRegex(BLOCKS["web"], r"      argus-curator:\n        condition: service_started\n(?!        required)")
+
     def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
         # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
         self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))

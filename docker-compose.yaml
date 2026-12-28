@@ -103,7 +103,8 @@ services:
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
       # with an exposed reading, the rule before 0.12. The page has no login, so 1
-      # lets any client that reaches it delete source images.
+      # lets any client that reaches it delete source images: publish-guard refuses
+      # 1 with the ports open beyond loopback.
       - ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
@@ -159,6 +160,9 @@ services:
       suite-detectors:
         condition: service_completed_successfully
         required: false
+      # Refuses the start when delete-any is on and the ports are open beyond this machine.
+      publish-guard:
+        condition: service_completed_successfully
 
   # The detectors are argus-retina's published images (AGPL-3.0), reached only
   # over HTTP: NudeNet 640m, EraX-NSFW and the watermark detector. Each runs on
@@ -430,6 +434,32 @@ services:
       labels-owner:
         condition: service_completed_successfully
     restart: unless-stopped
+
+  # One-shot: stops the start when any device on the network could delete source images. The page has no login and
+  # sends the curator's token with each write, so with CULL_PUBLISH_IP beyond loopback, ARGUS_CURATOR_ALLOW_DELETE=1
+  # hands delete to everyone who reaches it. Curator, and so the page, starts only once this has passed.
+  # CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any address but
+  # a loopback one as published.
+  publish-guard:  # nosemgrep: service-peer-label  one-shot: refuses delete-any on ports published beyond loopback, then exits
+    image: node:22-alpine
+    user: "65534:65534"
+    environment:
+      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
+      - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
+      - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
+    restart: "no"
+    command:
+      - sh
+      - -c
+      - |
+        case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") exit 0;; esac
+        case "$$DELETE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) exit 0;; esac
+        if [ "$$ACCEPTED" = 1 ]; then
+          echo "publish-guard: WARNING: anyone who can reach this host's port 3000 can delete source images (CULL_LAN_DELETE_OK=1)" >&2
+          exit 0
+        fi
+        echo "publish-guard: refusing to start: ARGUS_CURATOR_ALLOW_DELETE is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login, so anyone who reaches it could delete source images. Set ARGUS_CURATOR_ALLOW_DELETE=0, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
+        exit 1
 
   # One-shot: warns when the suite file names a NudeNet, EraX or watermark URL this stack
   # will not use. Compose cannot read /etc/argus/suite.env, so it gives curator the bundled
