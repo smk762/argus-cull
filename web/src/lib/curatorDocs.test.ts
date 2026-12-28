@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { blobAt, check, relativeImages } from "../../scripts/curator-docs.mjs";
+import { blobAt, check, imagePaths, relativeImages } from "../../scripts/curator-docs.mjs";
 
 const web = join(__dirname, "..", "..");
 const repoRoot = dirname(web);
@@ -44,6 +44,29 @@ describe("curator docs import", () => {
   it("keeps a reference image's definition target, but not a definition that names a page", () => {
     const md = "[![Diagram][d]][d] [CLI][cli] ![Flow][f]\n\n[d]: img/flow.png\n[cli]: docs/cli.md\n[f]: <img/f.svg> \"Flow\"\n[b]: https://img.example/b.svg\n";
     expect(relativeImages(md)).toEqual(["img/flow.png", "img/f.svg"]);
+  });
+
+  it("imports only image files as images, however a doc points at them", () => {
+    expect(imagePaths({ "docs/cli.md": "![a](../assets/a.PNG?raw=1) <img src='b.svg'> ![out](../../x.yaml)", "README.md": "![a](assets/a.PNG)" })).toEqual(["assets/a.PNG", "docs/b.svg"]);
+    for (const md of ["![](../CLAUDE.md)", '<img src="../deploy/hosts.yaml">', "![](../.env.example)", "![](/TODO)"]) {
+      expect(() => imagePaths({ "docs/cli.md": md }), md).toThrow(/docs\/cli\.md shows .* which is not an image file/);
+    }
+  });
+
+  it("refuses a committed file beside the images that is not one, which the opsec gate does not read", async () => {
+    const imagesDir = join(web, "public", "docs", "curator");
+    const made = [join(web, "public", "docs"), imagesDir].find((dir) => !existsSync(dir));
+    const file = join(imagesDir, "zz-opsec-check.yaml");
+    mkdirSync(imagesDir, { recursive: true });
+    writeFileSync(file, "host: x\n");
+    try {
+      const record = JSON.parse(readFileSync(join(repoRoot, "sync", "argus-curator.json"), "utf8"));
+      record.docs = { ...record.docs, [file.slice(repoRoot.length + 1)]: "0" };
+      const problems: string[] = await check(record);
+      expect(problems.filter((problem) => problem.includes("zz-opsec-check.yaml"))).toEqual(["web/public/docs/curator/zz-opsec-check.yaml is not an image file"]);
+    } finally {
+      rmSync(made ?? file, { recursive: true, force: true });
+    }
   });
 
   it("holds the wire schema to the sync record", async () => {

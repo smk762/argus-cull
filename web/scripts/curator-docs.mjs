@@ -61,7 +61,7 @@ const rel = (path) => path.slice(repoRoot.length + 1);
 const PIN_FIELDS = ["package", "repo", "branch", "commit", "version"];
 const pinOf = (record) => Object.fromEntries(PIN_FIELDS.map((key) => [key, record[key]]));
 
-/** A definition's target that is an image file, which a reference image (`![x][d]`) may use. */
+/** A path that names an image file. Nothing else is imported as an image, whatever a doc points `![x](…)` or `<img>` at. */
 const IMAGE_FILE = /\.(?:png|jpe?g|gif|svg|webp|avif)$/i;
 
 /**
@@ -84,6 +84,23 @@ export function relativeImages(markdown) {
 
 /** Where a doc's image source sits in the repo, as GitHub and docs.ts read it: a leading `/` is the repo root. */
 const repoPath = (src, docPath) => posix.normalize(src.startsWith("/") ? src.replace(/^\/+/, "") || "." : posix.join(posix.dirname(docPath), src));
+
+/**
+ * The repo paths of the images *docs* reference. One that names no image file is refused: it would land in web/public/
+ * past the allowlist, and past the opsec gate, which reads only docs and SVGs. One outside the repo is dropped.
+ */
+export function imagePaths(docs) {
+  const paths = new Set();
+  for (const [path, text] of Object.entries(docs)) {
+    for (const src of relativeImages(text)) {
+      const at = repoPath(src, path);
+      if (at === "." || at === ".." || at.startsWith("../")) continue;
+      if (!IMAGE_FILE.test(at)) throw new Error(`${path} shows ${src} as an image, which is not an image file; fix it in curator, nothing is written`);
+      paths.add(at);
+    }
+  }
+  return [...paths];
+}
 
 /** Images that are text, which the opsec gate can read: an SVG can name a host or a path in its markup or metadata. */
 const isTextImage = (path) => /\.svg$/i.test(path);
@@ -129,13 +146,7 @@ async function pull(record, source) {
     for (const [path, text] of Object.entries(docs)) gateOrThrow(path, text);
     const schema = show(WIRE_SCHEMA).toString();
     gateOrThrow(WIRE_SCHEMA, schema);
-    const images = {};
-    for (const [path, text] of Object.entries(docs)) {
-      for (const src of relativeImages(text)) {
-        const at = repoPath(src, path);
-        if (at !== "." && at !== ".." && !at.startsWith("../")) images[at] = show(at);
-      }
-    }
+    const images = Object.fromEntries(imagePaths(docs).map((at) => [at, show(at)]));
     for (const [path, data] of Object.entries(images)) if (isTextImage(path)) gateOrThrow(path, data.toString());
 
     await rm(docsDir, { recursive: true, force: true });
@@ -184,6 +195,7 @@ export async function check(record) {
   if (!(rel(schemaPath) in listed)) problems.push(`${rel(schemaPath)} is not in the sync record; run \`npm run docs:pull\``);
   for (const file of [...(await listFiles(docsDir)), ...(await listFiles(imagesDir)), ...(await listFiles(dirname(schemaPath)))]) {
     if (file === pinPath) continue;
+    if (file.startsWith(`${imagesDir}/`) && !IMAGE_FILE.test(file)) problems.push(`${rel(file)} is not an image file`);
     if (!(rel(file) in listed)) problems.push(`${rel(file)} is not in the sync record`);
     else if (file.endsWith(".md") || file.endsWith(".json") || isTextImage(file)) {
       for (const hit of opsecFindings(gateText(file, await readFile(file, "utf8")), denylistFromEnv(process.env))) problems.push(`${rel(file)}:${hit.line}: opsec: ${hit.rule}: ${hit.match}`);
