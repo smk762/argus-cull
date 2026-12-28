@@ -30,8 +30,7 @@ function extractor(): Extractor {
 }
 
 /** A page load whose browser keeps `size` resource entries, 250 by default, and drops the rest in silence. */
-function pageLoad() {
-  let size = 250;
+function pageLoad(size = 250) {
   const entries: { name: string }[] = [];
   return {
     fetch: (url: string, times = 1) => {
@@ -65,5 +64,21 @@ describe("bombadil request checks", () => {
     expect(read(late).requestsDropped).toBe(false);
     late.fetch("http://127.0.0.1:4173/a.js", 10_001);
     expect(read(late).requestsDropped).toBe(true);
+  });
+
+  it("raises the buffer even when the 250-entry default already filled", () => {
+    const early = pageLoad();
+    early.fetch("http://127.0.0.1:4173/a.js", 251);
+    expect(read(early).requestsDropped).toBe(true);
+    early.fetch("https://elsewhere.example/x");
+    expect(read(early)).toMatchObject({ outsideRequests: ["https://elsewhere.example/x"], requestsDropped: true });
+  });
+
+  it("does not report a drop when a pre-raised buffer already holds more than 250 entries", () => {
+    const page = pageLoad(100_000);
+    page.fetch("http://127.0.0.1:4173/a.js", 300);
+    expect(read(page).requestsDropped).toBe(false);
+    page.fetch("https://elsewhere.example/x");
+    expect(read(page)).toMatchObject({ outsideRequests: ["https://elsewhere.example/x"], requestsDropped: false });
   });
 });

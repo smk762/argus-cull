@@ -87,13 +87,15 @@ const page = extract((state) => {
   // A browser keeps 250 resource entries by default and drops later ones in silence. Raise that early in each page
   // load, and report a buffer that filled (before or after), since a fetch past it would go unseen.
   const RESOURCE_BUFFER = 10_000;
-  const buffered = state.window as unknown as { cullResourceBuffer?: number };
+  const buffered = state.window as unknown as { cullResourceBuffer?: number; cullRequestsDropped?: boolean };
   const resources = state.window.performance.getEntriesByType("resource");
-  const requestsDropped = resources.length >= (buffered.cullResourceBuffer ?? 250);
-  if (!requestsDropped && buffered.cullResourceBuffer === undefined) {
+  if (buffered.cullResourceBuffer === undefined) {
+    // A browser with the default 250-entry cap stops at 250; more entries mean the buffer was already raised.
+    buffered.cullRequestsDropped = resources.length === 250;
     state.window.performance.setResourceTimingBufferSize(RESOURCE_BUFFER);
     buffered.cullResourceBuffer = RESOURCE_BUFFER;
   }
+  const requestsDropped = buffered.cullRequestsDropped === true || resources.length >= buffered.cullResourceBuffer;
   const requests = [...resources, ...state.window.performance.getEntriesByType("navigation")].map((entry) => entry.name);
   const heldFetched = heldIds.filter((id) => id !== null && requests.some((url) => frameId(url, "thumbs") === id || frameId(url, "images") === id)).length;
 
