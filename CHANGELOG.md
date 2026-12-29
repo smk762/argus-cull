@@ -14,6 +14,8 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - **`CULL_PUBLISH_IP` opens only the page, no longer the curator's port** (ADR 0014). The page's server now fetches scans, thumbnails and images for the browser, so the password covers them. A page opened by a DNS name still needs its origin in `ARGUS_CURATOR_CORS_ORIGINS`.
   - The curator's reads need no credential, so its port (8101) stays on loopback. If another machine calls this curator, such as another Argus service or a reverse proxy, set `CURATOR_PUBLISH_IP` to the address it uses, or it loses the connection on the next `docker compose up`.
   - `NEXT_PUBLIC_CURATOR_URL` is no longer read. If it named a curator other than the bundled one, set `ARGUS_CURATOR_URL` to that curator.
+- **SingGuard is no longer sent folder names or captions by default.** `ARGUS_CURATOR_SINGGUARD_CONTEXT` is now `age,scene`, from `age,folder,caption`. Both are your own text, going to whatever server `ARGUS_CURATOR_SINGGUARD_URL` names. In a trial with stand-in names and captions, SingGuard flagged 19 of 23 frames it should flag with age and scene alone, and 13 to 15 with a folder name and caption added.
+  - A `.env` copied from the old `.env.example` still names `age,folder,caption`: change that line to `age,scene`. To keep sending them, leave it.
 - `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`.
 
 ### Internal

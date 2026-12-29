@@ -194,6 +194,12 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("ARGUS_PLAIN_HTTP_KEY_HOSTS lists <GPU_BROKER_HOST>:8120", broker)
         self.assertIn("cleartext", broker)
 
+    def test_singguard_gets_no_folder_name_or_caption_unless_env_adds_them(self) -> None:
+        """Both are the owner's own text, and the SingGuard server may be another machine."""
+        name = "ARGUS_CURATOR_SINGGUARD_CONTEXT"
+        self.assertIn(f"- {name}=${{{name}-age,scene}}\n", BLOCKS["argus-curator"])
+        self.assertEqual(re.findall(rf"(?m)^#?\s*{name}=(.*)$", (ROOT / ".env.example").read_text()), ["age,scene"])
+
     def test_the_curators_caches_are_where_its_user_can_reach(self) -> None:
         # Its image runs as uid 1000 (HOME=/home/curator), which cannot enter /root: there it has no cache or models.
         self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))
