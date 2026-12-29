@@ -9,6 +9,9 @@ tags: [security, curator, web, compose]
 
 # 0011. Send curator writes through the page's server, which holds the service token
 
+> Reads now take the same way (option 2 below):
+> [ADR 0014](0014-read-the-curator-through-the-page-server-and-keep-its-port-on-loopback.md).
+
 ## Context and problem
 
 argus-cortex 0.20 (cortex ADR-0012) gives each service a token for its write routes, and argus-curator adopted it

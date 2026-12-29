@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { POST } from "@/app/api/curator/[...path]/route.live";
+import * as route from "@/app/api/curator/[...path]/route.live";
 
 type Proxy = (request: Request) => Response | undefined;
 
@@ -13,7 +13,8 @@ type Proxy = (request: Request) => Response | undefined;
 async function serve(request: Request): Promise<Response> {
   const file = fileURLToPath(new URL("../proxy.live.ts", import.meta.url));
   const proxy = existsSync(file) ? ((await import(/* @vite-ignore */ file)) as { proxy: Proxy }).proxy : null;
-  return proxy?.(request) ?? POST(request);
+  const handlers = route as unknown as Record<string, ((request: Request) => Promise<Response>) | undefined>;
+  return proxy?.(request) ?? handlers[request.method]?.(request) ?? new Response(null, { status: 405 });
 }
 
 let curator: Server;
@@ -52,4 +53,14 @@ it("sends the write on with the curator's token, not the password, once it is gi
   await reply.text();
   expect(reply.status).toBe(200);
   expect(received).toEqual(["Bearer service-token"]);
+});
+
+it("gives a source image only to a request with the password, and sends no token for it", async () => {
+  const image = (headers: Record<string, string> = {}) => new Request("http://192.0.2.7:3000/api/curator/image?path=a.jpg", { headers: { host: "192.0.2.7:3000", ...headers } });
+  expect((await serve(image())).status).toBe(401);
+  expect(received).toEqual([]);
+  const reply = await serve(image({ authorization: `Basic ${Buffer.from("me:s3cret").toString("base64")}` }));
+  await reply.text();
+  expect(reply.status).toBe(200);
+  expect(received).toEqual([undefined]);
 });

@@ -34,20 +34,20 @@ and API routes, with no path exempt. Any user name is accepted. Unset, the defau
 has no server and is unaffected (ADR 0004).
 
 `publish-guard` (ADR 0010) still refuses delete-any or Move on open ports without `CULL_LAN_DELETE_OK=1`, password or
-not. It warns when the ports are open and the password is empty.
+not. It also refuses a published page with an empty password (ADR 0014).
 
 ## Consequences
 
 - Good: with it set, a client on the network can no longer write through the page.
-- Bad: it does not cover the curator's port. Its reads (scans, thumbnails, source images) stay open to whoever reaches
-  port 8101.
-- Bad: it is opt-in, so opening the ports without setting it leaves the page as it was.
+- Good: the page's server fetches the curator's reads too (ADR 0014), so it covers the source images.
+- Bad: it does not cover the curator's own port, which stays on loopback unless `CURATOR_PUBLISH_IP` opens it.
 - Bad: over plain http the password crosses the network in cleartext. Wrong guesses are not limited, so it must be long
   and random. There is no logout or per-person access.
 
 ## When to revisit
 
-When the suite's login lands: delete `web/src/proxy.live.ts`, `web/src/lib/pagePassword.ts` and `CULL_PASSWORD`.
+When the suite's login lands: delete `web/src/proxy.live.ts`, `web/src/lib/pagePassword.ts`, `CULL_PASSWORD`,
+`web/scripts/check-password.mjs` with its npm script and CI step, and the publish check's `PASSWORD`.
 
 ## Sources
 

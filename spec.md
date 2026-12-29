@@ -55,7 +55,7 @@ folder on disk ──▶ argus-curator :8101 ──▶ demo UI :3000
                    export root               no training, no captioning
 ```
 
-The UI is a Next.js app, same generation as lightbox (App Router, static where it can be, Tailwind tokens if the suite palette is reused). It cannot be a pure static export: scans and exports are live. Pages call the curator server directly. `NEXT_PUBLIC_CURATOR_URL` defaults to `http://localhost:8101`.
+The UI is a Next.js app, same generation as lightbox (App Router, static where it can be, Tailwind tokens if the suite palette is reused). It cannot be a pure static export: scans and exports are live. The page's server calls the curator for the browser (`/api/curator/...`), at `ARGUS_CURATOR_URL`, `http://localhost:8101` by default.
 
 Compose builds curator's `dev` branch at the commit `sync/argus-curator.json` records, the demo UI, a NudeNet 640m server, and an optional EraX-NSFW sidecar. SingGuard is argus-retina's SingGuard server (`ARGUS_CURATOR_SINGGUARD_URL`), directly or through agent-composer's `/api/guard/check`, the same guard darkroom uses. The optional `local-singguard` profile runs retina's `argus-retina-singguard` image on this GPU; do not run it beside another SingGuard. The photo mount is the source root. A second mount is the export root. Model caches stay in the volumes curator already uses (`argus_curator`, Hugging Face, InsightFace).
 
@@ -72,7 +72,7 @@ A committed tiny folder of obviously synthetic images, enough to scan without a 
 3. **Path list.** List-only download of the current selection, then the export button on top of `POST /export`. Confirm copy versus move. After export, download `exported_abs_path` lines.
 4. **People view.** Cluster list and per-cluster grid from `face_clusters` already on the summary.
 5. **NudeNet and SingGuard.** The groups are absent until `GET /detectors` reports `nudenet` or `singguard`. A scan that did not run the check disables that group.
-6. **Link from lightbox.** Point `NEXT_PUBLIC_CURATOR_URL` at this demo instead of the GitHub repo.
+6. **Link from lightbox.** Point its curator link at this demo instead of the GitHub repo.
 
 ## Done when
 

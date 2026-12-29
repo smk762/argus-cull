@@ -78,9 +78,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ steps.final.outputs.final == 'true' }}
-      # The web image is built with the default NEXT_PUBLIC_CURATOR_URL. With
-      # that default the page calls the curator on its own host, port 8101. A
-      # deployment that needs another curator URL builds its own image.
+      # The image names no curator: its server reads ARGUS_CURATOR_URL when it runs.
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .

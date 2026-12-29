@@ -1,7 +1,7 @@
-// The page server's curator write proxy: which writes it takes, from whom, and when it sends the service token.
+// The page server's curator proxy: which calls it takes, from whom, and when it sends the service token.
 import { describe, expect, it } from "vitest";
 
-import { curatorAuthHeaders, isProxiedWrite, plaintextCredentialHost, proxyCuratorWrite, type Send, type Upstream } from "./curatorProxy";
+import { curatorAuthHeaders, isProxiedRead, isProxiedWrite, plaintextCredentialHost, proxyCuratorRead, proxyCuratorWrite, type Send, type Upstream } from "./curatorProxy";
 
 const TOKEN = "made-up-token-value";
 
@@ -262,5 +262,94 @@ describe("proxyCuratorWrite", () => {
     expect((await proxyCuratorWrite(new Request("http://cull.test/api/curator/scan/abc/delete", init), env, send)).status).toBe(413);
     expect(calls).toHaveLength(0);
     expect(pulled).toBeLessThan(10);
+  });
+});
+
+describe("isProxiedRead", () => {
+  it("takes the curator reads the page makes, and nothing else", () => {
+    for (const path of ["/health", "/detectors", "/guard/policies", "/folders", "/scans", "/scan/abc123", "/thumb", "/image"]) {
+      expect(isProxiedRead(path), path).toBe(true);
+    }
+    for (const path of ["", "/", "/docs", "/openapi.json", "/image/", "/images", "/scan", "/scan/", "/scan/a/b", "/scan/..", "/scan/%2e%2e", "/scan/..\\scans", "//image", "/constructor"]) {
+      expect(isProxiedRead(path), path).toBe(false);
+    }
+  });
+});
+
+describe("proxyCuratorRead", () => {
+  const env = { ARGUS_CURATOR_API_TOKEN: TOKEN, ARGUS_CURATOR_URL: "http://argus-curator:8101/", ARGUS_PLAIN_HTTP_KEY_HOSTS: "argus-curator:8101", ARGUS_CURATOR_CORS_ORIGINS: "http://localhost:3000, https://cull.test/, http://cull.test:3000" };
+  const read = (path: string, headers: Record<string, string> = {}, method = "GET") =>
+    new Request(`http://localhost:3000/api/curator${path}`, { method, headers: { host: "localhost:3000", ...headers } });
+
+  it("sends the read on with its query, and without the token", async () => {
+    const { send, calls } = recorder(() => new Response("bytes", { headers: { "content-type": "image/webp", "content-length": "5", "x-other": "1" } }));
+    const response = await proxyCuratorRead(read("/thumb?path=set%2Fa%26b.jpg&scan_id=s"), env, send);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("http://argus-curator:8101/thumb?path=set%2Fa%26b.jpg&scan_id=s");
+    expect(calls[0].init).toMatchObject({ method: "GET", body: null, headers: { Accept: "*/*" } });
+    expect(JSON.stringify(calls[0].init.headers)).not.toContain(TOKEN);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("bytes");
+    expect(Object.fromEntries(response.headers)).toEqual({
+      "cache-control": "private, no-cache",
+      "content-length": "5",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "content-type": "image/webp",
+      "x-content-type-options": "nosniff",
+    });
+  });
+
+  it("hands back the curator's refusal of an under-18 frame", async () => {
+    const { send } = recorder(() => Response.json({ detail: "This image stays blurred." }, { status: 403 }));
+    const response = await proxyCuratorRead(read("/image?path=a.jpg"), env, send);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ detail: "This image stays blurred." });
+  });
+
+  it("refuses a route the page does not read, without calling the curator", async () => {
+    const { send, calls } = recorder();
+    expect((await proxyCuratorRead(read("/openapi.json"), env, send)).status).toBe(404);
+    expect((await proxyCuratorRead(read("/image", {}, "HEAD"), env, send)).status).toBe(404);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a DNS name that is not a listed origin's, as under DNS rebinding", async () => {
+    const { send, calls } = recorder();
+    const status = async (headers: Record<string, string>) => (await proxyCuratorRead(read("/image?path=a.jpg", headers), env, send)).status;
+    const refused: Array<Record<string, string>> = [
+      { host: "evil.test:3000" },
+      { host: "evil.test:3000", "sec-fetch-site": "same-origin" },
+      // A rebound page's own script may set this one.
+      { host: "evil.test:3000", "x-forwarded-host": "cull.test" },
+      { host: "localhost:3000", "x-forwarded-host": "evil.test" },
+      { host: "cull.test:4000" },
+      { host: "localhost.evil.test" },
+      { host: "" },
+    ];
+    for (const headers of refused) {
+      expect(await status(headers), JSON.stringify(headers)).toBe(403);
+    }
+    expect(calls).toHaveLength(0);
+    const taken: Array<Record<string, string>> = [{ host: "localhost:3100" }, { host: "203.0.113.10:3000" }, { host: "[::1]:3000" }, { host: "cull.test" }, { host: "CULL.test:3000" }, { host: "localhost:3000", "x-forwarded-host": "cull.test, inner" }];
+    for (const headers of taken) {
+      expect(await status(headers), JSON.stringify(headers)).toBe(200);
+    }
+  });
+
+  it("refuses another site's request, and takes an image opened in a tab", async () => {
+    const { send } = recorder();
+    const status = async (site: string) => (await proxyCuratorRead(read("/image?path=a.jpg", { "sec-fetch-site": site }), env, send)).status;
+    expect(await status("cross-site")).toBe(403);
+    expect(await status("same-site")).toBe(403);
+    expect(await status("same-origin")).toBe(200);
+    expect(await status("none")).toBe(200);
+  });
+
+  it("answers 502 naming the variable when the curator is unreachable", async () => {
+    const response = await proxyCuratorRead(read("/health"), env, async () => {
+      throw Object.assign(new Error("connect ECONNREFUSED 10.0.0.5:8101"), { code: "ECONNREFUSED" });
+    });
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("10.0.0.5");
   });
 });

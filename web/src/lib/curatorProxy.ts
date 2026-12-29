@@ -1,12 +1,12 @@
-/* The page's writes to the curator, sent from this page's server with the curator's service token.
+/* The page's calls to the curator, sent on by this page's server: writes with the curator's service token, reads without.
 
 argus-curator (argus-cortex 0.20, cortex ADR-0012) wants `Authorization: Bearer $ARGUS_CURATOR_API_TOKEN` on every
 route that is not GET, HEAD or OPTIONS. The browser must never hold that token, so the page sends its writes to
 `/api/curator/...` on its own server (src/app/api/curator/[...path]/route.live.ts), which adds the header and passes
-the curator's reply, SSE streams included, straight back. Reads (health, scans, thumbnails, images) still go from the
-browser to the curator directly: they need no token. */
+the curator's reply, SSE streams included, straight back. Reads (health, scans, thumbnails, images) take the same way,
+so that CULL_PASSWORD covers the source images and the curator's port can stay on loopback (docs/adr/0014). */
 
-/** The page server's route prefix for curator writes. */
+/** The page server's route prefix for curator calls. */
 export const PROXY_PREFIX = "/api/curator";
 
 /** The curator's service-token variable (cortex `peers.peer_token_env("curator")`). */
@@ -33,6 +33,9 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, RegExp]> = [
   ["DELETE", /^\/scan\/[^/]+$/],
 ];
 
+/** The curator reads the page makes, and no others. */
+const READ_ROUTES: ReadonlySet<string> = new Set(["/health", "/detectors", "/guard/policies", "/folders", "/scans", "/thumb", "/image"]);
+
 /** True when *id* can name a scan: one path segment the sender's `new URL()` leaves as one segment of its own.
 
 That parser resolves `.` and `..`, written plainly or as `%2e`, after dropping tabs and newlines and trimming
@@ -50,8 +53,13 @@ export function isProxiedWrite(method: string, path: string): boolean {
   return first !== "scan" || isScanId(second);
 }
 
-/** Where the browser sends a curator write: this page's own server. */
-export function writeUrl(path: string): string {
+export function isProxiedRead(path: string): boolean {
+  const scan = /^\/scan\/([^/]+)$/.exec(path);
+  return scan ? isScanId(scan[1]) : READ_ROUTES.has(path);
+}
+
+/** Where the browser sends a curator call: this page's own server. */
+export function proxyUrl(path: string): string {
   return `${PROXY_PREFIX}${path}`;
 }
 
@@ -134,8 +142,7 @@ export function curatorAuthHeaders(url: string, env: Env): { headers: Record<str
 the Origin header must name this host, and `Sec-Fetch-Site`, when sent, must say same-origin.
 
 That alone passes DNS rebinding, where another site's name resolves here and is both Origin and Host. So, as the
-curator's own write guard does, a DNS name must also be listed, in ARGUS_CURATOR_CORS_ORIGINS (the curator refuses such a
-page's reads without it anyway). localhost and IP addresses cannot be rebound, and need no entry. */
+curator's own write guard does, a DNS name must also be listed, in ARGUS_CURATOR_CORS_ORIGINS. localhost and IP addresses cannot be rebound, and need no entry. */
 export function sameOrigin(headers: Headers, env: Env): boolean {
   const site = headers.get("sec-fetch-site");
   if (site !== null && site !== "same-origin") return false;
@@ -149,8 +156,37 @@ export function sameOrigin(headers: Headers, env: Env): boolean {
   }
   const host = headers.get("x-forwarded-host")?.split(",")[0].trim() || headers.get("host");
   if (!host || from.host !== host.toLowerCase()) return false;
-  if (from.hostname === "localhost" || from.hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(from.hostname)) return true;
-  return (env[ORIGINS_VAR]?.trim() || env[OLD_ORIGINS_VAR] || "").split(",").some((entry) => entry.trim().toLowerCase().replace(/\/$/, "") === from.origin);
+  return cannotRebind(from.hostname) || listedOrigins(env).includes(from.origin);
+}
+
+function cannotRebind(hostname: string): boolean {
+  return hostname === "localhost" || hostname.startsWith("[") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname);
+}
+
+function listedOrigins(env: Env): string[] {
+  return (env[ORIGINS_VAR]?.trim() || env[OLD_ORIGINS_VAR] || "").split(",").map((entry) => entry.trim().toLowerCase().replace(/\/$/, ""));
+}
+
+/** A read must be for a name this page is known by. A same-origin GET carries no Origin to check, so this holds the
+Host to the rule above (localhost, an IP address, or a listed origin's host): under DNS rebinding another site's
+script could otherwise read every source image here. A proxy's X-Forwarded-Host is held to it as well as the Host,
+never instead of it, since a page's script can set that header. Another site's `<img>` is refused by Sec-Fetch-Site,
+where the browser sends it; `none` is a person opening an image in a tab. */
+export function readable(headers: Headers, env: Env): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin" && site !== "none") return false;
+  const hosts = [headers.get("host") ?? ""];
+  const forwarded = headers.get("x-forwarded-host");
+  if (forwarded !== null) hosts.push(forwarded.split(",")[0].trim());
+  return hosts.every((host) => {
+    let at: URL;
+    try {
+      at = new URL(`http://${host}`);
+    } catch {
+      return false;
+    }
+    return cannotRebind(at.hostname) || listedOrigins(env).some((origin) => origin.replace(/^https?:\/\//, "") === host.toLowerCase());
+  });
 }
 
 export interface Upstream {
@@ -214,9 +250,39 @@ export async function proxyCuratorWrite(request: Request, env: Env, send: Send):
   const headers: Record<string, string> = { Accept: request.headers.get("accept") ?? "*/*", ...auth.headers };
   if (body.byteLength) headers["Content-Type"] = request.headers.get("content-type") ?? "application/json";
 
-  let reply: Response;
+  const reply = await reach(send, url, { method: request.method, headers, body: body.byteLength ? body : null, signal: request.signal });
+  const out = new Headers();
+  out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");
+  // no-transform keeps `next start`'s compression from buffering an SSE stream.
+  out.set("Cache-Control", "no-cache, no-transform");
+  out.set("X-Accel-Buffering", "no");
+  return new Response(reply.body, { status: reply.status, statusText: reply.statusText, headers: out });
+}
+
+/** Forward one page read to the curator, without the token, and hand its reply back. */
+export async function proxyCuratorRead(request: Request, env: Env, send: Send): Promise<Response> {
+  const { pathname, search } = new URL(request.url);
+  const path = pathname.slice(PROXY_PREFIX.length);
+  if (request.method !== "GET" || !isProxiedRead(path)) return refuse(`not a curator read this page makes: ${request.method} ${path}`, 404);
+  if (!readable(request.headers, env)) return refuse(`curator reads are given only to this page; opened by a host name, its origin must be in ${ORIGINS_VAR}`, 403);
+  const headers = { Accept: request.headers.get("accept") ?? "*/*" };
+  const reply = await reach(send, `${serverCuratorUrl(env)}${path}${search}`, { method: "GET", headers, body: null, signal: request.signal });
+  const out = new Headers();
+  out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");
+  const length = reply.headers.get("content-length");
+  if (length) out.set("Content-Length", length);
+  // Source images: no shared cache keeps one, and a frame a later scan blocks is asked for again.
+  out.set("Cache-Control", "private, no-cache");
+  // The bytes are someone's files on this page's origin: never let one run as a document.
+  out.set("X-Content-Type-Options", "nosniff");
+  out.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  return new Response(reply.body, { status: reply.status, statusText: reply.statusText, headers: out });
+}
+
+/** The curator's reply, or a 502 that names the setting. */
+async function reach(send: Send, url: string, init: Upstream): Promise<Response> {
   try {
-    reply = await send(url, { method: request.method, headers, body: body.byteLength ? body : null, signal: request.signal });
+    return await send(url, init);
   } catch (err: unknown) {
     // The URL may be a LAN address, and node's message repeats it ("connect ECONNREFUSED 10.0.0.5:8101"): name the
     // variable and the error code, and leave the message to the server's log.
@@ -224,10 +290,4 @@ export async function proxyCuratorWrite(request: Request, env: Env, send: Send):
     const code = err instanceof Error && "code" in err && typeof err.code === "string" ? err.code : "request failed";
     return refuse(`could not reach the curator (${URL_VAR}): ${code}`, 502);
   }
-  const out = new Headers();
-  out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");
-  // no-transform keeps `next start`'s compression from buffering an SSE stream.
-  out.set("Cache-Control", "no-cache, no-transform");
-  out.set("X-Accel-Buffering", "no");
-  return new Response(reply.body, { status: reply.status, statusText: reply.statusText, headers: out });
 }

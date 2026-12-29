@@ -10,7 +10,7 @@ import { checkStage, mergeProgress, phaseLabel, progressRatio } from "./progress
 import { withoutScan } from "./purge";
 import { availability, facetCounts, keepReasons, LEFT_OUT, recordedScenes, rowKept, scanBody, selectBody } from "./select";
 import { parseSseFrames } from "./sse";
-import { curatorUrl, DEFAULT_FILTER, DEFAULT_VIEW, EXPOSED_LABELS, type Detectors, type FilterState, type ImageResult, type ScanSummary } from "./types";
+import { DEFAULT_FILTER, DEFAULT_VIEW, EXPOSED_LABELS, type Detectors, type FilterState, type ImageResult, type ScanSummary } from "./types";
 import { clearedFilter, clusterLabel, isDefaultFilter, namedFaces, parseView, serializeView, withFaceName } from "./urlState";
 
 const DETECTORS: Detectors = {
@@ -496,24 +496,6 @@ describe("moderation", () => {
     const scan = summary({ guard: true });
     scan.results[0].guard = { safe: false, rules: ["D. Drug Use", "Drugs", "Self-harm", "a."] };
     expect(recordedGuardRules(scan, ["A", "D", "S"])).toEqual(["Drugs", "Self-harm"]);
-  });
-});
-
-describe("curator url", () => {
-  it("follows the host the page was opened as and keeps the curator port", () => {
-    expect(curatorUrl("203.0.113.39")).toBe("http://203.0.113.39:8101");
-    expect(curatorUrl("localhost")).toBe("http://localhost:8101");
-    expect(curatorUrl("")).toBe("http://localhost:8101");
-  });
-
-  it("uses a curator on another machine as configured", () => {
-    expect(curatorUrl("203.0.113.39", "http://nas.local:8101")).toBe("http://nas.local:8101");
-    expect(curatorUrl("203.0.113.39", "https://curator.example/")).toBe("https://curator.example");
-    expect(curatorUrl("203.0.113.39", "http://127.0.0.1:8101")).toBe("http://203.0.113.39:8101");
-    // A curator mounted under a path keeps it, swapped host or not.
-    expect(curatorUrl("203.0.113.39", "https://curator.example/api/curator/")).toBe("https://curator.example/api/curator");
-    expect(curatorUrl("203.0.113.39", "http://localhost:8101/curator")).toBe("http://203.0.113.39:8101/curator");
-    expect(curatorUrl("203.0.113.39", "not a url")).toBe("not a url");
   });
 });
 

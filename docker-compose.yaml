@@ -2,14 +2,20 @@
 # no login but an optional shared password (CULL_PASSWORD), and sends the curator's token with each write, so with
 # CULL_PUBLISH_IP beyond loopback, ARGUS_CURATOR_ALLOW_DELETE=1 or ALLOW_MOVE=1 hands source-image removal to everyone
 # who reaches it. CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any
-# address but a loopback one as published. ($$ is a literal $ to compose.)
+# address but a loopback one as published. ($$ is a literal $ to compose.) A published page with no password is refused
+# whatever the switches say: it serves every source image. CURATOR_PUBLISH_IP beyond loopback only warns, since naming
+# that address is the choice itself.
 x-publish-check: &publish-check
   - sh
   - -c
   - |
+    case "$$PUBLISH_CURATOR" in ""|127.*|localhost|::1|"[::1]") ;; *)
+      echo "publish-guard: WARNING: CURATOR_PUBLISH_IP opens the curator's port beyond this machine, and its reads need no credential: anyone who reaches it can fetch scans and source images, full size. CULL_PASSWORD does not cover it" >&2;;
+    esac
     case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") exec "$$@";; esac
     if [ -z "$$PASSWORD" ]; then
-      echo "publish-guard: WARNING: CULL_PUBLISH_IP opens the page beyond this machine and CULL_PASSWORD is empty, so anyone who reaches it can scan, export and label. Set CULL_PASSWORD in .env, in single quotes" >&2
+      echo "publish-guard: refusing to start: CULL_PUBLISH_IP opens the page beyond this machine and CULL_PASSWORD is empty, so anyone who reaches it could see every source image, scan, export and label. Set CULL_PASSWORD in .env, in single quotes (unquoted, a dollar sign or # can empty it), or unset CULL_PUBLISH_IP" >&2
+      exit 1
     fi
     on=
     case "$$DELETE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) ;; *) on=ARGUS_CURATOR_ALLOW_DELETE;; esac
@@ -43,12 +49,12 @@ services:
         VERSION: 0.21.1.dev263+gfb791bd2c
         GPU: ${CURATOR_GPU:-1}
     gpus: all
-    # Loopback unless .env sets CULL_PUBLISH_IP (0.0.0.0, or this host's LAN address) for other devices.
-    # The browser reads from it directly (scans, thumbnails, images), so the page needs it on the same address.
-    # Its writes (scan, export, delete, select) need ARGUS_CURATOR_API_TOKEN (curator ADR 0014, argus-cortex
-    # ADR-0012); the page sends those through its own server, which holds the token.
+    # Loopback unless .env sets CURATOR_PUBLISH_IP, whatever CULL_PUBLISH_IP says: the page's server reaches it on the
+    # compose network (docs/adr/0014). Its reads (scans, thumbnails, source images) need no credential, so opening it
+    # shows the source folder to whoever reaches it. Its writes need ARGUS_CURATOR_API_TOKEN (curator ADR 0014,
+    # argus-cortex ADR-0012).
     ports:
-      - "${CULL_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"
+      - "${CURATOR_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"
     # How the suite finds this service (argus-cortex's discovery labels): argus-iris's
     # node agents read them and list it in the suite directory as peer "curator". The
     # same names and ports as curator's and retina's own compose files; check_compose_labels
@@ -138,6 +144,7 @@ services:
       # What the entrypoint's publish check reads. Being here, a change to any of them also recreates curator:
       # compose leaves an unchanged running container up when publish-guard refuses.
       - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
+      - PUBLISH_CURATOR=${CURATOR_PUBLISH_IP:-127.0.0.1}
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
@@ -425,31 +432,31 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        # The curator's published port. The host follows the page (curatorUrl in web/src/lib/types.ts), so a page
-        # opened by CULL_PUBLISH_IP's address calls that address. Inlined at build: a change needs `up --build`.
-        NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}
     # The labels folder's owner; labels-owner hands the folder to the same ids.
     user: "${CULL_UID:-1000}:${CULL_GID:-1000}"
-    # Loopback unless .env sets CULL_PUBLISH_IP. Without CULL_PASSWORD below, whoever reaches the page can
-    # write the verdict labels and cohort tags the Policies panel and Run stats score against.
+    # Loopback unless .env sets CULL_PUBLISH_IP. The publish check refuses that without CULL_PASSWORD:
+    # whoever reaches the page can see the source images and write the verdict labels and cohort tags the Policies panel and Run stats score against.
     ports:
       - "${CULL_PUBLISH_IP:-127.0.0.1}:3000:3000"
     environment:
       # Read at request time. A change needs the web container recreated, not a rebuild.
       - ARGUS_CULL_BLUR_EXPOSED_SCORE=${ARGUS_CULL_BLUR_EXPOSED_SCORE-0.25}
       - ARGUS_CULL_POLICY_BLUR=${ARGUS_CULL_POLICY_BLUR-1}
-      # The password the page asks for (docs/adr/0013). Empty: none. It does not cover the curator's port.
+      # The password the page asks for (docs/adr/0013). Empty: none, and then the check below keeps a published page down.
       - CULL_PASSWORD=${CULL_PASSWORD-}
+      # For the publish check, which this container runs too: started on its own, it waits for no other. The two
+      # switches are the curator's to check.
+      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
+      - PASSWORD=${CULL_PASSWORD:+set}
       - CULL_LABELS_DIR=/labels
       - CULL_COHORTS_FILE=/config/cohorts.json
       - CULL_SOURCE_DIR=/data/images
-      # Curator writes go from the browser to this server (/api/curator/...), which adds the curator's
-      # service token, so the browser never holds it. Where this server reaches the curator: the bundled one
-      # on the compose network unless .env names another (then the same curator NEXT_PUBLIC_CURATOR_URL names).
+      # The browser's calls to the curator go through this server (/api/curator/...): reads, so that CULL_PASSWORD
+      # covers the source images, and writes, to which it adds the curator's service token. Where this server
+      # reaches the curator: the bundled one on the compose network unless .env names another.
       - ARGUS_CURATOR_URL=${ARGUS_CURATOR_URL:-http://argus-curator:8101}
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
-      # A page opened by a DNS name may write only if its origin is in this list (the curator's own, above): under
+      # A page opened by a DNS name works only if its origin is in this list (the curator's own, above): under
       # DNS rebinding another site's name is both Origin and Host. localhost and IP addresses need no entry.
       - ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}
       # The token goes over plain http only to loopback or a host listed here; the bundled curator is on
@@ -477,15 +484,18 @@ services:
         condition: service_started
       labels-owner:
         condition: service_completed_successfully
+    entrypoint: *publish-check
+    command: ["npm", "start"]
     restart: unless-stopped
 
   # One-shot: the publish check on its own, so that `docker compose up` fails when it refuses. Curator, and so the page,
   # waits for it, and runs the same check itself: `docker compose restart` ignores depends_on.
-  publish-guard:  # nosemgrep: service-peer-label  one-shot: refuses delete-any on ports published beyond loopback, then exits
+  publish-guard:  # nosemgrep: service-peer-label  one-shot: refuses a published page with no password, or with delete-any or Move on, then exits
     image: node:22-alpine
     user: "65534:65534"
     environment:
       - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
+      - PUBLISH_CURATOR=${CURATOR_PUBLISH_IP:-127.0.0.1}
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}

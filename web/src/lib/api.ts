@@ -1,4 +1,4 @@
-import { curatorUrl, type Detectors, type ExportMode, type ExportResult, type FolderListing, type GuardPolicies, type Health, type Progress, type PurgeResult, type ScanChunk, type ScanList, type ScanSummary, type SelectRequest, type SelectResult } from "./types";
+import type { Detectors, ExportMode, ExportResult, FolderListing, GuardPolicies, Health, Progress, PurgeResult, ScanChunk, ScanList, ScanSummary, SelectRequest, SelectResult } from "./types";
 import type { Caption, CohortConfig } from "./cohorts";
 import type { ImageLabel, LabelFile } from "./labels";
 import { exportBody, type ExportExtras } from "./paths";
@@ -6,7 +6,7 @@ import type { PolicyChoice } from "./policies";
 import { scanBody, type ScanChecks } from "./select";
 import { parseSseFrames } from "./sse";
 import { DEFAULT_BLUR, type BlurPolicy } from "./chunks";
-import { writeUrl } from "./curatorProxy";
+import { proxyUrl } from "./curatorProxy";
 import { staticDemo } from "./demo";
 import * as demo from "./staticApi";
 import { frameSource, VEIL_CELLS, type FrameSource, type Veil, type VeilStrength } from "./veil";
@@ -28,19 +28,19 @@ export async function readError(response: Response): Promise<string> {
 }
 
 async function getJson<T>(path: string): Promise<T> {
-  const response = await fetch(`${curatorUrl()}${path}`);
+  const response = await fetch(proxyUrl(path));
   if (!response.ok) throw new ApiError(await readError(response));
   return (await response.json()) as T;
 }
 
 export function thumbUrl(scanId: string, relPath: string): string {
   if (staticDemo()) return demo.thumbUrl(relPath);
-  return `${curatorUrl()}/thumb?${new URLSearchParams({ path: relPath, scan_id: scanId })}`;
+  return proxyUrl(`/thumb?${new URLSearchParams({ path: relPath, scan_id: scanId })}`);
 }
 
 export function imageUrl(scanId: string, relPath: string): string {
   if (staticDemo()) return demo.imageUrl(relPath);
-  return `${curatorUrl()}/image?${new URLSearchParams({ path: relPath, scan_id: scanId })}`;
+  return proxyUrl(`/image?${new URLSearchParams({ path: relPath, scan_id: scanId })}`);
 }
 
 /** A veiled frame's mosaic file: the static tape's, or null live, where the page draws it from the thumbnail. */
@@ -81,7 +81,7 @@ export const getImageDetail = demo.getDetail;
 /** Curator 0.8. An older server answers 404; the page then has names but not wording. */
 export async function getGuardPolicies(): Promise<GuardPolicies | null> {
   if (staticDemo()) return demo.getGuardPolicies();
-  const response = await fetch(`${curatorUrl()}/guard/policies`);
+  const response = await fetch(proxyUrl("/guard/policies"));
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(await readError(response));
   return (await response.json()) as GuardPolicies;
@@ -92,7 +92,7 @@ export const getScan = (scanId: string): Promise<ScanSummary> => (staticDemo() ?
 
 export async function getScans(): Promise<ScanList | null> {
   if (staticDemo()) return demo.getScans();
-  const response = await fetch(`${curatorUrl()}/scans`);
+  const response = await fetch(proxyUrl("/scans"));
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(await readError(response));
   return (await response.json()) as ScanList;
@@ -121,7 +121,7 @@ async function postSse<T>(
   onChunk?: (chunk: ScanChunk) => void,
 ): Promise<T> {
   // A write: through this page's server, which adds the curator's service token.
-  const response = await fetch(writeUrl(path), {
+  const response = await fetch(proxyUrl(path), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -146,14 +146,14 @@ async function postSse<T>(
 /** Stop the running scan (curator 0.6). The curator drops its partial summary. */
 export async function cancelScan(scanId: string): Promise<void> {
   if (staticDemo()) demo.notInDemo("Stopping a scan");
-  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/cancel`), { method: "POST" });
+  const response = await fetch(proxyUrl(`/scan/${encodeURIComponent(scanId)}/cancel`), { method: "POST" });
   if (!response.ok) throw new ApiError(await readError(response));
 }
 
 /** Stop the running scan, if any, and delete every cached scan (curator 0.6). Source images stay. */
 export async function purgeScans(): Promise<PurgeResult> {
   if (staticDemo()) demo.notInDemo("Purging scans");
-  const response = await fetch(writeUrl("/scans/purge"), { method: "POST" });
+  const response = await fetch(proxyUrl("/scans/purge"), { method: "POST" });
   if (!response.ok) throw new ApiError(await readError(response));
   return (await response.json()) as PurgeResult;
 }
@@ -161,7 +161,7 @@ export async function purgeScans(): Promise<PurgeResult> {
 /** Remove one cached scan (curator 0.12). Source images stay. The curator refuses the running scan. */
 export async function deleteCachedScan(scanId: string): Promise<void> {
   if (staticDemo()) demo.notInDemo("Removing a cached scan");
-  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}`), { method: "DELETE" });
+  const response = await fetch(proxyUrl(`/scan/${encodeURIComponent(scanId)}`), { method: "DELETE" });
   if (!response.ok) throw new ApiError(await readError(response));
 }
 
@@ -219,7 +219,7 @@ export async function getCaptions(paths: string[]): Promise<Record<string, Capti
 
 export async function deleteImages(scanId: string, relPaths: string[]): Promise<void> {
   if (staticDemo()) demo.notInDemo("Deleting files");
-  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/delete`), {
+  const response = await fetch(proxyUrl(`/scan/${encodeURIComponent(scanId)}/delete`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(relPaths.length === 1 ? { rel_path: relPaths[0] } : { rel_paths: relPaths }),
@@ -229,7 +229,7 @@ export async function deleteImages(scanId: string, relPaths: string[]): Promise<
 
 export async function selectScan(scanId: string, body: SelectRequest): Promise<SelectResult> {
   if (staticDemo()) return demo.selectScan(scanId, body);
-  const response = await fetch(writeUrl(`/scan/${encodeURIComponent(scanId)}/select`), {
+  const response = await fetch(proxyUrl(`/scan/${encodeURIComponent(scanId)}/select`), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
