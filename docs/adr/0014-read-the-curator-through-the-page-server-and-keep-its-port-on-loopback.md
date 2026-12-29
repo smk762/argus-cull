@@ -45,7 +45,8 @@ container runs the check too. It only warns about `CURATOR_PUBLISH_IP`: naming t
 ## Consequences
 
 - Good: a device on the network needs the password to see any image, unless `CURATOR_PUBLISH_IP` opens the other port.
-- Bad: thumbnails and images pass through Node, the cost ADR 0011 declined when there was nothing to gain by it.
+- Bad: thumbnails and images pass through Node, the cost ADR 0011 declined when there was nothing to gain by it. They are
+  not cached between requests either, so a frame a later scan withholds is not shown from a cache.
 - Bad: a deployment whose curator is called from another machine must set `CURATOR_PUBLISH_IP` when it upgrades.
 - Still open: any program on this machine can read the curator's port, and whoever has the password can fetch a frame
   the page would blur. The curator itself withholds only under-18 frames that are exposed or failed their nudity check.

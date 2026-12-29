@@ -40,11 +40,12 @@ const READ_ROUTES: ReadonlySet<string> = new Set(["/health", "/detectors", "/gua
 
 That parser resolves `.` and `..`, written plainly or as `%2e`, after dropping tabs and newlines and trimming
 control characters and spaces, and it reads a backslash as a slash. So `/scan/../cancel` would reach the curator as
-`/cancel`, and `DELETE /scan/..` as `DELETE /`: routes outside the list, with the token. */
+`/cancel`, and `DELETE /scan/..` as `DELETE /`: routes outside the list, with the token. An encoded slash is refused too: whatever decodes
+it upstream would see two segments. */
 function isScanId(id: string): boolean {
   if (id.includes("\\")) return false;
   const read = id.replace(/[\u0000-\u0020]/g, "").replace(/%2e/gi, ".");
-  return read !== "." && read !== "..";
+  return read !== "." && read !== ".." && !/%(?:2f|5c)/i.test(read);
 }
 
 export function isProxiedWrite(method: string, path: string): boolean {
@@ -269,13 +270,13 @@ export async function proxyCuratorRead(request: Request, env: Env, send: Send): 
   const reply = await reach(send, `${serverCuratorUrl(env)}${path}${search}`, { method: "GET", headers, body: null, signal: request.signal });
   const out = new Headers();
   out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");
-  const length = reply.headers.get("content-length");
-  if (length) out.set("Content-Length", length);
   // Source images: no shared cache keeps one, and a frame a later scan blocks is asked for again.
   out.set("Cache-Control", "private, no-cache");
   // The bytes are someone's files on this page's origin: never let one run as a document.
   out.set("X-Content-Type-Options", "nosniff");
   out.set("Content-Security-Policy", "default-src 'none'; sandbox");
+  // Another site's <img> can't load one either, where the browser sends no Sec-Fetch-Site (plain http off localhost).
+  out.set("Cross-Origin-Resource-Policy", "same-origin");
   return new Response(reply.body, { status: reply.status, statusText: reply.statusText, headers: out });
 }
 
@@ -286,7 +287,8 @@ async function reach(send: Send, url: string, init: Upstream): Promise<Response>
   } catch (err: unknown) {
     // The URL may be a LAN address, and node's message repeats it ("connect ECONNREFUSED 10.0.0.5:8101"): name the
     // variable and the error code, and leave the message to the server's log.
-    console.warn("curator proxy:", err);
+    // A read the browser gave up on (scrolling past a thumbnail) is no fault.
+    if (!init.signal.aborted) console.warn("curator proxy:", err);
     const code = err instanceof Error && "code" in err && typeof err.code === "string" ? err.code : "request failed";
     return refuse(`could not reach the curator (${URL_VAR}): ${code}`, 502);
   }

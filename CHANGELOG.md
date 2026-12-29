@@ -14,6 +14,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 - **`CULL_PUBLISH_IP` opens only the page, no longer the curator's port** (ADR 0014). The page's server now fetches scans, thumbnails and images for the browser, so the password covers them. A page opened by a DNS name still needs its origin in `ARGUS_CURATOR_CORS_ORIGINS`.
   - The curator's reads need no credential, so its port (8101) stays on loopback. If another machine calls this curator, such as another Argus service or a reverse proxy, set `CURATOR_PUBLISH_IP` to the address it uses, or it loses the connection on the next `docker compose up`.
   - `NEXT_PUBLIC_CURATOR_URL` is no longer read. If it named a curator other than the bundled one, set `ARGUS_CURATOR_URL` to that curator.
+- `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`.
 
 ### Internal
 

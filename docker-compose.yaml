@@ -124,19 +124,19 @@ services:
       # request, reads included, whose Host is a DNS name not listed here (403
       # "untrusted Host"); IP addresses and localhost need no entry. The page's
       # server reaches it as argus-curator, so that is listed. Anything .env adds
-      # is kept: list every other name it is reached by (a host name the page is
-      # opened as, the Host a reverse proxy forwards, a name in ARGUS_CURATOR_URL).
+      # is kept: list every other name it is reached by (the Host a
+      # reverse proxy forwards to it, a name in ARGUS_CURATOR_URL).
       - ARGUS_CURATOR_TRUSTED_HOSTS=argus-curator,${ARGUS_CURATOR_TRUSTED_HOSTS:-${CURATOR_TRUSTED_HOSTS:-}}
       # Export's Move: each kept file (and its .txt / .xmp / .json sidecars)
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
-      # publish-guard refuses it with the ports open beyond loopback.
+      # publish-guard refuses it with the page open beyond loopback.
       - ARGUS_CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
       # with an exposed reading, the rule before 0.12. Without CULL_PASSWORD, 1
       # lets any client that reaches the page delete source images: publish-guard refuses
-      # 1 with the ports open beyond loopback.
+      # 1 with the page open beyond loopback.
       - ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       # Curator's other name for delete-any. Held off here so the suite file, which
       # publish-guard cannot see, does not turn it on: the switch above is the only one.
@@ -204,7 +204,7 @@ services:
       suite-detectors:
         condition: service_completed_successfully
         required: false
-      # Refuses the start when delete-any is on and the ports are open beyond this machine.
+      # Refuses the start when the page is open beyond this machine with no password, or with delete-any or Move on.
       publish-guard:
         condition: service_completed_successfully
     # The same check in this container, for a start that skips depends_on. Setting an entrypoint clears the image's
@@ -485,7 +485,7 @@ services:
       labels-owner:
         condition: service_completed_successfully
     entrypoint: *publish-check
-    command: ["npm", "start"]
+    command: ["npm", "run", "start:container"]
     restart: unless-stopped
 
   # One-shot: the publish check on its own, so that `docker compose up` fails when it refuses. Curator, and so the page,

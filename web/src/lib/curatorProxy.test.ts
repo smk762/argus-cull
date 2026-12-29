@@ -1,5 +1,5 @@
 // The page server's curator proxy: which calls it takes, from whom, and when it sends the service token.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { curatorAuthHeaders, isProxiedRead, isProxiedWrite, plaintextCredentialHost, proxyCuratorRead, proxyCuratorWrite, type Send, type Upstream } from "./curatorProxy";
 
@@ -66,6 +66,8 @@ describe("isProxiedWrite", () => {
       ["POST", "/scan/.%2e/cancel"],
       ["POST", "/scan/.\t./cancel"],
       ["DELETE", "/scan/..\\..\\scans"],
+      ["DELETE", "/scan/..%2f..%2Fscans"],
+      ["POST", "/scan/a%2F..%2Fexport/select"],
     ]) {
       expect(isProxiedWrite(method, path), `${method} ${JSON.stringify(path)}`).toBe(false);
     }
@@ -270,7 +272,7 @@ describe("isProxiedRead", () => {
     for (const path of ["/health", "/detectors", "/guard/policies", "/folders", "/scans", "/scan/abc123", "/thumb", "/image"]) {
       expect(isProxiedRead(path), path).toBe(true);
     }
-    for (const path of ["", "/", "/docs", "/openapi.json", "/image/", "/images", "/scan", "/scan/", "/scan/a/b", "/scan/..", "/scan/%2e%2e", "/scan/..\\scans", "//image", "/constructor"]) {
+    for (const path of ["", "/", "/docs", "/openapi.json", "/image/", "/images", "/scan", "/scan/", "/scan/a/b", "/scan/..", "/scan/%2e%2e", "/scan/..\\scans", "/scan/..%2fdocs", "/scan/x%2Fy", "/scan/x%5Cy", "/scan/x%\t2fy", "//image", "/constructor"]) {
       expect(isProxiedRead(path), path).toBe(false);
     }
   });
@@ -282,7 +284,7 @@ describe("proxyCuratorRead", () => {
     new Request(`http://localhost:3000/api/curator${path}`, { method, headers: { host: "localhost:3000", ...headers } });
 
   it("sends the read on with its query, and without the token", async () => {
-    const { send, calls } = recorder(() => new Response("bytes", { headers: { "content-type": "image/webp", "content-length": "5", "x-other": "1" } }));
+    const { send, calls } = recorder(() => new Response("bytes", { headers: { "content-type": "image/webp", "x-other": "1" } }));
     const response = await proxyCuratorRead(read("/thumb?path=set%2Fa%26b.jpg&scan_id=s"), env, send);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("http://argus-curator:8101/thumb?path=set%2Fa%26b.jpg&scan_id=s");
@@ -292,9 +294,9 @@ describe("proxyCuratorRead", () => {
     expect(await response.text()).toBe("bytes");
     expect(Object.fromEntries(response.headers)).toEqual({
       "cache-control": "private, no-cache",
-      "content-length": "5",
       "content-security-policy": "default-src 'none'; sandbox",
       "content-type": "image/webp",
+      "cross-origin-resource-policy": "same-origin",
       "x-content-type-options": "nosniff",
     });
   });
@@ -343,6 +345,18 @@ describe("proxyCuratorRead", () => {
     expect(await status("same-site")).toBe(403);
     expect(await status("same-origin")).toBe(200);
     expect(await status("none")).toBe(200);
+  });
+
+  it("logs a failed read, but not one the browser gave up on", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fail: Send = async () => {
+      throw new Error("gone");
+    };
+    await proxyCuratorRead(new Request(read("/health"), { signal: AbortSignal.abort() }), env, fail);
+    expect(warn).not.toHaveBeenCalled();
+    await proxyCuratorRead(read("/health"), env, fail);
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 
   it("answers 502 naming the variable when the curator is unreachable", async () => {

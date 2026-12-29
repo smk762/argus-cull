@@ -148,7 +148,7 @@ class ComposeExposure(unittest.TestCase):
 
     def test_the_page_runs_the_publish_check_itself(self) -> None:
         # `docker compose restart web` and `up --no-deps web` wait for neither the one-shot nor curator.
-        self.assertIn("    entrypoint: *publish-check\n    command: [\"npm\", \"start\"]\n", BLOCKS["web"])
+        self.assertIn("    entrypoint: *publish-check\n    command: [\"npm\", \"run\", \"start:container\"]\n", BLOCKS["web"])
         self.assertIn("      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", BLOCKS["web"])
         self.assertIn("      - PASSWORD=${CULL_PASSWORD:+set}\n", BLOCKS["web"])
 
@@ -260,6 +260,14 @@ class ComposeExposure(unittest.TestCase):
         keys = [line.split("#", 1)[0].strip() for line in compose.splitlines()]
         for key in ("networks:", "network_mode:"):
             self.assertFalse([line for line in keys if line.startswith(key)], f"docker-compose.yaml sets {key} see ADR 0011")
+
+    def test_a_page_started_by_hand_listens_on_loopback(self) -> None:
+        # Nothing runs the publish check there, and the page's server hands on the source images.
+        scripts = json.loads((ROOT / "web/package.json").read_text())["scripts"]
+        for name in ("dev", "start"):
+            self.assertIn(" -H 127.0.0.1", scripts[name], name)
+        self.assertIn(" -H 0.0.0.0", scripts["start:container"])
+        self.assertIn('CMD ["npm", "run", "start:container"]', (ROOT / "Dockerfile").read_text())
 
     def test_nothing_hands_the_browser_a_curator_address(self) -> None:
         for name in ("docker-compose.yaml", ".env.example", "Dockerfile"):
