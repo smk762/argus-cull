@@ -108,7 +108,7 @@ class ComposeExposure(unittest.TestCase):
         """The shared check, as the entrypoint of a container whose command says it started."""
         text = compose_labels.COMPOSE.read_text().split("x-publish-check: &publish-check\n", 1)[1].split("\nservices:\n", 1)[0]
         script = block_scalar(text, "- |").replace("$$", "$")
-        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "MOVE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
+        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "MOVE": "0", "ACCEPTED": "0", "PASSWORD": "set", **env}, capture_output=True, text=True)
 
     def test_delete_any_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
@@ -123,6 +123,16 @@ class ComposeExposure(unittest.TestCase):
         accepted = self.publish_guard(PUBLISH="0.0.0.0", DELETE="1", ACCEPTED="1")
         self.assertEqual((accepted.returncode, accepted.stdout), (0, "started\n"))
         self.assertIn("WARNING", accepted.stderr)
+
+    def test_an_open_page_with_no_password_starts_with_a_warning(self) -> None:
+        # `$ecret`, unquoted in .env, is an empty password by the time it gets here.
+        for publish in ("0.0.0.0", "203.0.113.10"):
+            ran = self.publish_guard(PUBLISH=publish, PASSWORD="")
+            self.assertEqual((ran.returncode, ran.stdout), (0, "started\n"))
+            self.assertIn("CULL_PASSWORD is empty", ran.stderr)
+        # It never stands in for the refusal, and a page on loopback needs no password.
+        self.assertEqual(self.publish_guard(PUBLISH="0.0.0.0", PASSWORD="", DELETE="1").returncode, 1)
+        self.assertEqual(self.publish_guard(PASSWORD="").stderr, "")
 
     def test_move_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
@@ -149,6 +159,7 @@ class ComposeExposure(unittest.TestCase):
             self.assertIn("      - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS[name])
             self.assertIn("      - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}\n", BLOCKS[name])
             self.assertIn("      - ACCEPTED=${CULL_LAN_DELETE_OK:-0}\n", BLOCKS[name])
+            self.assertIn("      - PASSWORD=${CULL_PASSWORD:+set}\n", BLOCKS[name])
         self.assertIn('    command: ["argus-curator", "serve", "--host", "0.0.0.0", "--port", "8101", "--cors"]\n', BLOCKS["argus-curator"])
         # Not `required: false`: a guard that failed must stop curator, and web waits for curator.
         self.assertRegex(BLOCKS["argus-curator"], r"      publish-guard:\n        condition: service_completed_successfully\n(?!        required)")
@@ -254,7 +265,7 @@ class ComposeExposure(unittest.TestCase):
     def test_the_page_password_reaches_the_page_and_the_docs_say_what_it_leaves_open(self) -> None:
         self.assertIn("      - CULL_PASSWORD=${CULL_PASSWORD-}\n", BLOCKS["web"])
         # No other container needs it, the curator's included.
-        self.assertEqual([name for name, block in BLOCKS.items() if "${CULL_PASSWORD" in block], ["web"])
+        self.assertEqual([name for name, block in BLOCKS.items() if "${CULL_PASSWORD" in block.replace("${CULL_PASSWORD:+set}", "")], ["web"])
         self.assertIn("`CULL_PASSWORD` does not cover that port", (ROOT / "README.md").read_text())
         example = " ".join(line.removeprefix("#").strip() for line in (ROOT / ".env.example").read_text().splitlines())
         self.assertIn("It does not guard the curator's port", example)

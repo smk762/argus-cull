@@ -33,7 +33,8 @@ With `CULL_PASSWORD` set, `web/src/proxy.live.ts` answers `401` to every request
 and API routes, with no path exempt. Any user name is accepted. Unset, the default, there is no login. The static demo
 has no server and is unaffected (ADR 0004).
 
-`publish-guard` (ADR 0010) is unchanged: delete-any on open ports still needs `CULL_LAN_DELETE_OK=1`, password or not.
+`publish-guard` (ADR 0010) still refuses delete-any or Move on open ports without `CULL_LAN_DELETE_OK=1`, password or
+not. It warns when the ports are open and the password is empty.
 
 ## Consequences
 
@@ -47,3 +48,9 @@ has no server and is unaffected (ADR 0004).
 ## When to revisit
 
 When the suite's login lands: delete `web/src/proxy.live.ts`, `web/src/lib/pagePassword.ts` and `CULL_PASSWORD`.
+
+## Sources
+
+- smk762/argus-cull#256 (the password) and smk762/argus-cull#251 (`publish-guard`).
+- ai-code-auditor packs `pack-argus-cull-2ed77155d9` and `-35903407a9`.
+- `web/scripts/check-password.mjs`, which CI runs on the built server.

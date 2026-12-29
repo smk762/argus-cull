@@ -49,6 +49,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The built server refuses a request without CULL_PASSWORD: Next still loads src/proxy.live.ts.
+      - run: npm run check:password
       # The static demo (make pages): a pure static export of the committed tape, CSP on every page.
       - run: npm run build:pages
       - run: python3 -m py_compile ../scripts/record_tape.py ../scripts/make_sample_scan.py

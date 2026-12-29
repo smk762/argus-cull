@@ -6,10 +6,11 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Added
 
-- `CULL_PASSWORD` in `.env` puts one shared password on the page: the browser asks for it, and the page's server answers nothing without it. Unset, nothing changes. Set it if `CULL_PUBLISH_IP` opens the page to your network. It does not cover the curator's port, whose reads (the source images included) stay open there. A stopgap until the suite has one login (ADR 0013).
+- `CULL_PASSWORD` in `.env` puts one shared password on the page: the browser asks for it, and the page's server answers nothing without it. Unset, nothing changes. Set it if `CULL_PUBLISH_IP` opens the page to your network. It does not cover the curator's port, whose reads (the source images included) stay open there. A stopgap until the suite has one login (ADR 0013). `publish-guard` logs a warning when the ports are open and the password is empty.
 
 ### Internal
 
+- CI starts the built server and checks that it asks for `CULL_PASSWORD`.
 - The docs gate's rules come from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). It now also refuses `user@host`, and allows reserved example addresses such as `you@example.org`. The daily curator sync checks the docs in its own job, which can't write to the repo.
 - The `suite-detectors` one-shot reads `/etc/argus/suite.env` with argus-cortex's reader, in the curator image, so the warning matches what curator would take from the file. A suite file that is there but unreadable is named by the error's kind; a missing file is still silent.
 
