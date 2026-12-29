@@ -1,8 +1,8 @@
 # Runs the command it is given, unless any device on the network could then delete or move source images. The page has
-# no login and sends the curator's token with each write, so with CULL_PUBLISH_IP beyond loopback,
-# ARGUS_CURATOR_ALLOW_DELETE=1 or ALLOW_MOVE=1 hands source-image removal to everyone who reaches it.
-# CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any address but a
-# loopback one as published. ($$ is a literal $ to compose.)
+# no login but an optional shared password (CULL_PASSWORD), and sends the curator's token with each write, so with
+# CULL_PUBLISH_IP beyond loopback, ARGUS_CURATOR_ALLOW_DELETE=1 or ALLOW_MOVE=1 hands source-image removal to everyone
+# who reaches it. CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any
+# address but a loopback one as published. ($$ is a literal $ to compose.)
 x-publish-check: &publish-check
   - sh
   - -c
@@ -16,7 +16,7 @@ x-publish-check: &publish-check
       echo "publish-guard: WARNING: anyone who can reach this host's port 3000 can delete or move source images ($$on; CULL_LAN_DELETE_OK=1)" >&2
       exec "$$@"
     fi
-    echo "publish-guard: refusing to start: $$on is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login, so anyone who reaches it could delete source images or move them out of the source folder. Turn $$on off, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
+    echo "publish-guard: refusing to start: $$on is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login but an optional shared password, so anyone who reaches it could delete source images or move them out of the source folder. Turn $$on off, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
     exit 1
   - publish-guard
 
@@ -125,8 +125,8 @@ services:
       - ARGUS_CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
-      # with an exposed reading, the rule before 0.12. The page has no login, so 1
-      # lets any client that reaches it delete source images: publish-guard refuses
+      # with an exposed reading, the rule before 0.12. Without CULL_PASSWORD, 1
+      # lets any client that reaches the page delete source images: publish-guard refuses
       # 1 with the ports open beyond loopback.
       - ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       # Curator's other name for delete-any. Held off here so the suite file, which
@@ -426,7 +426,7 @@ services:
         NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}
     # The labels folder's owner; labels-owner hands the folder to the same ids.
     user: "${CULL_UID:-1000}:${CULL_GID:-1000}"
-    # Loopback unless .env sets CULL_PUBLISH_IP. The page has no login: whoever reaches it can
+    # Loopback unless .env sets CULL_PUBLISH_IP. Without CULL_PASSWORD below, whoever reaches the page can
     # write the verdict labels and cohort tags the Policies panel and Run stats score against.
     ports:
       - "${CULL_PUBLISH_IP:-127.0.0.1}:3000:3000"
@@ -434,6 +434,8 @@ services:
       # Read at request time. A change needs the web container recreated, not a rebuild.
       - ARGUS_CULL_BLUR_EXPOSED_SCORE=${ARGUS_CULL_BLUR_EXPOSED_SCORE-0.25}
       - ARGUS_CULL_POLICY_BLUR=${ARGUS_CULL_POLICY_BLUR-1}
+      # The password the page asks for (docs/adr/0013). Empty: none. It does not cover the curator's port.
+      - CULL_PASSWORD=${CULL_PASSWORD-}
       - CULL_LABELS_DIR=/labels
       - CULL_COHORTS_FILE=/config/cohorts.json
       - CULL_SOURCE_DIR=/data/images
