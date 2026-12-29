@@ -1,18 +1,22 @@
-# Runs the command it is given, unless any device on the network could then delete source images. The page has no login
-# but an optional shared password (CULL_PASSWORD), and sends the curator's token with each write, so with CULL_PUBLISH_IP beyond loopback, ARGUS_CURATOR_ALLOW_DELETE=1
-# hands delete to everyone who reaches it. CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one
-# counts as on, and any address but a loopback one as published. ($$ is a literal $ to compose.)
+# Runs the command it is given, unless any device on the network could then delete or move source images. The page has
+# no login but an optional shared password (CULL_PASSWORD), and sends the curator's token with each write, so with
+# CULL_PUBLISH_IP beyond loopback, ARGUS_CURATOR_ALLOW_DELETE=1 or ALLOW_MOVE=1 hands source-image removal to everyone
+# who reaches it. CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any
+# address but a loopback one as published. ($$ is a literal $ to compose.)
 x-publish-check: &publish-check
   - sh
   - -c
   - |
     case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") exec "$$@";; esac
-    case "$$DELETE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) exec "$$@";; esac
+    on=
+    case "$$DELETE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) ;; *) on=ARGUS_CURATOR_ALLOW_DELETE;; esac
+    case "$$MOVE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) ;; *) on="$${on:+$$on and }ALLOW_MOVE";; esac
+    [ -n "$$on" ] || exec "$$@"
     if [ "$$ACCEPTED" = 1 ]; then
-      echo "publish-guard: WARNING: anyone who can reach this host's port 3000 can delete source images (CULL_LAN_DELETE_OK=1)" >&2
+      echo "publish-guard: WARNING: anyone who can reach this host's port 3000 can delete or move source images ($$on; CULL_LAN_DELETE_OK=1)" >&2
       exec "$$@"
     fi
-    echo "publish-guard: refusing to start: ARGUS_CURATOR_ALLOW_DELETE is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login but an optional shared password, so anyone who reaches it could delete source images. Set ARGUS_CURATOR_ALLOW_DELETE=0, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
+    echo "publish-guard: refusing to start: $$on is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login but an optional shared password, so anyone who reaches it could delete source images or move them out of the source folder. Turn $$on off, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
     exit 1
   - publish-guard
 
@@ -117,6 +121,7 @@ services:
       # Export's Move: each kept file (and its .txt / .xmp / .json sidecars)
       # leaves the source folder for the curated output root. ALLOW_MOVE=1 in
       # .env turns it on; off, the export dialog offers Copy and Symlink only.
+      # publish-guard refuses it with the ports open beyond loopback.
       - ARGUS_CURATOR_ALLOW_MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       # Curator 0.12: with 1, Delete in the grid may remove any scanned image from
       # the source folder. Off (0) by default: Delete takes only under-18 frames
@@ -131,6 +136,7 @@ services:
       # compose leaves an unchanged running container up when publish-guard refuses.
       - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
+      - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
@@ -476,6 +482,7 @@ services:
     environment:
       - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
+      - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
     restart: "no"
     entrypoint: *publish-check
