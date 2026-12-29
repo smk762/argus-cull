@@ -1,7 +1,7 @@
 """docker-compose.yaml exposes nothing by default that has no login behind it.
 
-Neither the page nor the curator authenticates, so their ports stay on loopback unless .env names
-CULL_PUBLISH_IP; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
+Neither the page (unless CULL_PASSWORD is set) nor the curator's reads ask for a credential, so their
+ports stay on loopback unless .env names CULL_PUBLISH_IP; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
 file through a symlink; and SingGuard does not start with its admin routes open, or on an image that
 would ignore its settings.
 """
@@ -232,6 +232,17 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("The token guards the curator's port, not the page", text)
         self.assertNotIn("Any client that reaches the curator's port can use it", text)
         self.assertNotIn("Neither the page nor the curator has a login", text)
+
+    def test_the_page_password_reaches_the_page_and_the_docs_say_what_it_leaves_open(self) -> None:
+        self.assertIn("      - CULL_PASSWORD=${CULL_PASSWORD-}\n", BLOCKS["web"])
+        # No other container needs it, the curator's included.
+        self.assertEqual([name for name, block in BLOCKS.items() if "${CULL_PASSWORD" in block], ["web"])
+        self.assertIn("`CULL_PASSWORD` does not cover that port", (ROOT / "README.md").read_text())
+        example = " ".join(line.removeprefix("#").strip() for line in (ROOT / ".env.example").read_text().splitlines())
+        self.assertIn("It does not guard the curator's port", example)
+        # Unquoted, `$ecret` reaches the page as an empty password, which is none.
+        self.assertIn("# CULL_PASSWORD='...'\n", (ROOT / ".env.example").read_text())
+        self.assertIn("in single quotes", example)
 
     def labels_owner_script(self) -> str:
         line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
