@@ -2,7 +2,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 
-import { proxyCuratorWrite, type Send, type Upstream } from "@/lib/curatorProxy";
+import { proxyCuratorRead, proxyCuratorWrite, type Send, type Upstream } from "@/lib/curatorProxy";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +27,11 @@ const send: Send = (url: string, init: Upstream) =>
     request.on("error", reject);
     request.end(init.body ? Buffer.from(init.body) : undefined);
   });
+
+/** A curator read from this page: scans, thumbnails, source images. No token goes with it. */
+export function GET(request: Request): Promise<Response> {
+  return proxyCuratorRead(request, process.env, send);
+}
 
 /** A curator write from this page, sent on with ARGUS_CURATOR_API_TOKEN (see src/lib/curatorProxy.ts). */
 export function POST(request: Request): Promise<Response> {

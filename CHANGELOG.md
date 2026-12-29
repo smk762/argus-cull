@@ -6,7 +6,15 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Added
 
-- `CULL_PASSWORD` in `.env` puts one shared password on the page: the browser asks for it, and the page's server answers nothing without it. Unset, nothing changes. Set it if `CULL_PUBLISH_IP` opens the page to your network. It does not cover the curator's port, whose reads (the source images included) stay open there. A stopgap until the suite has one login (ADR 0013). `publish-guard` logs a warning when the ports are open and the password is empty.
+- `CULL_PASSWORD` in `.env` puts one shared password on the page: the browser asks for it, and the page's server answers nothing without it, source images included. A stopgap until the suite has one login (ADR 0013).
+
+### Changed
+
+- **A page published beyond this machine needs a password.** With `CULL_PUBLISH_IP` set to anything but loopback and `CULL_PASSWORD` empty, the stack refuses to start, and `docker compose logs publish-guard` says why. A page on loopback needs none.
+- **`CULL_PUBLISH_IP` opens only the page, no longer the curator's port** (ADR 0014). The page's server now fetches scans, thumbnails and images for the browser, so the password covers them. A page opened by a DNS name still needs its origin in `ARGUS_CURATOR_CORS_ORIGINS`.
+  - The curator's reads need no credential, so its port (8101) stays on loopback. If another machine calls this curator, such as another Argus service or a reverse proxy, set `CURATOR_PUBLISH_IP` to the address it uses, or it loses the connection on the next `docker compose up`.
+  - `NEXT_PUBLIC_CURATOR_URL` is no longer read. If it named a curator other than the bundled one, set `ARGUS_CURATOR_URL` to that curator.
+- `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`.
 
 ### Internal
 

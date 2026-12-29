@@ -9,6 +9,9 @@ tags: [compose, security, deployment]
 
 # 0010. Publish compose's ports on loopback by default, and keep delete-any off
 
+> The curator's port no longer follows `CULL_PUBLISH_IP`, and a published page needs a password:
+> [ADR 0014](0014-read-the-curator-through-the-page-server-and-keep-its-port-on-loopback.md).
+
 ## Context and problem
 
 `docker-compose.yaml` published the curator (`:8101`) and the page (`:3000`) on every host interface, so another

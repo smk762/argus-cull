@@ -1,7 +1,7 @@
 /* The page's one shared password, CULL_PASSWORD: HTTP Basic auth, checked by src/proxy.live.ts before anything is
 served. The browser asks for it and sends it with every request to this server, so there is no login page, session or
-cookie. A stopgap until the suite has one login for every Argus page (docs/adr/0013). It does not cover the curator's
-own port, which the browser reads scans and images from directly. */
+cookie. A stopgap until the suite has one login for every Argus page (docs/adr/0013). It covers the curator's
+scans and images as the page's server hands them on (docs/adr/0014), not the curator's own port. */
 
 import { createHash, timingSafeEqual } from "node:crypto";
 

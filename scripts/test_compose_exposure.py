@@ -1,7 +1,7 @@
 """docker-compose.yaml exposes nothing by default that has no login behind it.
 
-Neither the page (unless CULL_PASSWORD is set) nor the curator's reads ask for a credential, so their
-ports stay on loopback unless .env names CULL_PUBLISH_IP; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
+The page asks for no credential unless CULL_PASSWORD is set, and the curator's reads never do, so each port
+stays on loopback unless .env names its own address, and a published page needs the password; delete-any stays off unless .env turns it on; the labels one-shot never re-owns a
 file through a symlink; and SingGuard does not start with its admin routes open, or on an image that
 would ignore its settings.
 """
@@ -97,9 +97,11 @@ class ComposeExposure(unittest.TestCase):
     def test_every_published_port_binds_loopback_unless_env_opts_in(self) -> None:
         ports = {name: published(block) for name, block in BLOCKS.items() if published(block)}
         self.assertEqual(set(ports), {"argus-curator", "singguard", "web"})
-        for name, mappings in ports.items():
-            for mapping in mappings:
-                self.assertRegex(mapping, r"^(127\.0\.0\.1|\$\{CULL_PUBLISH_IP:-127\.0\.0\.1\}):", f"{name} publishes {mapping!r} on every interface")
+        self.assertEqual(ports["web"], ["${CULL_PUBLISH_IP:-127.0.0.1}:3000:3000"])
+        # Its own setting: opening the page must not open the curator's reads, which need no credential.
+        self.assertEqual(ports["argus-curator"], ["${CURATOR_PUBLISH_IP:-127.0.0.1}:${CURATOR_PORT:-8101}:8101"])
+        for mapping in ports["singguard"]:
+            self.assertTrue(mapping.startswith("127.0.0.1:"), mapping)
 
     def test_delete_any_is_off_unless_env_turns_it_on(self) -> None:
         self.assertIn("- ARGUS_CURATOR_ALLOW_DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS["argus-curator"])
@@ -124,15 +126,31 @@ class ComposeExposure(unittest.TestCase):
         self.assertEqual((accepted.returncode, accepted.stdout), (0, "started\n"))
         self.assertIn("WARNING", accepted.stderr)
 
-    def test_an_open_page_with_no_password_starts_with_a_warning(self) -> None:
-        # `$ecret`, unquoted in .env, is an empty password by the time it gets here.
-        for publish in ("0.0.0.0", "203.0.113.10"):
-            ran = self.publish_guard(PUBLISH=publish, PASSWORD="")
+    def test_a_published_page_with_no_password_stops_the_start(self) -> None:
+        # `$ecret`, unquoted in .env, is an empty password by the time it gets here. No setting accepts it.
+        for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
+            for accepted in ("0", "1"):
+                refused = self.publish_guard(PUBLISH=publish, PASSWORD="", ACCEPTED=accepted)
+                self.assertEqual((refused.returncode, refused.stdout), (1, ""), (publish, accepted))
+                self.assertIn("CULL_PASSWORD is empty", refused.stderr)
+                self.assertIn("source image", refused.stderr)
+        # A page on loopback needs no password.
+        ran = self.publish_guard(PASSWORD="")
+        self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "started\n", ""))
+
+    def test_a_published_curator_port_starts_with_a_warning(self) -> None:
+        for page in ("127.0.0.1", "0.0.0.0"):
+            ran = self.publish_guard(PUBLISH=page, PUBLISH_CURATOR="203.0.113.10")
             self.assertEqual((ran.returncode, ran.stdout), (0, "started\n"))
-            self.assertIn("CULL_PASSWORD is empty", ran.stderr)
-        # It never stands in for the refusal, and a page on loopback needs no password.
-        self.assertEqual(self.publish_guard(PUBLISH="0.0.0.0", PASSWORD="", DELETE="1").returncode, 1)
-        self.assertEqual(self.publish_guard(PASSWORD="").stderr, "")
+            self.assertIn("reads need no credential", ran.stderr)
+        for loopback in ("127.0.0.1", "localhost", "::1", "[::1]", ""):
+            self.assertEqual(self.publish_guard(PUBLISH_CURATOR=loopback).stderr, "", loopback)
+
+    def test_the_page_runs_the_publish_check_itself(self) -> None:
+        # `docker compose restart web` and `up --no-deps web` wait for neither the one-shot nor curator.
+        self.assertIn("    entrypoint: *publish-check\n    command: [\"npm\", \"run\", \"start:container\"]\n", BLOCKS["web"])
+        self.assertIn("      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", BLOCKS["web"])
+        self.assertIn("      - PASSWORD=${CULL_PASSWORD:+set}\n", BLOCKS["web"])
 
     def test_move_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
@@ -156,6 +174,7 @@ class ComposeExposure(unittest.TestCase):
         for name in ("publish-guard", "argus-curator"):
             self.assertIn("    entrypoint: *publish-check\n", BLOCKS[name])
             self.assertIn("      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", BLOCKS[name])
+            self.assertIn("      - PUBLISH_CURATOR=${CURATOR_PUBLISH_IP:-127.0.0.1}\n", BLOCKS[name])
             self.assertIn("      - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS[name])
             self.assertIn("      - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}\n", BLOCKS[name])
             self.assertIn("      - ACCEPTED=${CULL_LAN_DELETE_OK:-0}\n", BLOCKS[name])
@@ -180,10 +199,10 @@ class ComposeExposure(unittest.TestCase):
         self.assertNotIn("/root", "\n".join(line.split("#", 1)[0] for line in BLOCKS["argus-curator"].splitlines()))
         self.assertIn(":/home/curator/.cache/argus_curator\n", BLOCKS["argus-curator"])
 
-    def test_the_page_server_knows_the_origins_a_write_may_come_from(self) -> None:
+    def test_the_page_server_knows_the_origins_the_page_may_be_opened_at(self) -> None:
         line = "- ARGUS_CURATOR_CORS_ORIGINS=${ARGUS_CURATOR_CORS_ORIGINS:-${CURATOR_CORS_ORIGINS:-}}\n"
         self.assertIn(line, BLOCKS["web"])
-        self.assertIn(line, BLOCKS["argus-curator"])  # the two must agree on who may write
+        self.assertIn(line, BLOCKS["argus-curator"])  # the two must agree on who may call
 
     def test_the_containers_get_only_curators_new_names(self) -> None:
         # Curator logs a warning for each old name it is given; an old one in .env is still read as a fallback.
@@ -229,9 +248,7 @@ class ComposeExposure(unittest.TestCase):
         # The reads carry the source images: publishing the curator's port hands them to the network, token or not.
         self.assertIn("not token-gated", text)
         self.assertIn("can fetch every image in the source folder, full size, with no credential", text)
-        # The localhost default follows the page's host (curatorUrl in web/src/lib/types.ts), so a LAN page works unbuilt.
-        self.assertNotIn("works only in a browser on this host", text)
-        self.assertIn("With a localhost value the host follows the page", text)
+        self.assertIn("stays on loopback whatever `CULL_PUBLISH_IP` says", text)
 
     def test_the_cleartext_token_hop_stays_on_the_projects_own_network(self) -> None:
         adr = (ROOT / "docs/adr/0011-send-curator-writes-through-the-page-server-with-the-service-token.md").read_text()
@@ -244,10 +261,17 @@ class ComposeExposure(unittest.TestCase):
         for key in ("networks:", "network_mode:"):
             self.assertFalse([line for line in keys if line.startswith(key)], f"docker-compose.yaml sets {key} see ADR 0011")
 
-    def test_the_browsers_curator_url_follows_the_published_port(self) -> None:
-        self.assertIn("NEXT_PUBLIC_CURATOR_URL: ${NEXT_PUBLIC_CURATOR_URL:-http://localhost:${CURATOR_PORT:-8101}}\n", BLOCKS["web"])
-        # A value in .env wins over that default, so the example must leave it unset.
-        self.assertNotRegex((ROOT / ".env.example").read_text(), r"(?m)^NEXT_PUBLIC_CURATOR_URL=")
+    def test_a_page_started_by_hand_listens_on_loopback(self) -> None:
+        # Nothing runs the publish check there, and the page's server hands on the source images.
+        scripts = json.loads((ROOT / "web/package.json").read_text())["scripts"]
+        for name in ("dev", "start"):
+            self.assertIn(" -H 127.0.0.1", scripts[name], name)
+        self.assertIn(" -H 0.0.0.0", scripts["start:container"])
+        self.assertIn('CMD ["npm", "run", "start:container"]', (ROOT / "Dockerfile").read_text())
+
+    def test_nothing_hands_the_browser_a_curator_address(self) -> None:
+        for name in ("docker-compose.yaml", ".env.example", "Dockerfile"):
+            self.assertNotIn("NEXT_PUBLIC_CURATOR_URL", (ROOT / name).read_text(), name)
 
     def test_a_missing_cohorts_file_stops_the_start_instead_of_becoming_a_folder(self) -> None:
         block = BLOCKS["web"]
@@ -268,7 +292,7 @@ class ComposeExposure(unittest.TestCase):
         self.assertEqual([name for name, block in BLOCKS.items() if "${CULL_PASSWORD" in block.replace("${CULL_PASSWORD:+set}", "")], ["web"])
         self.assertIn("`CULL_PASSWORD` does not cover that port", (ROOT / "README.md").read_text())
         example = " ".join(line.removeprefix("#").strip() for line in (ROOT / ".env.example").read_text().splitlines())
-        self.assertIn("It does not guard the curator's port", example)
+        self.assertIn("CULL_PASSWORD does not cover them", example)
         # Unquoted, `$ecret` reaches the page as an empty password, which is none.
         self.assertIn("# CULL_PASSWORD='...'\n", (ROOT / ".env.example").read_text())
         self.assertIn("in single quotes", example)
