@@ -3,7 +3,7 @@
 Compose has no way to read ``sync/argus-curator.json``, so the commit and
 version are written into ``docker-compose.yaml`` as literals:
 
-    image: argus-curator:dev-<sha[:9]>
+    image: argus-curator:dev-<sha[:9]>   # also suite-detectors, which reads the suite file with cortex
     build:
       context: https://github.com/smk762/argus-curator.git#<sha>
       args:
@@ -33,11 +33,22 @@ def _one(pattern: re.Pattern[str], text: str, what: str) -> re.Match[str]:
     return matches[0]
 
 
+def _image_sha(text: str) -> str:
+    """The curator image tag's sha. The same tag may appear on more than one service."""
+    matches = list(IMAGE.finditer(text))
+    if not matches:
+        raise ValueError("docker-compose.yaml has 0 curator image lines, expected at least 1")
+    shas = {match.group(2) for match in matches}
+    if len(shas) != 1:
+        raise ValueError(f"docker-compose.yaml curator image tags disagree: {', '.join(sorted(shas))}")
+    return matches[0].group(2)
+
+
 def read(path: Path = COMPOSE) -> dict[str, str]:
     """The image tag's sha, the build context's sha, and the VERSION build arg."""
     text = path.read_text()
     return {
-        "image": _one(IMAGE, text, "image").group(2),
+        "image": _image_sha(text),
         "commit": _one(CONTEXT, text, "build context").group(2),
         "version": _one(VERSION, text, "VERSION").group(2),
     }
@@ -61,7 +72,9 @@ def problems(commit: str, version: str, path: Path = COMPOSE) -> list[str]:
 
 def render(commit: str, version: str, text: str) -> str:
     """*text* with the curator pinned to *commit* and *version*; raises ValueError before changing anything."""
-    for pattern, what, value in ((IMAGE, "image", commit[:9]), (CONTEXT, "build context", commit), (VERSION, "VERSION", version)):
+    _image_sha(text)
+    text = IMAGE.sub(lambda m: m.group(1) + commit[:9], text)
+    for pattern, what, value in ((CONTEXT, "build context", commit), (VERSION, "VERSION", version)):
         _one(pattern, text, what)
         text = pattern.sub(lambda m, v=value: m.group(1) + v, text)
     return text
