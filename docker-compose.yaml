@@ -487,11 +487,15 @@ services:
   # It only warns (in `docker compose up`, and `docker compose logs suite-detectors`) and
   # always exits 0, so curator, which waits for it to finish, always starts: the whole check
   # sits under one try, and a failure it did not foresee is named by its kind and passed over.
-  # A host with no suite file sees nothing. It
-  # prints the variable's name, never its value. It runs as nobody with the suite file's
-  # group (gid 8120), which is all it takes to read a root:argus 640 file.
+  # A host with no suite file sees nothing. A suite file that is there but cannot be read
+  # is named by the error's kind, never a value. It prints the variable's name, never its
+  # value. It runs as nobody with the suite file's group (gid 8120), which is all it takes
+  # to read a root:argus 640 file. The curator image already has argus-cortex, so the file
+  # is read with cortex's reader, the same parse curator uses. The image is the one
+  # argus-curator builds; this service starts first, so `up` builds that image before it.
   suite-detectors:  # nosemgrep: service-peer-label  one-shot: warns when the suite file's detector URLs lose to the bundled ones, then exits
-    image: python:3.12-slim
+    image: argus-curator:dev-fb791bd2c
+    pull_policy: never
     user: "65534:8120"
     environment:
       # What .env or the shell names for each detector; empty when the bundled one applies.
@@ -505,18 +509,21 @@ services:
       - python
       - -c
       - |
-        import os, pathlib, re, sys
+        import os, sys
+        from argus_cortex.settings import read_suite_file
         try:
-            text = pathlib.Path("/etc/argus/suite.env").read_text(errors="replace")
+            values = read_suite_file("/etc/argus/suite.env")
             for peer in ("NUDENET", "ERAX", "WATERMARK"):
                 if os.environ.get(peer, "").strip():
                     continue  # .env or the shell names one, and that is what curator gets
                 for name in (f"ARGUS_CURATOR_{peer}_URL", f"ARGUS_{peer}_URL"):
-                    if re.search(rf"^[ \t]*(?:export[ \t]+)?{name}[ \t]*=[ \t]*['\"]?[^\s'\"#]", text, re.M):
-                        print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's. (Best effort: this check matches plain NAME=value lines and does not read the file as curator does.)", file=sys.stderr)
+                    if values.get(name, "").strip():
+                        print(f"suite-detectors: WARNING: /etc/argus/suite.env sets {name}, but this stack uses its bundled {peer.lower()} detector: compose fills in the bundled URL before curator reads the suite file. Put {name} in .env to use the suite's.", file=sys.stderr)
                         break
-        except OSError:
-            pass  # no suite file here, or not one this user may read: nothing to compare
+        except FileNotFoundError:
+            pass  # no suite file here: nothing to compare
+        except OSError as err:  # present but unreadable: the override check did not run
+            print(f"suite-detectors: could not read /etc/argus/suite.env ({type(err).__name__})", file=sys.stderr)
         except Exception as err:  # it only warns: curator waits for this to exit 0, so nothing in it may stop the start
             print(f"suite-detectors: could not check /etc/argus/suite.env ({type(err).__name__})", file=sys.stderr)
 

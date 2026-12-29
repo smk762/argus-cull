@@ -67,7 +67,13 @@ def services(text: str) -> dict[str, str]:
 def problems(path: Path = COMPOSE) -> list[str]:
     """Argus service containers whose labels or ARGUS_PEER are missing or wrong."""
     found: list[str] = []
-    for name, block in services(path.read_text()).items():
+    text = path.read_text()
+    headers = {m.group(1): m.group(0) for m in SERVICE.finditer(text)}
+    for name, block in services(text).items():
+        # `# nosemgrep: service-peer-label` marks a container that is not a suite peer, even when it
+        # runs an Argus image (the suite-detectors one-shot uses the curator image for cortex's reader).
+        if "service-peer-label" in headers.get(name, ""):
+            continue
         image = IMAGE.search(block)
         want = expected(image.group(1)) if image else None
         if want is None:
