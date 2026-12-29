@@ -108,7 +108,7 @@ class ComposeExposure(unittest.TestCase):
         """The shared check, as the entrypoint of a container whose command says it started."""
         text = compose_labels.COMPOSE.read_text().split("x-publish-check: &publish-check\n", 1)[1].split("\nservices:\n", 1)[0]
         script = block_scalar(text, "- |").replace("$$", "$")
-        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
+        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "MOVE": "0", "ACCEPTED": "0", **env}, capture_output=True, text=True)
 
     def test_delete_any_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
@@ -124,12 +124,30 @@ class ComposeExposure(unittest.TestCase):
         self.assertEqual((accepted.returncode, accepted.stdout), (0, "started\n"))
         self.assertIn("WARNING", accepted.stderr)
 
+    def test_move_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
+        for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
+            for move in ("1", "true", "yes", "on", "2"):
+                refused = self.publish_guard(PUBLISH=publish, MOVE=move)
+                self.assertEqual((refused.returncode, refused.stdout), (1, ""), (publish, move))
+                self.assertIn("ALLOW_MOVE", refused.stderr)
+        for env in ({"PUBLISH": "0.0.0.0", "MOVE": "0"}, {"PUBLISH": "0.0.0.0", "MOVE": "false"}, {"PUBLISH": "0.0.0.0", "MOVE": ""}, {"MOVE": "1"}, {"PUBLISH": "127.0.0.2", "MOVE": "1"}):
+            ran = self.publish_guard(**env)
+            self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "started\n", ""), env)
+        accepted = self.publish_guard(PUBLISH="0.0.0.0", MOVE="1", ACCEPTED="1")
+        self.assertEqual((accepted.returncode, accepted.stdout), (0, "started\n"))
+        self.assertIn("WARNING", accepted.stderr)
+        both = self.publish_guard(PUBLISH="0.0.0.0", DELETE="1", MOVE="1")
+        self.assertEqual((both.returncode, both.stdout), (1, ""))
+        self.assertIn("ARGUS_CURATOR_ALLOW_DELETE", both.stderr)
+        self.assertIn("ALLOW_MOVE", both.stderr)
+
     def test_the_publish_guard_reads_the_switches_compose_acts_on_and_curator_waits_for_it(self) -> None:
         # Curator runs the check itself too: `docker compose restart` starts it without waiting for the one-shot.
         for name in ("publish-guard", "argus-curator"):
             self.assertIn("    entrypoint: *publish-check\n", BLOCKS[name])
             self.assertIn("      - PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1}\n", BLOCKS[name])
             self.assertIn("      - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}\n", BLOCKS[name])
+            self.assertIn("      - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}\n", BLOCKS[name])
             self.assertIn("      - ACCEPTED=${CULL_LAN_DELETE_OK:-0}\n", BLOCKS[name])
         self.assertIn('    command: ["argus-curator", "serve", "--host", "0.0.0.0", "--port", "8101", "--cors"]\n', BLOCKS["argus-curator"])
         # Not `required: false`: a guard that failed must stop curator, and web waits for curator.
