@@ -8,15 +8,18 @@ x-publish-check: &publish-check
   - -c
   - |
     case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") exec "$$@";; esac
+    if [ -z "$$PASSWORD" ]; then
+      echo "publish-guard: WARNING: CULL_PUBLISH_IP opens the page beyond this machine and CULL_PASSWORD is empty, so anyone who reaches it can scan, export and label. Set CULL_PASSWORD in .env, in single quotes" >&2
+    fi
     on=
     case "$$DELETE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) ;; *) on=ARGUS_CURATOR_ALLOW_DELETE;; esac
     case "$$MOVE" in ""|0|[Ff]alse|FALSE|[Nn]o|NO|[Oo]ff|OFF) ;; *) on="$${on:+$$on and }ALLOW_MOVE";; esac
     [ -n "$$on" ] || exec "$$@"
     if [ "$$ACCEPTED" = 1 ]; then
-      echo "publish-guard: WARNING: anyone who can reach this host's port 3000 can delete or move source images ($$on; CULL_LAN_DELETE_OK=1)" >&2
+      echo "publish-guard: WARNING: anyone who can use the page on this host's port 3000 can delete or move source images ($$on; CULL_LAN_DELETE_OK=1)" >&2
       exec "$$@"
     fi
-    echo "publish-guard: refusing to start: $$on is on and CULL_PUBLISH_IP opens the page beyond this machine. The page has no login but an optional shared password, so anyone who reaches it could delete source images or move them out of the source folder. Turn $$on off, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
+    echo "publish-guard: refusing to start: $$on is on and CULL_PUBLISH_IP opens the page beyond this machine. One shared password (CULL_PASSWORD) at most stands before it, so anyone who reaches it could delete source images or move them out of the source folder. Turn $$on off, or unset CULL_PUBLISH_IP, or accept it with CULL_LAN_DELETE_OK=1" >&2
     exit 1
   - publish-guard
 
@@ -138,6 +141,8 @@ services:
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
+      # Only whether there is one: the password itself goes to the page alone.
+      - PASSWORD=${CULL_PASSWORD:+set}
       # The GPU (argus_cortex.gpu). ARGUS_GPU_BROKER_URL and the token alone
       # (in .env or the suite file) ask argus-iris, the suite's GPU broker, for
       # each lease, falling back to the host lock below while iris is down.
@@ -484,6 +489,8 @@ services:
       - DELETE=${ARGUS_CURATOR_ALLOW_DELETE:-${CURATOR_ALLOW_DELETE:-0}}
       - MOVE=${ALLOW_MOVE:-${ARGUS_CURATOR_ALLOW_MOVE:-${CURATOR_ALLOW_MOVE:-0}}}
       - ACCEPTED=${CULL_LAN_DELETE_OK:-0}
+      # Only whether there is one: the password itself goes to the page alone.
+      - PASSWORD=${CULL_PASSWORD:+set}
     restart: "no"
     entrypoint: *publish-check
     command: ["true"]
