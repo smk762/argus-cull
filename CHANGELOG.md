@@ -7,6 +7,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 ### Internal
 
 - The docs gate's rules come from [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). It now also refuses `user@host`, and allows reserved example addresses such as `you@example.org`. The daily curator sync checks the docs in its own job, which can't write to the repo.
+- The `suite-detectors` one-shot reads `/etc/argus/suite.env` with argus-cortex's reader, in the curator image, so the warning matches what curator would take from the file. A suite file that is there but unreadable is named by the error's kind; a missing file is still silent.
 
 ## [0.10.0] - 2026-12-28
 

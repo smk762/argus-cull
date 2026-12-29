@@ -27,6 +27,7 @@ answer, scans work, and nothing shows that they are not the ones the suite names
 - A stack that starts today must still start.
 - The operator should learn of the override from the stack, not only from the docs.
 - No host name or URL from the suite file in a log.
+- The check should read the suite file as curator does (argus-cortex's reader).
 
 ## Considered options
 
@@ -38,36 +39,37 @@ answer, scans work, and nothing shows that they are not the ones the suite names
 4. **Fail the start when the suite file is overridden.** Rejected for now: it would stop stacks that run today on
    hosts where the bundled detectors are what the operator wants for this demo.
 5. **Leave it documented only.** What was there before; the pack is that this is not enough.
+6. **Keep a line-pattern parser in a stock Python image.** What shipped first: the stock image has no
+   argus-cortex, so the warning could disagree with curator. Replaced once the one-shot could run in the curator
+   image, which already has cortex.
 
 ## Decision
 
-Compose runs a one-shot, `suite-detectors`, beside the stack. It mounts `/etc/argus` read-only and runs as `nobody`
-with the suite file's group (gid 8120). It gets, for each of the three detectors, what `.env` or the shell names
-(empty when the bundled default applies). For each one left empty it looks in the suite file for curator's variable
-or the suite-wide one, and prints one warning that names the variable and says to put it in `.env`. It prints names,
-never values. It always exits 0: the whole check runs under one `try`, a suite file that is missing or unreadable
-is passed over in silence, and any other failure prints its kind (never its message) and is passed over too.
-`scripts/test_compose_suite_detectors.py` runs the script with such a failure. Curator waits for it to finish, for two reasons that have nothing to do with
+Compose runs a one-shot, `suite-detectors`, beside the stack. It uses the same curator image `argus-curator`
+builds, mounts `/etc/argus` read-only and runs as `nobody` with the suite file's group (gid 8120). It gets, for
+each of the three detectors, what `.env` or the shell names (empty when the bundled default applies). For each
+one left empty it reads the suite file with `argus_cortex.settings.read_suite_file` and, when curator's variable
+or the suite-wide one is set there, prints one warning that names the variable and says to put it in `.env`. It
+prints names, never values. It always exits 0: the whole check runs under one `try`, a missing suite file is
+passed over in silence, a file that is there but unreadable prints the error's kind (never its message), and any
+other failure prints its kind and is passed over too. `scripts/test_compose_suite_detectors.py` runs the script
+with such a failure. Curator waits for it to finish, for two reasons that have nothing to do with
 its answer: `docker compose up --wait` fails on a one-shot that no service depends on, and `docker compose up
-argus-curator` would otherwise skip it. With no suite file, or one it may not read, it says
-nothing. The precedence itself does not change.
+argus-curator` would otherwise skip it. The precedence itself does not change.
 
 ## Consequences
 
 - Good: the override is visible in `docker compose up` and in `docker compose logs suite-detectors`.
 - Good: which detector the stack uses does not change, and curator starts about a second later, after the
   one-shot has run.
+- Good: the warning uses the same parse as curator, including a later blank line that unsets a name.
 - Bad: one more container reads the directory that holds the suite's tokens, read-only and without root.
 - Bad: a warning in a one-shot's log is easy to miss under `docker compose up -d`.
-- Bad: the service matches the suite file by line pattern (`NAME=value`, an optional `export`), not with cortex's
-  own reader (`argus_cortex.settings.read_suite_file`), which the stock `python:3.12-slim` image does not have. The two
-  can differ: a form cortex accepts and the pattern does not goes unwarned, and a URL that a later blank line for the
-  same name unsets is still warned about. So the check is best effort, and each warning says so.
+- Bad: the one-shot now needs the curator image, so the first `up` builds that image before the warning runs.
 
 ## When to revisit
 
-When this one-shot can run in an image that has argus-cortex (then read the file with cortex's reader, not the
-pattern), when compose can read the suite file, when curator gains a default that sits below the suite file, or if the
+When compose can read the suite file, when curator gains a default that sits below the suite file, or if the
 warning proves too easy to miss and failing the start is wanted instead.
 
 ## Sources

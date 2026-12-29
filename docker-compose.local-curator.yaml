@@ -13,3 +13,5 @@ services:
         VERSION: ${CURATOR_LOCAL_VERSION:-0.0.0+local}
         # The CUDA image, as the default; CURATOR_GPU=0 builds the CPU image.
         GPU: ${CURATOR_GPU:-1}
+  suite-detectors:  # nosemgrep: service-peer-label  one-shot: same warning as docker-compose.yaml, on the local curator image
+    image: argus-curator:local
