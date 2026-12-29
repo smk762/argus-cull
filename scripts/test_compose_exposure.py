@@ -240,6 +240,9 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn("`CULL_PASSWORD` does not cover that port", (ROOT / "README.md").read_text())
         example = " ".join(line.removeprefix("#").strip() for line in (ROOT / ".env.example").read_text().splitlines())
         self.assertIn("It does not guard the curator's port", example)
+        # Unquoted, `$ecret` reaches the page as an empty password, which is none.
+        self.assertIn("# CULL_PASSWORD='...'\n", (ROOT / ".env.example").read_text())
+        self.assertIn("in single quotes", example)
 
     def labels_owner_script(self) -> str:
         line = next(line for line in BLOCKS["labels-owner"].splitlines() if line.strip().startswith("command:"))
