@@ -20,13 +20,21 @@ if (!hasPassword && !onLoopback && !optedIn) {
 
 const child = spawn("next", ["start", ...process.argv.slice(2)], { stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => child.kill(signal));
+  process.on(signal, () => {
+    process.removeAllListeners(signal);
+    child.kill(signal);
+  });
 }
 child.on("error", (err) => {
   console.error(`start:container: failed to start next: ${err.message}`);
   process.exit(1);
 });
 child.on("exit", (code, signal) => {
-  if (signal) process.kill(process.pid, signal);
-  process.exit(code ?? 1);
+  if (signal) {
+    process.removeAllListeners("SIGINT");
+    process.removeAllListeners("SIGTERM");
+    process.kill(process.pid, signal);
+  } else {
+    process.exit(code ?? 1);
+  }
 });

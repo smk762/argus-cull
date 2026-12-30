@@ -275,6 +275,30 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn(" -H 0.0.0.0", scripts["start:container"])
         self.assertIn('CMD ["npm", "run", "start:container"]', (ROOT / "Dockerfile").read_text())
 
+    def test_container_start_signal_propagation(self) -> None:
+        cmd = json.loads((ROOT / "web/package.json").read_text())["scripts"]["start:container"]
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "next"
+            stub.write_text(
+                '#!/usr/bin/env node\n'
+                'process.on("SIGTERM", () => {\n'
+                '  process.exit(0);\n'
+                '});\n'
+                'setTimeout(() => {}, 10000);\n'
+            )
+            stub.chmod(0o755)
+            base_env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CULL_PASSWORD": "secret"}
+
+            proc = subprocess.Popen(["sh", "-c", cmd], cwd=ROOT / "web", env=base_env)
+            import time
+            time.sleep(0.5)
+            proc.send_signal(subprocess.signal.SIGTERM)
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                self.fail("start-container wrapper did not exit promptly upon SIGTERM")
+
     def test_container_start_refuses_unauthenticated_all_interfaces(self) -> None:
         # A plain `docker run -p 3000:3000` bypasses compose's publish-guard; start:container must fail closed.
         cmd = json.loads((ROOT / "web/package.json").read_text())["scripts"]["start:container"]
