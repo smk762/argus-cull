@@ -1,9 +1,9 @@
 ---
-status: proposed
+status: superseded
 date: 2026-12-07
 deciders: [smk762]
 supersedes: []
-superseded-by: []
+superseded-by: [14]
 tags: [compose, security, deployment]
 ---
 
@@ -37,10 +37,15 @@ bypassing the page and its under-18 rule. An audit raised this (ai-code-auditor 
 
 ## Decision
 
-Both published ports bind `${CULL_PUBLISH_IP:-127.0.0.1}`. Setting `CULL_PUBLISH_IP` in `.env` to this host's LAN
-address, or `0.0.0.0`, opens both. `CURATOR_ALLOW_DELETE` defaults to `0`, so Delete takes only under-18 frames with an
-exposed reading unless `.env` sets `1`. README, `.env.example` and the compose comments say that neither service has a
-login and what an open port allows. `scripts/test_compose_exposure.py` holds compose to this.
+> Partly superseded by [ADR 0014](0014-read-the-curator-through-the-page-server-and-keep-its-port-on-loopback.md):
+> `CULL_PUBLISH_IP` now controls only the page's port (`:3000`, which also requires `CULL_PASSWORD` when published beyond
+> loopback), while the curator's port (`:8101`) binds `${CURATOR_PUBLISH_IP:-127.0.0.1}` separately. The delete-any
+> default and `publish-guard` check below remain in effect.
+
+Originally, both published ports bound `${CULL_PUBLISH_IP:-127.0.0.1}`, so setting `CULL_PUBLISH_IP` in `.env` to this
+host's LAN address, or `0.0.0.0`, opened both. `CURATOR_ALLOW_DELETE` (`ARGUS_CURATOR_ALLOW_DELETE`) defaults to `0`, so
+Delete takes only under-18 frames with an exposed reading unless `.env` sets `1`. README, `.env.example` and the
+compose comments document what an open port allows. `scripts/test_compose_exposure.py` holds compose to this.
 
 The two switches are safe apart and not together: with the ports open and delete-any on, every device on the network
 can delete source images. A one-shot, `publish-guard`, refuses that start, and curator waits for it. Curator's
@@ -52,8 +57,11 @@ entrypoint runs the same check, since `docker compose restart` ignores the wait.
 - Good: a fresh `docker compose up` exposes nothing to the LAN, and deletes nothing beyond the under-18 rule.
 - Bad: a setup that opened the page from another device needs `CULL_PUBLISH_IP` in `.env` after upgrading.
 - Bad: one that also turned delete-any on no longer starts until `.env` drops one of the two or accepts both.
-- Still open: once `CULL_PUBLISH_IP` opens the ports, anyone on that network can scan, export and label. Publish them only on a
-  trusted network.
+- Still open (originally): once `CULL_PUBLISH_IP` opened the ports, anyone on that network could scan, export and label.
+  [ADR 0013](0013-guard-the-page-with-one-shared-password-until-the-suite-has-a-login.md) and
+  [ADR 0014](0014-read-the-curator-through-the-page-server-and-keep-its-port-on-loopback.md) put `CULL_PASSWORD` in
+  front of the page and moved the curator's port to its own `CURATOR_PUBLISH_IP`. Publish either port only on a trusted
+  network.
 
 ## When to revisit
 
