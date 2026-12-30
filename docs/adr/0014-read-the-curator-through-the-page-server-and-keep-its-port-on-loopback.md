@@ -2,7 +2,7 @@
 status: proposed
 date: 2026-12-29
 deciders: [smk762]
-supersedes: []
+supersedes: [10]
 superseded-by: []
 tags: [security, curator, web, compose]
 ---
