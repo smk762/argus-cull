@@ -269,6 +269,31 @@ class ComposeExposure(unittest.TestCase):
         self.assertIn(" -H 0.0.0.0", scripts["start:container"])
         self.assertIn('CMD ["npm", "run", "start:container"]', (ROOT / "Dockerfile").read_text())
 
+    def test_container_start_refuses_unauthenticated_all_interfaces(self) -> None:
+        # A plain `docker run -p 3000:3000` bypasses compose's publish-guard; start:container must fail closed.
+        cmd = json.loads((ROOT / "web/package.json").read_text())["scripts"]["start:container"]
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "next"
+            stub.write_text('#!/bin/sh\nprintf "started:%s\\n" "$*"\n')
+            stub.chmod(0o755)
+            base_env = {"PATH": f"{tmp}:{os.environ['PATH']}"}
+
+            def run(extra: dict[str, str]) -> subprocess.CompletedProcess[str]:
+                return subprocess.run(["sh", "-c", cmd], cwd=ROOT / "web", env={**base_env, **extra}, capture_output=True, text=True)
+
+            refused = run({})
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual(refused.stdout, "")
+            self.assertIn("CULL_PASSWORD", refused.stderr)
+
+            refused_open = run({"PUBLISH": "0.0.0.0"})
+            self.assertNotEqual(refused_open.returncode, 0)
+            self.assertEqual(refused_open.stdout, "")
+
+            for allowed_env in ({"CULL_PASSWORD": "secret"}, {"PUBLISH": "127.0.0.1"}, {"CULL_ALLOW_UNAUTHENTICATED": "1"}):
+                ran = run(allowed_env)
+                self.assertEqual((ran.returncode, ran.stdout), (0, "started:start -H 0.0.0.0 -p 3000\n"), allowed_env)
+
     def test_nothing_hands_the_browser_a_curator_address(self) -> None:
         for name in ("docker-compose.yaml", ".env.example", "Dockerfile"):
             self.assertNotIn("NEXT_PUBLIC_CURATOR_URL", (ROOT / name).read_text(), name)
