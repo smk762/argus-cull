@@ -6,7 +6,7 @@
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
     "start": "next start -H 127.0.0.1 -p 3000",
-    "start:container": "next start -H 0.0.0.0 -p 3000",
+    "start:container": "node scripts/start-container.mjs -H 0.0.0.0 -p 3000",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "knip": "knip && knip --production --exclude types",
