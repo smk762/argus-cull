@@ -1,51 +1,44 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
-import { readSse } from "./api";
-import { parseSseFrames } from "./sse";
+import { scanFolder } from "./api";
 
-describe("parseSseFrames", () => {
-  it("reads frames whose lines end in CRLF", () => {
-    const { events, rest } = parseSseFrames('event: progress\r\ndata: {"done":1}\r\n\r\nevent: chunk\r\ndata: {"n":2}\r\n\r\n');
-    expect(events).toEqual([
-      { event: "progress", data: { done: 1 } },
-      { event: "chunk", data: { n: 2 } },
-    ]);
-    expect(rest).toBe("");
-  });
+// The reader is argus-cortex's, tested there. These hold what a scan does with the stream it reads.
 
-  it("reads frames whose lines end in a bare CR", () => {
-    const { events, rest } = parseSseFrames('event: complete\rdata: {"ok":true}\r\rdata');
-    expect(events).toEqual([{ event: "complete", data: { ok: true } }]);
-    expect(rest).toBe("data");
-  });
+afterEach(() => vi.unstubAllGlobals());
 
-  it("holds a CR at the end of a chunk until the next chunk says whether a LF follows", () => {
-    const first = parseSseFrames('event: progress\r\ndata: {"done":1}\r\n\r');
-    expect(first.events).toEqual([]);
-    const second = parseSseFrames(first.rest + "\nevent: chunk\r\n");
-    expect(second.events).toEqual([{ event: "progress", data: { done: 1 } }]);
-    expect(second.rest).toBe("event: chunk\n");
-  });
+function scan(body: BodyInit | null, onProgress: (progress: unknown) => void = () => {}) {
+  vi.stubGlobal("fetch", async () => new Response(body));
+  const checks = { withGarments: false, setAge: false, readBodies: false };
+  return scanFolder("/photos", {} as Parameters<typeof scanFolder>[1], null, checks, onProgress, () => {});
+}
 
-  it("drops a non-JSON frame without losing the frames around it", () => {
-    const { events, rest } = parseSseFrames('data: {"a":1}\n\ndata: keepalive\n\nevent: complete\ndata: {"b":2}\n\npartial');
-    expect(events).toEqual([
-      { event: "message", data: { a: 1 } },
-      { event: "complete", data: { b: 2 } },
-    ]);
-    expect(rest).toBe("partial");
-  });
-
-  it("keeps a non-JSON error frame's text as its detail", () => {
-    const { events } = parseSseFrames("event: error\ndata: upstream timed out\n\n");
-    expect(events).toEqual([{ event: "error", data: { detail: "upstream timed out" } }]);
-  });
+it("resolves with the last event when no blank line follows it", async () => {
+  const seen: unknown[] = [];
+  const result = await scan('event: progress\ndata: {"done":1}\n\nevent: complete\ndata: {"scan_id":"s1"}', (p) => seen.push(p));
+  expect(seen).toEqual([{ done: 1 }]);
+  expect(result).toEqual({ scan_id: "s1" });
 });
 
-describe("readSse", () => {
-  it("delivers a last frame whose lines end in a bare CR", async () => {
-    const seen: [string, unknown][] = [];
-    await readSse(new Response('event: complete\rdata: {"ok":true}\r\r'), (event, data) => seen.push([event, data]));
-    expect(seen).toEqual([["complete", { ok: true }]]);
+it("reports an error event that is not JSON", async () => {
+  await expect(scan("event: error\ndata: upstream timed out\n\n")).rejects.toThrow("upstream timed out");
+});
+
+it("says so when the stream ends with no result, or has no body", async () => {
+  await expect(scan('event: complete\ndata: {"scan_i')).rejects.toThrow("The curator ended the stream without a result.");
+  await expect(scan(null)).rejects.toThrow("The curator response had no body.");
+});
+
+it("closes the stream when a handler throws", async () => {
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => controller.enqueue(new TextEncoder().encode('event: progress\ndata: {"done":1}\n\n')),
+    cancel: () => {
+      cancelled = true;
+    },
   });
+  const run = scan(body, () => {
+    throw new Error("stop");
+  });
+  await expect(run).rejects.toThrow("stop");
+  expect(cancelled).toBe(true);
 });

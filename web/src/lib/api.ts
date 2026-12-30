@@ -1,10 +1,11 @@
+import { readSse } from "@dragonhound/argus-cortex/sse";
+
 import type { Detectors, ExportMode, ExportResult, FolderListing, GuardPolicies, Health, Progress, PurgeResult, ScanChunk, ScanList, ScanSummary, SelectRequest, SelectResult } from "./types";
 import type { Caption, CohortConfig } from "./cohorts";
 import type { ImageLabel, LabelFile } from "./labels";
 import { exportBody, type ExportExtras } from "./paths";
 import type { PolicyChoice } from "./policies";
 import { scanBody, type ScanChecks } from "./select";
-import { parseSseFrames } from "./sse";
 import { DEFAULT_BLUR, type BlurPolicy } from "./chunks";
 import { proxyUrl } from "./curatorProxy";
 import { staticDemo } from "./demo";
@@ -98,22 +99,6 @@ export async function getScans(): Promise<ScanList | null> {
   return (await response.json()) as ScanList;
 }
 
-export async function readSse(response: Response, onEvent: (event: string, data: unknown) => void): Promise<void> {
-  if (!response.body) throw new ApiError("The curator response had no body.");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let rest = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    rest += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    // At the end, a CR held back for a possible CRLF is a line end after all: the last frame may end in one.
-    const parsed = parseSseFrames(done && rest.endsWith("\r") ? `${rest.slice(0, -1)}\n` : rest);
-    rest = parsed.rest;
-    for (const frame of parsed.events) onEvent(frame.event, frame.data);
-    if (done) break;
-  }
-}
-
 async function postSse<T>(
   path: string,
   body: unknown,
@@ -127,10 +112,11 @@ async function postSse<T>(
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new ApiError(await readError(response));
+  if (!response.body) throw new ApiError("The curator response had no body.");
   let result: T | null = null;
   let failure: string | null = null;
   let stopped = false;
-  await readSse(response, (event, data) => {
+  await readSse(response.body, ({ event, data }) => {
     if (event === "progress") onProgress(data as Progress);
     else if (event === "chunk") onChunk?.(data as ScanChunk);
     else if (event === "complete") result = data as T;

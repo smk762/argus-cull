@@ -18,6 +18,10 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
   - A `.env` copied from the old `.env.example` still names `age,folder,caption`: change that line to `age,scene`. To keep sending them, leave it.
 - `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`.
 
+### Fixed
+
+- A scan reads its event stream with [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). A final event with no blank line after it is no longer lost, and the connection closes if the page stops reading early.
+
 ### Internal
 
 - CI starts the built server and checks that it asks for `CULL_PASSWORD`.

@@ -9,7 +9,6 @@ import { cascadePath, displayGuardExplanation, finalJudgment, splitGuardExplanat
 import { checkStage, mergeProgress, phaseLabel, progressRatio } from "./progress";
 import { withoutScan } from "./purge";
 import { availability, facetCounts, keepReasons, LEFT_OUT, recordedScenes, rowKept, scanBody, selectBody } from "./select";
-import { parseSseFrames } from "./sse";
 import { DEFAULT_FILTER, DEFAULT_VIEW, EXPOSED_LABELS, type Detectors, type FilterState, type ImageResult, type ScanSummary } from "./types";
 import { clearedFilter, clusterLabel, isDefaultFilter, namedFaces, parseView, serializeView, withFaceName } from "./urlState";
 
@@ -862,15 +861,6 @@ describe("folder change", () => {
     expect(next.filter.scenes).toEqual([]);
     expect(next.filter.minScore).toBe(0.8);
     expect(next.faceNames).toEqual({});
-  });
-});
-
-describe("sse", () => {
-  it("parses progress and holds a partial frame", () => {
-    const chunk = 'event: progress\ndata: {"phase":"scoring","done":1,"total":4}\n\nevent: comp';
-    const parsed = parseSseFrames(chunk);
-    expect(parsed.events).toEqual([{ event: "progress", data: { phase: "scoring", done: 1, total: 4 } }]);
-    expect(parsed.rest.startsWith("event: comp")).toBe(true);
   });
 });
 
