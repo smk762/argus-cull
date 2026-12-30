@@ -42,11 +42,11 @@ services:
     # host needs the NVIDIA container runtime and a driver for CUDA 13; on a host
     # without one, set CURATOR_GPU=0 in .env and drop `gpus` below.
     # docker-compose.local-curator.yaml builds a sibling checkout instead.
-    image: argus-curator:dev-fb791bd2c
+    image: argus-curator:dev-2621902bc
     build:
-      context: https://github.com/smk762/argus-curator.git#fb791bd2c226b41916ee6a1fc740271e6695d363
+      context: https://github.com/smk762/argus-curator.git#2621902bc89c7dedfaab6d532da12af9add3cc84
       args:
-        VERSION: 0.21.1.dev263+gfb791bd2c
+        VERSION: 0.21.1.dev266+g2621902bc
         GPU: ${CURATOR_GPU:-1}
     gpus: all
     # Loopback unless .env sets CURATOR_PUBLISH_IP, whatever CULL_PUBLISH_IP says: the page's server reaches it on the
@@ -519,7 +519,7 @@ services:
   # is read with cortex's reader, the same parse curator uses. The image is the one
   # argus-curator builds; this service starts first, so `up` builds that image before it.
   suite-detectors:  # nosemgrep: service-peer-label  one-shot: warns when the suite file's detector URLs lose to the bundled ones, then exits
-    image: argus-curator:dev-fb791bd2c
+    image: argus-curator:dev-2621902bc
     pull_policy: never
     user: "65534:8120"
     environment:
