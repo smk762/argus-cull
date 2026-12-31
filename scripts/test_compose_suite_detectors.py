@@ -134,15 +134,21 @@ class SuiteDetectors(unittest.TestCase):
                 ran = run(suite)
                 self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "", ""))
 
+    @unittest.skipIf(os.geteuid() == 0, "root can read a mode-0 file")
     def test_an_unreadable_suite_file_is_named_by_the_errors_kind_only(self) -> None:
         ran = run("ARGUS_NUDENET_URL=http://retina.example:8130\n", mode=0)
-        if ran.stderr == "" and os.geteuid() == 0:
-            self.skipTest("root can read a mode-0 file")
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, "")
         self.assertRegex(ran.stderr, r"^suite-detectors: could not read /etc/argus/suite\.env \([A-Za-z]+Error\)\n$")
         self.assertNotIn("retina.example", ran.stderr)
         self.assertNotIn("ARGUS_NUDENET_URL", ran.stderr)
+
+    def test_a_folder_where_the_suite_file_should_be_is_reported_too(self) -> None:
+        # Docker makes one when it bind-mounts a file that is missing. No user can read it as a file, root included.
+        with tempfile.TemporaryDirectory() as folder:
+            ran = run(None, at=repr(folder))
+        self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
+        self.assertEqual(ran.stderr, "suite-detectors: could not read /etc/argus/suite.env (IsADirectoryError)\n")
 
     def test_the_one_shot_gets_what_env_set_and_reads_the_suite_file_read_only_without_root(self) -> None:
         for peer in ("NUDENET", "ERAX", "WATERMARK"):
