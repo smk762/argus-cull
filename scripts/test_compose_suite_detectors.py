@@ -161,14 +161,13 @@ class SuiteDetectors(unittest.TestCase):
         curator = compose_labels.services(compose_labels.COMPOSE.read_text())["argus-curator"]
         self.assertIn("      suite-detectors:\n        condition: service_completed_successfully\n        required: false\n", curator)
         self.assertIn("image: argus-curator:dev-", curator)
-        # It can only finish with 0: it names no exit, and everything after the imports sits under one try.
+        # It can only finish with 0: it names no exit, and everything after the stdlib import sits under one try.
         self.assertNotIn("exit(", script())
         tops = [line for line in script().splitlines() if line and not line[0].isspace()]
         self.assertEqual(
             tops,
             [
                 "import os, sys",
-                "from argus_cortex.settings import read_suite_file",
                 "try:",
                 "except FileNotFoundError:",
                 "except OSError as err:  # present but unreadable: the override check did not run",
@@ -183,6 +182,17 @@ class SuiteDetectors(unittest.TestCase):
         ran = run(None, at="1 / 0")
         self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
         self.assertEqual(ran.stderr, "suite-detectors: could not check /etc/argus/suite.env (ZeroDivisionError)\n")
+
+    def test_an_image_without_cortexs_reader_still_exits_0(self) -> None:
+        # docker-compose.local-curator.yaml builds whatever curator checkout is there, one before the reader included.
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp) / "argus_cortex"
+            package.mkdir()
+            (package / "__init__.py").write_text("")
+            (package / "settings.py").write_text("")
+            ran = subprocess.run([sys.executable, "-c", script()], env={"PATH": os.environ["PATH"], "PYTHONPATH": tmp}, capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
+        self.assertEqual(ran.stderr, "suite-detectors: could not check /etc/argus/suite.env (ImportError)\n")
 
 
 class BlockScript(unittest.TestCase):
