@@ -3,6 +3,7 @@
 // so loopback compose stacks need no password; a plain `docker run -p 3000:3000` leaves PUBLISH
 // unset and must pass CULL_PASSWORD or opt in with CULL_ALLOW_UNAUTHENTICATED=1.
 import { spawn } from "node:child_process";
+import { constants } from "node:os";
 
 const LOOPBACK = /^(?:127\..*|localhost|::1|\[::1\])$/;
 const env = process.env;
@@ -27,6 +28,7 @@ child.on("error", (err) => {
   process.exit(1);
 });
 child.on("exit", (code, signal) => {
-  if (signal) process.kill(process.pid, signal);
-  process.exit(code ?? 1);
+  // A child killed by a signal has no exit code: report it as a shell does. Raising the signal again here would only
+  // reach the listeners above (and PID 1 ignores a signal it has no listener for).
+  process.exit(signal ? 128 + constants.signals[signal] : code);
 });
