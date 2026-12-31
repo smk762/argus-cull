@@ -108,9 +108,11 @@ class ComposeExposure(unittest.TestCase):
 
     def publish_guard(self, **env: str) -> subprocess.CompletedProcess[str]:
         """The shared check, as the entrypoint of a container whose command says it started."""
+        return subprocess.run(["sh", "-c", self.publish_check(), "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "MOVE": "0", "ACCEPTED": "0", "PASSWORD": "set", **env}, capture_output=True, text=True)
+
+    def publish_check(self) -> str:
         text = compose_labels.COMPOSE.read_text().split("x-publish-check: &publish-check\n", 1)[1].split("\nservices:\n", 1)[0]
-        script = block_scalar(text, "- |").replace("$$", "$")
-        return subprocess.run(["sh", "-c", script, "publish-guard", "echo", "started"], env={"PATH": os.environ["PATH"], "PUBLISH": "127.0.0.1", "DELETE": "0", "MOVE": "0", "ACCEPTED": "0", "PASSWORD": "set", **env}, capture_output=True, text=True)
+        return block_scalar(text, "- |").replace("$$", "$")
 
     def test_delete_any_on_ports_open_beyond_loopback_stops_the_start(self) -> None:
         for publish in ("0.0.0.0", "203.0.113.10", "::", "[::]"):
@@ -292,13 +294,27 @@ class ComposeExposure(unittest.TestCase):
             self.assertEqual(refused.stdout, "")
             self.assertIn("CULL_PASSWORD", refused.stderr)
 
-            refused_open = run({"PUBLISH": "0.0.0.0"})
-            self.assertNotEqual(refused_open.returncode, 0)
-            self.assertEqual(refused_open.stdout, "")
+            # PUBLISH says nothing about `docker run -p`: `-e PUBLISH=127.0.0.1 -p 3000:3000` is open to the network.
+            for publish in ("0.0.0.0", "127.0.0.1", "localhost", "::1"):
+                refused_open = run({"PUBLISH": publish})
+                self.assertNotEqual(refused_open.returncode, 0, publish)
+                self.assertEqual(refused_open.stdout, "", publish)
 
-            for allowed_env in ({"CULL_PASSWORD": "secret"}, {"PUBLISH": "127.0.0.1"}, {"CULL_ALLOW_UNAUTHENTICATED": "1"}):
+            started = (0, "started:start -H 0.0.0.0 -p 3000\n")
+            for allowed_env in ({"CULL_PASSWORD": "secret"}, {"CULL_ALLOW_UNAUTHENTICATED": "1"}):
                 ran = run(allowed_env)
-                self.assertEqual((ran.returncode, ran.stdout), (0, "started:start -H 0.0.0.0 -p 3000\n"), allowed_env)
+                self.assertEqual((ran.returncode, ran.stdout), started, allowed_env)
+
+            def compose_web(extra: dict[str, str]) -> tuple[int, str]:
+                """The web service's start: compose's publish check, then the start script."""
+                ran = subprocess.run(["sh", "-c", self.publish_check(), "publish-guard", "sh", "-c", cmd], cwd=ROOT / "web", env={**base_env, **extra}, capture_output=True, text=True)
+                return ran.returncode, ran.stdout
+
+            self.assertEqual(compose_web({"PUBLISH": "127.0.0.1", "CULL_PASSWORD": ""}), started)  # the default stack
+            self.assertEqual(compose_web({"PUBLISH": "0.0.0.0", "PASSWORD": "set", "CULL_PASSWORD": "secret"}), started)
+            self.assertEqual(compose_web({"PUBLISH": "0.0.0.0", "CULL_PASSWORD": ""}), (1, ""))
+            # The check passed on PASSWORD alone, off loopback: the start script still asks for the password itself.
+            self.assertEqual(compose_web({"PUBLISH": "0.0.0.0", "PASSWORD": "set", "CULL_PASSWORD": ""}), (1, ""))
 
     def test_nothing_hands_the_browser_a_curator_address(self) -> None:
         for name in ("docker-compose.yaml", ".env.example", "Dockerfile"):

@@ -13,6 +13,6 @@ COPY --from=build /app ./
 # the labels bind mount (/labels). Compose may run it as another uid (CULL_UID, see README).
 USER node
 EXPOSE 3000
-# Every interface of the container. start:container fails closed without CULL_PASSWORD unless PUBLISH is loopback
-# (set by compose) or CULL_ALLOW_UNAUTHENTICATED=1 is passed (for `-p 127.0.0.1:3000:3000`).
+# Every interface of the container. start:container fails closed without CULL_PASSWORD unless
+# CULL_ALLOW_UNAUTHENTICATED=1 is passed (for `-p 127.0.0.1:3000:3000`); compose's publish check sets it on loopback.
 CMD ["npm", "run", "start:container"]

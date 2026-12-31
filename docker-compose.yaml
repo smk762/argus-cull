@@ -4,7 +4,8 @@
 # who reaches it. CULL_LAN_DELETE_OK=1 in .env accepts that. Any switch value but an off one counts as on, and any
 # address but a loopback one as published. ($$ is a literal $ to compose.) A published page with no password is refused
 # whatever the switches say: it serves every source image. CURATOR_PUBLISH_IP beyond loopback only warns, since naming
-# that address is the choice itself.
+# that address is the choice itself. On a loopback address it tells the page's start script that no password is fine
+# (CULL_ALLOW_UNAUTHENTICATED): PUBLISH is filled from the same setting as the page's port, which that script cannot see.
 x-publish-check: &publish-check
   - sh
   - -c
@@ -12,7 +13,7 @@ x-publish-check: &publish-check
     case "$$PUBLISH_CURATOR" in ""|127.*|localhost|::1|"[::1]") ;; *)
       echo "publish-guard: WARNING: CURATOR_PUBLISH_IP opens the curator's port beyond this machine, and its reads need no credential: anyone who reaches it can fetch scans and source images, full size. CULL_PASSWORD does not cover it" >&2;;
     esac
-    case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") exec "$$@";; esac
+    case "$$PUBLISH" in 127.*|localhost|::1|"[::1]") export CULL_ALLOW_UNAUTHENTICATED=1; exec "$$@";; esac
     if [ -z "$$PASSWORD" ]; then
       echo "publish-guard: refusing to start: CULL_PUBLISH_IP opens the page beyond this machine and CULL_PASSWORD is empty, so anyone who reaches it could see every source image, scan, export and label. Set CULL_PASSWORD in .env, in single quotes (unquoted, a dollar sign or # can empty it), or unset CULL_PUBLISH_IP" >&2
       exit 1
