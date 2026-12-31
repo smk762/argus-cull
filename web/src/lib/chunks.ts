@@ -2,7 +2,11 @@ import { effectiveUnsafe } from "./policies";
 import { formatYears } from "./years";
 import { EXPOSED_LABELS, type Detectors, type GuardResult, type GuardVariants, type ImageResult, type ScanChunk, type ScanSummary } from "./types";
 
-/** MiVOLO ages under this, with any reported exposed detection, stay blurred and are never kept. */
+/**
+ * MiVOLO ages under this, with any reported exposed detection, stay blurred and are never kept. This and
+ * MINOR_EXPOSED_SCORE restate curator's `minor-exposed` rule, since the page must hold a frame before a keep set
+ * comes back; taxonomyCopies.test.ts holds both to curator's docs/moderation.md.
+ */
 export const MINOR_AGE_YEARS = 18;
 /** NudeNet reports nothing under this, so an exposed score here is a real detection. */
 export const MINOR_EXPOSED_SCORE = 0.2;

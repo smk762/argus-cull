@@ -3,6 +3,7 @@
 // address is taken as proof: only a password or CULL_ALLOW_UNAUTHENTICATED=1 starts it. Compose's
 // publish check, which reads the address compose publishes on, sets that opt-in for a loopback one.
 import { spawn } from "node:child_process";
+import { constants } from "node:os";
 
 const env = process.env;
 const hasPassword = Boolean(env.CULL_PASSWORD);
@@ -25,6 +26,7 @@ child.on("error", (err) => {
   process.exit(1);
 });
 child.on("exit", (code, signal) => {
-  if (signal) process.kill(process.pid, signal);
-  process.exit(code ?? 1);
+  // A child killed by a signal has no exit code: report it as a shell does. Raising the signal again here would only
+  // reach the listeners above (and PID 1 ignores a signal it has no listener for).
+  process.exit(signal ? 128 + constants.signals[signal] : code);
 });

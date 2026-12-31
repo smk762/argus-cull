@@ -134,15 +134,21 @@ class SuiteDetectors(unittest.TestCase):
                 ran = run(suite)
                 self.assertEqual((ran.returncode, ran.stdout, ran.stderr), (0, "", ""))
 
+    @unittest.skipIf(os.geteuid() == 0, "root can read a mode-0 file")
     def test_an_unreadable_suite_file_is_named_by_the_errors_kind_only(self) -> None:
         ran = run("ARGUS_NUDENET_URL=http://retina.example:8130\n", mode=0)
-        if ran.stderr == "" and os.geteuid() == 0:
-            self.skipTest("root can read a mode-0 file")
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, "")
         self.assertRegex(ran.stderr, r"^suite-detectors: could not read /etc/argus/suite\.env \([A-Za-z]+Error\)\n$")
         self.assertNotIn("retina.example", ran.stderr)
         self.assertNotIn("ARGUS_NUDENET_URL", ran.stderr)
+
+    def test_a_folder_where_the_suite_file_should_be_is_reported_too(self) -> None:
+        # Docker makes one when it bind-mounts a file that is missing. No user can read it as a file, root included.
+        with tempfile.TemporaryDirectory() as folder:
+            ran = run(None, at=repr(folder))
+        self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
+        self.assertEqual(ran.stderr, "suite-detectors: could not read /etc/argus/suite.env (IsADirectoryError)\n")
 
     def test_the_one_shot_gets_what_env_set_and_reads_the_suite_file_read_only_without_root(self) -> None:
         for peer in ("NUDENET", "ERAX", "WATERMARK"):
@@ -161,14 +167,13 @@ class SuiteDetectors(unittest.TestCase):
         curator = compose_labels.services(compose_labels.COMPOSE.read_text())["argus-curator"]
         self.assertIn("      suite-detectors:\n        condition: service_completed_successfully\n        required: false\n", curator)
         self.assertIn("image: argus-curator:dev-", curator)
-        # It can only finish with 0: it names no exit, and everything after the imports sits under one try.
+        # It can only finish with 0: it names no exit, and everything after the stdlib import sits under one try.
         self.assertNotIn("exit(", script())
         tops = [line for line in script().splitlines() if line and not line[0].isspace()]
         self.assertEqual(
             tops,
             [
                 "import os, sys",
-                "from argus_cortex.settings import read_suite_file",
                 "try:",
                 "except FileNotFoundError:",
                 "except OSError as err:  # present but unreadable: the override check did not run",
@@ -183,6 +188,17 @@ class SuiteDetectors(unittest.TestCase):
         ran = run(None, at="1 / 0")
         self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
         self.assertEqual(ran.stderr, "suite-detectors: could not check /etc/argus/suite.env (ZeroDivisionError)\n")
+
+    def test_an_image_without_cortexs_reader_still_exits_0(self) -> None:
+        # docker-compose.local-curator.yaml builds whatever curator checkout is there, one before the reader included.
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp) / "argus_cortex"
+            package.mkdir()
+            (package / "__init__.py").write_text("")
+            (package / "settings.py").write_text("")
+            ran = subprocess.run([sys.executable, "-c", script()], env={"PATH": os.environ["PATH"], "PYTHONPATH": tmp}, capture_output=True, text=True)
+        self.assertEqual((ran.returncode, ran.stdout), (0, ""), ran.stderr)
+        self.assertEqual(ran.stderr, "suite-detectors: could not check /etc/argus/suite.env (ImportError)\n")
 
 
 class BlockScript(unittest.TestCase):

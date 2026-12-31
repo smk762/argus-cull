@@ -12,6 +12,7 @@ import http.server
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -315,6 +316,32 @@ class ComposeExposure(unittest.TestCase):
             self.assertEqual(compose_web({"PUBLISH": "0.0.0.0", "CULL_PASSWORD": ""}), (1, ""))
             # The check passed on PASSWORD alone, off loopback: the start script still asks for the password itself.
             self.assertEqual(compose_web({"PUBLISH": "0.0.0.0", "PASSWORD": "set", "CULL_PASSWORD": ""}), (1, ""))
+
+    def test_container_start_exits_as_the_server_did(self) -> None:
+        # Docker and systemd read a crash or a stop from the exit status, so a signal must not become a plain 1.
+        cmd = json.loads((ROOT / "web/package.json").read_text())["scripts"]["start:container"]
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "next"
+            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CULL_PASSWORD": "secret"}
+            for ends, status in (("kill -TERM $$", 128 + signal.SIGTERM), ("kill -KILL $$", 128 + signal.SIGKILL), ("exit 3", 3), ("exit 0", 0)):
+                with self.subTest(ends=ends):
+                    stub.write_text(f"#!/bin/sh\n{ends}\n")
+                    stub.chmod(0o755)
+                    ran = subprocess.run(["sh", "-c", cmd], cwd=ROOT / "web", env=env, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(ran.returncode, status, ran.stderr)
+
+    def test_container_start_hands_a_stop_to_the_server_and_reports_it(self) -> None:
+        cmd = json.loads((ROOT / "web/package.json").read_text())["scripts"]["start:container"]
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = Path(tmp) / "next"
+            stub.write_text("#!/bin/sh\necho up\nexec sleep 30\n")
+            stub.chmod(0o755)
+            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "CULL_PASSWORD": "secret"}
+            with subprocess.Popen(["sh", "-c", f"exec {cmd}"], cwd=ROOT / "web", env=env, stdout=subprocess.PIPE, text=True) as proc:
+                assert proc.stdout is not None
+                self.assertEqual(proc.stdout.readline(), "up\n")
+                proc.send_signal(signal.SIGTERM)
+                self.assertEqual(proc.wait(timeout=20), 128 + signal.SIGTERM)
 
     def test_nothing_hands_the_browser_a_curator_address(self) -> None:
         for name in ("docker-compose.yaml", ".env.example", "Dockerfile"):

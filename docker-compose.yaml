@@ -536,8 +536,8 @@ services:
       - -c
       - |
         import os, sys
-        from argus_cortex.settings import read_suite_file
         try:
+            from argus_cortex.settings import read_suite_file  # in here: an image without it must not stop the start
             values = read_suite_file("/etc/argus/suite.env")
             for peer in ("NUDENET", "ERAX", "WATERMARK"):
                 if os.environ.get(peer, "").strip():
