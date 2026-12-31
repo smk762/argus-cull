@@ -16,7 +16,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
   - `NEXT_PUBLIC_CURATOR_URL` is no longer read. If it named a curator other than the bundled one, set `ARGUS_CURATOR_URL` to that curator.
 - **SingGuard is no longer sent folder names or captions by default.** `ARGUS_CURATOR_SINGGUARD_CONTEXT` is now `age,scene`, from `age,folder,caption`. Both are your own text, going to whatever server `ARGUS_CURATOR_SINGGUARD_URL` names. In a trial with stand-in names and captions, SingGuard flagged 19 of 23 frames it should flag with age and scene alone, and 13 to 15 with a folder name and caption added.
   - A `.env` copied from the old `.env.example` still names `age,folder,caption`: change that line to `age,scene`. To keep sending them, leave it.
-- `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`.
+- `npm run dev` and `npm start` listen on this machine only, since the page now hands on the source images. The container runs `npm run start:container`, and an image run without compose refuses to start with no `CULL_PASSWORD`. If you publish it on loopback only, pass `CULL_ALLOW_UNAUTHENTICATED=1` instead.
 
 ### Fixed
 

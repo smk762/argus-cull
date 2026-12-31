@@ -1,16 +1,14 @@
 // Fail closed when the container image is started directly (outside compose's publish-guard)
-// without CULL_PASSWORD. Compose sets PUBLISH=${CULL_PUBLISH_IP:-127.0.0.1} on the web service,
-// so loopback compose stacks need no password; a plain `docker run -p 3000:3000` leaves PUBLISH
-// unset and must pass CULL_PASSWORD or opt in with CULL_ALLOW_UNAUTHENTICATED=1.
+// without CULL_PASSWORD. Nothing in here can see which host address the port is published on, so no
+// address is taken as proof: only a password or CULL_ALLOW_UNAUTHENTICATED=1 starts it. Compose's
+// publish check, which reads the address compose publishes on, sets that opt-in for a loopback one.
 import { spawn } from "node:child_process";
 
-const LOOPBACK = /^(?:127\..*|localhost|::1|\[::1\])$/;
 const env = process.env;
 const hasPassword = Boolean(env.CULL_PASSWORD);
-const onLoopback = LOOPBACK.test(env.PUBLISH ?? "");
 const optedIn = env.CULL_ALLOW_UNAUTHENTICATED === "1";
 
-if (!hasPassword && !onLoopback && !optedIn) {
+if (!hasPassword && !optedIn) {
   console.error(
     "start:container: refusing to listen on all interfaces without CULL_PASSWORD. " +
       "Set CULL_PASSWORD, or pass CULL_ALLOW_UNAUTHENTICATED=1 when publishing on loopback only (-p 127.0.0.1:3000:3000).",
