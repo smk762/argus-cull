@@ -37,6 +37,6 @@ person accepts each one.
 | [0012](0012-warn-when-the-suite-files-detector-urls-lose-to-the-bundled-detectors.md) | Warn when the suite file's detector URLs lose to the bundled detectors | proposed | 2026-12-23 |
 | [0013](0013-guard-the-page-with-one-shared-password-until-the-suite-has-a-login.md) | Guard the page with one shared password until the suite has a login | proposed | 2026-12-29 |
 | [0014](0014-read-the-curator-through-the-page-server-and-keep-its-port-on-loopback.md) | Read the curator through the page's server, and keep its port on loopback | proposed | 2026-12-29 |
-| [0015](0015-send-the-service-token-with-image-reads.md) | Send the curator's service token with image reads | proposed | 2027-01-02 |
+| [0015](0015-send-the-service-token-with-image-reads.md) | Send the curator's service token with image reads | accepted | 2027-01-02 |
 
 `0000-template.md` is cortex's template, not a decision; its link to ADR-0001 points at cortex's record.
