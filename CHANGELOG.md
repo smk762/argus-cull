@@ -20,6 +20,7 @@ Each release has a `## [x.y.z]` section here. The release workflow uses that sec
 
 ### Fixed
 
+- **Thumbnails and images load from a curator that asks for its token on them** (smk762/argus-curator#379, ADR 0015). The page's server sends `ARGUS_CURATOR_API_TOKEN` with those two reads as it does with writes, and `scripts/record_tape.py` sends it with each image. Today's curator ignores it. The browser still never holds it.
 - A scan reads its event stream with [argus-cortex's npm package](https://www.npmjs.com/package/@dragonhound/argus-cortex) instead of a copy here (smk762/argus-ci#245). A final event with no blank line after it is no longer lost, and the connection closes if the page stops reading early.
 
 ### Internal

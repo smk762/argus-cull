@@ -28,7 +28,7 @@ const send: Send = (url: string, init: Upstream) =>
     request.end(init.body ? Buffer.from(init.body) : undefined);
   });
 
-/** A curator read from this page: scans, thumbnails, source images. No token goes with it. */
+/** A curator read from this page: scans, thumbnails, source images. Only the images carry the token. */
 export function GET(request: Request): Promise<Response> {
   return proxyCuratorRead(request, process.env, send);
 }

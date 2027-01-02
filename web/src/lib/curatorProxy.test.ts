@@ -283,13 +283,13 @@ describe("proxyCuratorRead", () => {
   const read = (path: string, headers: Record<string, string> = {}, method = "GET") =>
     new Request(`http://localhost:3000/api/curator${path}`, { method, headers: { host: "localhost:3000", ...headers } });
 
-  it("sends the read on with its query, and without the token", async () => {
+  it("sends an image read on with its query, and with the token in the header alone", async () => {
     const { send, calls } = recorder(() => new Response("bytes", { headers: { "content-type": "image/webp", "x-other": "1" } }));
     const response = await proxyCuratorRead(read("/thumb?path=set%2Fa%26b.jpg&scan_id=s"), env, send);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("http://argus-curator:8101/thumb?path=set%2Fa%26b.jpg&scan_id=s");
     expect(calls[0].init).toMatchObject({ method: "GET", body: null, headers: { Accept: "*/*" } });
-    expect(JSON.stringify(calls[0].init.headers)).not.toContain(TOKEN);
+    expect(calls[0].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("bytes");
     expect(Object.fromEntries(response.headers)).toEqual({
@@ -299,6 +299,42 @@ describe("proxyCuratorRead", () => {
       "cross-origin-resource-policy": "same-origin",
       "x-content-type-options": "nosniff",
     });
+  });
+
+  it("sends the token for the two image routes and no other read", async () => {
+    const { send, calls } = recorder();
+    const reads = ["/thumb?path=a.jpg", "/image?path=a.jpg", "/health", "/detectors", "/guard/policies", "/folders", "/scans", "/scan/abc"];
+    for (const path of reads) await proxyCuratorRead(read(path), env, send);
+    expect(calls.map((c) => c.init.headers.Authorization)).toEqual([`Bearer ${TOKEN}`, `Bearer ${TOKEN}`, ...Array(6).fill(undefined)]);
+    expect(calls.map((c) => c.url).join()).not.toContain(TOKEN);
+  });
+
+  it("sends no Authorization with no token set, nor over plain http to an unlisted curator, nor the browser's own", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { send, calls } = recorder();
+    for (const other of [{ ARGUS_CURATOR_API_TOKEN: "" }, { ARGUS_CURATOR_URL: "http://curator.example:8101", ARGUS_PLAIN_HTTP_KEY_HOSTS: "" }]) {
+      const request = read("/image?path=a.jpg", { authorization: "Bearer from-the-browser" });
+      expect((await proxyCuratorRead(request, { ...env, ...other }, send)).status).toBe(200);
+    }
+    expect(calls.map((c) => c.init.headers.Authorization)).toEqual([undefined, undefined]);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(TOKEN);
+    warn.mockRestore();
+  });
+
+  it("hands back the curator's own refusals, with the token in neither the headers nor the body", async () => {
+    for (const status of [401, 403, 404, 503]) {
+      const { send, calls } = recorder(() => Response.json({ detail: `refused ${status}` }, { status }));
+      const response = await proxyCuratorRead(read("/thumb?path=a.jpg"), env, send);
+      expect(calls[0].init.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+      expect(response.status).toBe(status);
+      expect(JSON.stringify([...response.headers]) + (await response.clone().text())).not.toContain(TOKEN);
+      expect(await response.json()).toEqual({ detail: `refused ${status}` });
+    }
+  });
+
+  it("keeps a stricter cache rule from the curator", async () => {
+    const { send } = recorder(() => new Response("bytes", { headers: { "cache-control": "no-store" } }));
+    expect((await proxyCuratorRead(read("/image?path=a.jpg"), env, send)).headers.get("cache-control")).toBe("private, no-store");
   });
 
   it("hands back the curator's refusal of an under-18 frame", async () => {

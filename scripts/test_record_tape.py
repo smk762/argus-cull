@@ -125,14 +125,14 @@ class CuratorTokenTest(unittest.TestCase):
 
     def test_plain_http_to_an_unlisted_host_keeps_it_back(self) -> None:
         env = {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}
-        with mock.patch("sys.stderr", new_callable=io.StringIO) as err:
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as err, mock.patch.object(record_tape, "_withheld", set()):
             self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", env), {})
             self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "curator.lan:9"}), {})
             self.assertEqual(record_tape.auth_headers("http://curator.lan:8101/x", {**env, "ARGUS_PLAIN_HTTP_KEY_HOSTS": "https://curator.lan:8101"}), {})
-        self.assertIn("curator.lan:8101", err.getvalue())
+        self.assertEqual(err.getvalue().count("curator.lan:8101"), 1)  # said once, not for each image
         self.assertNotIn(self.TOKEN, err.getvalue())
 
-    def test_the_select_post_carries_the_token_and_reads_do_not(self) -> None:
+    def test_the_select_post_and_an_image_carry_the_token_and_other_reads_do_not(self) -> None:
         sent: list[urllib.request.Request] = []
 
         def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
@@ -143,8 +143,22 @@ class CuratorTokenTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
             curator.json("/health")
             curator.json("/scan/s/select", {"a": 1})
+            curator.image("s", "set/a.jpg")
         self.assertIsNone(sent[0].get_header("Authorization"))
-        self.assertEqual(sent[1].get_header("Authorization"), f"Bearer {self.TOKEN}")
+        for request in sent[1:]:
+            self.assertEqual(request.get_header("Authorization"), f"Bearer {self.TOKEN}")
+            self.assertNotIn(self.TOKEN, request.full_url)
+
+    def test_an_image_is_fetched_with_no_token_configured(self) -> None:
+        sent: list[urllib.request.Request] = []
+
+        def fake_open(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+            sent.append(request)
+            return io.BytesIO(b"bytes")
+
+        with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": ""}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
+            self.assertEqual(record_tape.Curator("http://localhost:8101").image("s", "set/a.jpg"), b"bytes")
+        self.assertIsNone(sent[0].get_header("Authorization"))
 
     def test_a_redirect_does_not_carry_the_token(self) -> None:
         sent: list[urllib.request.Request] = []
@@ -155,8 +169,10 @@ class CuratorTokenTest(unittest.TestCase):
 
         with mock.patch.dict(os.environ, {"ARGUS_CURATOR_API_TOKEN": self.TOKEN}), mock.patch.object(record_tape.HTTP_ONLY, "open", fake_open):
             record_tape.Curator("http://localhost:8101").json("/scan/s/select", {"a": 1})
-        followed = urllib.request.HTTPRedirectHandler().redirect_request(sent[0], None, 302, "Found", {}, "http://other.example/")
-        self.assertIsNone(followed.get_header("Authorization"))
+            record_tape.Curator("http://localhost:8101").image("s", "a.jpg")
+        for request in sent:
+            followed = urllib.request.HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "http://other.example/")
+            self.assertIsNone(followed.get_header("Authorization"))
 
 
 class CuratorFailureTest(unittest.TestCase):

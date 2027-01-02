@@ -1,10 +1,11 @@
-/* The page's calls to the curator, sent on by this page's server: writes with the curator's service token, reads without.
+/* The page's calls to the curator, sent on by this page's server: writes and images with the curator's service token, other reads without.
 
 argus-curator (argus-cortex 0.20, cortex ADR-0012) wants `Authorization: Bearer $ARGUS_CURATOR_API_TOKEN` on every
 route that is not GET, HEAD or OPTIONS. The browser must never hold that token, so the page sends its writes to
 `/api/curator/...` on its own server (src/app/api/curator/[...path]/route.live.ts), which adds the header and passes
 the curator's reply, SSE streams included, straight back. Reads (health, scans, thumbnails, images) take the same way,
-so that CULL_PASSWORD covers the source images and the curator's port can stay on loopback (docs/adr/0014). */
+so that CULL_PASSWORD covers the source images and the curator's port can stay on loopback (docs/adr/0014). The two
+that send image bytes carry the token too: a newer curator asks for it (curator ADR 0017, docs/adr/0015). */
 
 /** The page server's route prefix for curator calls. */
 export const PROXY_PREFIX = "/api/curator";
@@ -35,6 +36,9 @@ const WRITE_ROUTES: ReadonlyArray<readonly [string, RegExp]> = [
 
 /** The curator reads the page makes, and no others. */
 const READ_ROUTES: ReadonlySet<string> = new Set(["/health", "/detectors", "/guard/policies", "/folders", "/scans", "/thumb", "/image"]);
+
+/** The reads that carry the token: the two a newer curator asks it for. No other read needs it, so no other gets it. */
+const IMAGE_ROUTES: ReadonlySet<string> = new Set(["/thumb", "/image"]);
 
 /** True when *id* can name a scan: one path segment the sender's `new URL()` leaves as one segment of its own.
 
@@ -231,6 +235,16 @@ async function readBody(request: Request): Promise<Uint8Array | null> {
   return body;
 }
 
+/** `curatorAuthHeaders` for a call this server is about to make. A token kept back is logged once per host. */
+function sendableAuth(url: string, env: Env): Record<string, string> {
+  const auth = curatorAuthHeaders(url, env);
+  if (auth.withheld && !warned.has(auth.withheld)) {
+    warned.add(auth.withheld);
+    console.warn(`curator proxy: not sending ${TOKEN_VAR} to ${auth.withheld} over plain http; use https, or add the host to ${PLAIN_HTTP_KEY_HOSTS_VAR}`);
+  }
+  return auth.headers;
+}
+
 /** Forward one page write to the curator with the token, and hand its reply back as it streams. */
 export async function proxyCuratorWrite(request: Request, env: Env, send: Send): Promise<Response> {
   const path = new URL(request.url).pathname.slice(PROXY_PREFIX.length);
@@ -243,12 +257,7 @@ export async function proxyCuratorWrite(request: Request, env: Env, send: Send):
 
   const base = serverCuratorUrl(env);
   const url = `${base}${path}`;
-  const auth = curatorAuthHeaders(url, env);
-  if (auth.withheld && !warned.has(auth.withheld)) {
-    warned.add(auth.withheld);
-    console.warn(`curator proxy: not sending ${TOKEN_VAR} to ${auth.withheld} over plain http; use https, or add the host to ${PLAIN_HTTP_KEY_HOSTS_VAR}`);
-  }
-  const headers: Record<string, string> = { Accept: request.headers.get("accept") ?? "*/*", ...auth.headers };
+  const headers: Record<string, string> = { Accept: request.headers.get("accept") ?? "*/*", ...sendableAuth(url, env) };
   if (body.byteLength) headers["Content-Type"] = request.headers.get("content-type") ?? "application/json";
 
   const reply = await reach(send, url, { method: request.method, headers, body: body.byteLength ? body : null, signal: request.signal });
@@ -260,18 +269,19 @@ export async function proxyCuratorWrite(request: Request, env: Env, send: Send):
   return new Response(reply.body, { status: reply.status, statusText: reply.statusText, headers: out });
 }
 
-/** Forward one page read to the curator, without the token, and hand its reply back. */
+/** Forward one page read to the curator, with the token if it is an image, and hand its reply back. */
 export async function proxyCuratorRead(request: Request, env: Env, send: Send): Promise<Response> {
   const { pathname, search } = new URL(request.url);
   const path = pathname.slice(PROXY_PREFIX.length);
   if (request.method !== "GET" || !isProxiedRead(path)) return refuse(`not a curator read this page makes: ${request.method} ${path}`, 404);
   if (!readable(request.headers, env)) return refuse(`curator reads are given only to this page; opened by a host name, its origin must be in ${ORIGINS_VAR}`, 403);
-  const headers = { Accept: request.headers.get("accept") ?? "*/*" };
-  const reply = await reach(send, `${serverCuratorUrl(env)}${path}${search}`, { method: "GET", headers, body: null, signal: request.signal });
+  const url = `${serverCuratorUrl(env)}${path}${search}`;
+  const headers = { Accept: request.headers.get("accept") ?? "*/*", ...(IMAGE_ROUTES.has(path) ? sendableAuth(url, env) : {}) };
+  const reply = await reach(send, url, { method: "GET", headers, body: null, signal: request.signal });
   const out = new Headers();
   out.set("Content-Type", reply.headers.get("content-type") ?? "application/json");
   // Source images: no shared cache keeps one, and a frame a later scan blocks is asked for again.
-  out.set("Cache-Control", "private, no-cache");
+  out.set("Cache-Control", /\bno-store\b/i.test(reply.headers.get("cache-control") ?? "") ? "private, no-store" : "private, no-cache");
   // The bytes are someone's files on this page's origin: never let one run as a document.
   out.set("X-Content-Type-Options", "nosniff");
   out.set("Content-Security-Policy", "default-src 'none'; sandbox");

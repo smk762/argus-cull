@@ -135,7 +135,7 @@ HTTP_ONLY = _http_only_opener()
 
 
 # The curator's service token (argus-cortex ADR-0012): curator wants it on every write, and `/scan/{id}/select` is a
-# POST. Stdlib only, so this mirrors cortex's peers.peer_auth_headers("curator", url) instead of importing it.
+# POST. A newer one wants it on `/image` too (its ADR 0017). Stdlib only, so this mirrors cortex's peers.peer_auth_headers("curator", url) instead of importing it.
 TOKEN_VAR = "ARGUS_CURATOR_API_TOKEN"
 PLAIN_HTTP_KEY_HOSTS_VAR = "ARGUS_PLAIN_HTTP_KEY_HOSTS"
 
@@ -170,6 +170,9 @@ def _plain_http_host(url: str, allow: str) -> str | None:
     return f"{host}:{port}"
 
 
+_withheld: set[str] = set()
+
+
 def auth_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
     """``{"Authorization": "Bearer …"}`` for *url* from ``ARGUS_CURATOR_API_TOKEN``, or ``{}``.
 
@@ -179,7 +182,9 @@ def auth_headers(url: str, env: Mapping[str, str]) -> dict[str, str]:
     if not token:
         return {}
     if host := _plain_http_host(url, env.get(PLAIN_HTTP_KEY_HOSTS_VAR) or ""):
-        print(f"record_tape: not sending {TOKEN_VAR} to {host} over plain http; use https, or add the host to {PLAIN_HTTP_KEY_HOSTS_VAR}", file=sys.stderr)
+        if host not in _withheld:  # once, not once an image
+            _withheld.add(host)
+            print(f"record_tape: not sending {TOKEN_VAR} to {host} over plain http; use https, or add the host to {PLAIN_HTTP_KEY_HOSTS_VAR}", file=sys.stderr)
         return {}
     return {"Authorization": f"Bearer {token}"}
 
@@ -191,7 +196,7 @@ class Curator:
             raise SystemExit(f"--curator {base!r} is not an http(s) URL")
         self.base = base.rstrip("/")
 
-    def _open(self, path: str, body: Any = None) -> bytes:
+    def _open(self, path: str, body: Any = None, token: bool = False) -> bytes:
         # Checked on the request itself, not only when the curator is constructed, so a changed base
         # never reaches an opener that can read file:, ftp: or data:.
         url = f"{self.base}{path}"
@@ -199,7 +204,7 @@ class Curator:
             raise SystemExit(f"refusing a non-http(s) URL: {url!r}")
         data = None if body is None else json.dumps(body).encode()
         request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"} if data else {})
-        if data:
+        if data or token:
             # Unredirected: urllib copies ordinary headers onto a redirect, to whatever host it names.
             for name, value in auth_headers(url, os.environ).items():
                 request.add_unredirected_header(name, value)
@@ -226,7 +231,7 @@ class Curator:
 
     def image(self, scan_id: str, rel_path: str) -> bytes:
         try:
-            return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}))
+            return self._open("/image?" + urllib.parse.urlencode({"path": rel_path, "scan_id": scan_id}), token=True)
         except urllib.error.HTTPError as err:
             raise SystemExit(f"/image {rel_path!r}: HTTP {err.code} {err.reason}") from err
 

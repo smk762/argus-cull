@@ -55,12 +55,12 @@ it("sends the write on with the curator's token, not the password, once it is gi
   expect(received).toEqual(["Bearer service-token"]);
 });
 
-it("gives a source image only to a request with the password, and sends no token for it", async () => {
+it("gives a source image only to a request with the password, and sends the curator's token for it, not the password", async () => {
   const image = (headers: Record<string, string> = {}) => new Request("http://192.0.2.7:3000/api/curator/image?path=a.jpg", { headers: { host: "192.0.2.7:3000", ...headers } });
   expect((await serve(image())).status).toBe(401);
   expect(received).toEqual([]);
   const reply = await serve(image({ authorization: `Basic ${Buffer.from("me:s3cret").toString("base64")}` }));
   await reply.text();
   expect(reply.status).toBe(200);
-  expect(received).toEqual([undefined]);
+  expect(received).toEqual(["Bearer service-token"]);
 });
