@@ -454,7 +454,8 @@ services:
       - CULL_COHORTS_FILE=/config/cohorts.json
       - CULL_SOURCE_DIR=/data/images
       # The browser's calls to the curator go through this server (/api/curator/...): reads, so that CULL_PASSWORD
-      # covers the source images, and writes, to which it adds the curator's service token. Where this server
+      # covers the source images, and writes. It adds the curator's service token to the writes and to the image
+      # reads, which a newer curator asks it for (docs/adr/0015). Where this server
       # reaches the curator: the bundled one on the compose network unless .env names another.
       - ARGUS_CURATOR_URL=${ARGUS_CURATOR_URL:-http://argus-curator:8101}
       - ARGUS_CURATOR_API_TOKEN=${ARGUS_CURATOR_API_TOKEN-}
